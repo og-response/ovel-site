@@ -3,7 +3,7 @@ namespace ovel_site
 
 pub const REPO: str = "https://github.com/og-response/Ovel"
 /// Where this site's own source lives.
-pub const SITE_REPO: str = "https://github.com/orcaflowtech/ovel-site"
+pub const SITE_REPO: str = "https://github.com/og-response/ovel-site"
 
 /// What every page needs: the hashed URLs of the shared files, the
 /// catalog, a still frame per component and the source of the samples.
