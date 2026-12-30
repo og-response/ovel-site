@@ -58,7 +58,7 @@ pub fn demos() -> Vec<Demo> {
         demo("progress", "Progress", "Display", "How much of a task is done."),
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
-        demo("text", "Text", "Display", "Labels and paragraphs in the 5x7 pixel font, wrapped to the box."),
+        demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
@@ -145,7 +145,7 @@ fn Scene.muted(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
 
 fn Scene.button(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
     let theme = s.theme
-    let w = ovel.widgets.text_width(text) + 8.0
+    let w = ovel.widgets.text_width(s.h.tree, text) + 8.0
     let b = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, text, w, 15.0)
     s.h.tree.move_to(b.node_id, x, y)
     b.node_id
@@ -387,7 +387,7 @@ fn d_key_cap() -> Scene {
     let x = 16.0
     for name in keys {
         s.caps.push(ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, name, x, 56.0))
-        x = x + ovel.widgets.text_width(name) + 10.0
+        x = x + ovel.widgets.text_width(s.h.tree, name) + 10.0
     }
     for i in 0..s.caps.len() {
         let base = s.caps[i].base
@@ -568,7 +568,7 @@ fn d_toast() -> Scene {
     for k in 0..names.len() {
         let b = s.button(names[k], x, 16.0)
         s.act(b, ACT_TOAST, k.to_i64())
-        x = x + ovel.widgets.text_width(names[k]) + 16.0
+        x = x + ovel.widgets.text_width(s.h.tree, names[k]) + 16.0
     }
     // sample: toast
     let top = s.h.tree.add_layer()
@@ -593,7 +593,7 @@ fn d_badge() -> Scene {
     let x = 16.0
     for w in words {
         let _ = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, w, x, 50.0)
-        x = x + ovel.widgets.text_width(w) + 10.0
+        x = x + ovel.widgets.text_width(s.h.tree, w) + 10.0
     }
     s
 }

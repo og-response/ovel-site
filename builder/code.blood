@@ -1,6 +1,5 @@
 /// Text helpers of the builder: HTML escaping, the Blood highlighter, the
-/// code samples taken from the scenes, and the pixel wordmark drawn from
-/// Ovel's own font.
+/// code samples taken from the scenes, and the logo's outlines as SVG.
 namespace ovel_site
 
 pub fn esc(s: str) -> str {
@@ -114,41 +113,12 @@ pub fn sample(src: str, slug: str) -> str {
     out
 }
 
-/// `text` in Ovel's 5x7 font as SVG rects, one unit a pixel; runs of lit
-/// pixels in a row are one rect.
-pub fn pixel_svg(text: str, label: str) -> str {
-    let b: [u8] = text
-    let cols = b.len() * 6u64 - 1u64
-    let rects = ""
-    for g in 0..b.len() {
-        let bits = ovel.font.glyph_bits(b[g].to_u32())
-        for row in 0..7u64 {
-            let col: u64 = 0u64
-            while col < 5u64 {
-                if ((bits >> ((6u64 - row) * 5u64 + (4u64 - col))) & 1u64) == 1u64 {
-                    let run: u64 = 1u64
-                    while col + run < 5u64 && ((bits >> ((6u64 - row) * 5u64 + (4u64 - col - run))) & 1u64) == 1u64 { run = run + 1u64 }
-                    rects = "${rects}<rect x=\"${g * 6u64 + col}\" y=\"${row}\" width=\"${run}\" height=\"1\"/>"
-                    col = col + run
-                } else {
-                    col = col + 1u64
-                }
-            }
-        }
-    }
-    "<svg class=\"pix\" viewBox=\"0 0 ${cols} 7\" role=\"img\" aria-label=\"${esc(label)}\" shape-rendering=\"crispEdges\" fill=\"currentColor\">${rects}</svg>"
+/// An outline of mark.blood as an image that reads as `label`.
+pub fn mark_svg(box: str, path: str, label: str) -> str {
+    "<svg class=\"outline\" viewBox=\"${box}\" role=\"img\" aria-label=\"${esc(label)}\" fill=\"currentColor\"><path d=\"${path}\"/></svg>"
 }
 
-/// The tab icon: a red tile with an O from the same font.
+/// The tab icon: a red tile with the logo's O.
 pub fn favicon() -> str {
-    let bits = ovel.font.glyph_bits(79u32)
-    let rects = ""
-    for row in 0..7u64 {
-        for col in 0..5u64 {
-            if ((bits >> ((6u64 - row) * 5u64 + (4u64 - col))) & 1u64) == 1u64 {
-                rects = "${rects}<rect x=\"${col + 2u64}\" y=\"${row + 1u64}\" width=\"1\" height=\"1\"/>"
-            }
-        }
-    }
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 9 9\" shape-rendering=\"crispEdges\"><rect width=\"9\" height=\"9\" fill=\"#e5243b\"/><g fill=\"#0b0b0c\">${rects}</g></svg>"
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"${ICON_BOX}\"><rect x=\"-9999\" y=\"-9999\" width=\"19998\" height=\"19998\" fill=\"#e5243b\"/><path fill=\"#0b0b0c\" d=\"${ICON_O}\"/></svg>"
 }

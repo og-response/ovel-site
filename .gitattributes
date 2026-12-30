@@ -3,3 +3,5 @@
 # stylesheet and the build script. Leave those out of the stats.
 *.css linguist-detectable=false
 *.sh linguist-detectable=false
+*.py linguist-detectable=false
+*.ttf binary

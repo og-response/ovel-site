@@ -6,11 +6,24 @@ const OUT: str = "dist"
 const WASM: str = ".build/ovel.wasm"
 const JS: str = ".blood-web/js"
 
-/// The frame of a scene as a PNG.
+/// The frame of a scene as a PNG at half the scene's pixels: each of its
+/// pixels is the mean of four.
 fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
-    let w = s.width()
-    let h = s.height()
-    let img = image.Image { w, h, pixels: s.rgba(0i32, 0i32, w.to_i32(), h.to_i32()) }
+    let w = s.pixels_w() / 2u32
+    let h = s.pixels_h() / 2u32
+    let full = s.rgba(0i32, 0i32, s.pixels_w().to_i32(), s.pixels_h().to_i32())
+    let row = s.pixels_w().to_u64() * 4u64
+    let pixels = Vec.with_capacity<u8>((w * h).to_u64() * 4u64)
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            for c in 0..4u64 {
+                let at = 2u64 * y * row + 8u64 * x + c
+                let sum = full[at].to_u32() + full[at + 4u64].to_u32() + full[at + row].to_u32() + full[at + row + 4u64].to_u32()
+                pixels.push(((sum + 2u32) / 4u32).to_u8())
+            }
+        }
+    }
+    let img = image.Image { w, h, pixels: move pixels }
     match try { image.png_encode(img)? } {
         .Ok(bytes) => bytes,
         .Err(_) => fail std.sys.io(.Invalid, s.name),
@@ -49,7 +62,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let c = Ctx {
         base: site.base_path.clone(),
         css, icon, wasm, canvas_js,
-        logo: pixel_svg("OVEL", "Ovel"),
+        logo: mark_svg(LOGO_BOX, LOGO, "Ovel"),
         demos: move demos,
         stills: move stills,
         home_stills: move home_stills,
