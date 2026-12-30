@@ -1,0 +1,92 @@
+/// Boxes, pixel type, the cursor and the logo: everything in the film but the site's own frames.
+namespace bloodshot.ovel_site
+
+pub const W: f32 = 960.0
+pub const H: f32 = 540.0
+pub const BG: ui.Color = ui.Color.srgb(11u8, 11u8, 12u8, 1.0)
+pub const LINE: ui.Color = ui.Color.srgb(38u8, 38u8, 43u8, 1.0)
+pub const WHITE: ui.Color = ui.Color.srgb(244u8, 244u8, 246u8, 1.0)
+pub const MUTED: ui.Color = ui.Color.srgb(132u8, 132u8, 141u8, 1.0)
+pub const RED: ui.Color = ui.Color.srgb(229u8, 36u8, 59u8, 1.0)
+pub const INK: ui.Color = ui.Color.srgb(8u8, 8u8, 9u8, 1.0)
+
+pub fn lerp(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+/// Eased progress of `t` through `dur` milliseconds from `at`.
+pub fn go(t: u64, at: u64, dur: u64, e: bloodshot.Ease) -> f32 {
+    bloodshot.ease_at(e, bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)))
+}
+
+/// Linear progress of `t` through `dur` milliseconds from `at`.
+pub fn part(t: u64, at: u64, dur: u64) -> f32 { bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)) }
+
+/// Characters typed by `t`, one every `step` milliseconds from `at`.
+pub fn typed(t: u64, at: u64, step: u64) -> u64 {
+    if t < bloodshot.ms(at) { 0u64 } else { (t - bloodshot.ms(at)) / bloodshot.ms(step) + 1u64 }
+}
+
+/// A filled box, cut at the edge of the frame.
+pub fn px(mut st: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, a: f32) {
+    let x0 = std.num.max<f32>(x, 0.0)
+    let y0 = std.num.max<f32>(y, 0.0)
+    let x1 = std.num.min<f32>(x + w, W)
+    let y1 = std.num.min<f32>(y + h, H)
+    if x1 - x0 <= 0.01 || y1 - y0 <= 0.01 || a <= 0.001 { return }
+    let corners = [ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.Pt.new(x0, y1)]
+    st.fill_quad_gradient(corners, [ink, ink, ink, ink], a)
+}
+
+/// The outline of a box, `k` thick, inside its edge.
+pub fn frame(mut st: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, k: f32, ink: ui.Color, a: f32) {
+    px(mut st, x, y, w, k, ink, a)
+    px(mut st, x, y + h - k, w, k, ink, a)
+    px(mut st, x, y + k, k, h - 2.0 * k, ink, a)
+    px(mut st, x + w - k, y + k, k, h - 2.0 * k, ink, a)
+}
+
+/// The width of `text` when one pixel of the font is `cell` points.
+pub fn type_w(text: str, cell: f32) -> f32 { (text.len().to_f32() * 6.0 - 1.0) * cell }
+
+/// The first `shown` characters of `text`, one pixel of the font `cell` points wide.
+pub fn type_px(mut st: bloodshot.Stage, text: str, x: f32, y: f32, cell: f32, ink: ui.Color, a: f32, shown: u64) {
+    let b: [u8] = text
+    let n = std.num.min<u64>(b.len(), shown)
+    for i in 0..n {
+        let code = b[i].to_u64()
+        if code < 33u64 || code > 126u64 { continue }
+        let gx = x + i.to_f32() * 6.0 * cell
+        for k in GLYPH_AT[code - 32u64]..GLYPH_AT[code - 31u64] {
+            let g = GLYPH_BOX[k]
+            px(mut st, gx + (g & 15u64).to_f32() * cell, y + ((g >> 4u64) & 15u64).to_f32() * cell,
+                ((g >> 8u64) & 15u64).to_f32() * cell, ((g >> 12u64) & 15u64).to_f32() * cell, ink, a)
+        }
+    }
+}
+
+/// Whole text.
+pub fn say(mut st: bloodshot.Stage, text: str, x: f32, y: f32, cell: f32, ink: ui.Color, a: f32) {
+    type_px(mut st, text, x, y, cell, ink, a, text.len())
+}
+
+const ARROW: [str; 14] = [
+    "X", "XX", "XoX", "XooX", "XoooX", "XooooX", "XoooooX", "XooooooX", "XoooooooX",
+    "XoooooXXXX", "XooXooX", "XoX XooX", "XX  XooX", "     XX",
+]
+
+/// A pixel pointer with its tip at (`x`, `y`).
+pub fn pointer(mut st: bloodshot.Stage, x: f32, y: f32, cell: f32, a: f32) {
+    for row in 0..14u64 {
+        let line: [u8] = ARROW[row]
+        let k: u64 = 0u64
+        while k < line.len() {
+            let c = line[k]
+            let run: u64 = 1u64
+            while k + run < line.len() && line[k + run] == c { run = run + 1u64 }
+            if c != ' ' {
+                let ink = if c == 'o' { WHITE } else { INK }
+                px(mut st, x + k.to_f32() * cell, y + row.to_f32() * cell, run.to_f32() * cell, cell, ink, a)
+            }
+            k = k + run
+        }
+    }
+}

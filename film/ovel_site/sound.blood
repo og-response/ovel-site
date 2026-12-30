@@ -1,0 +1,73 @@
+/// The score and the effects, on the same milliseconds as the picture.
+namespace bloodshot.ovel_site
+
+const D5: f64 = 587.33
+const F5: f64 = 698.46
+const A5: f64 = 880.0
+const C6: f64 = 1046.5
+const D6: f64 = 1174.66
+
+fn music() -> audio.Buffer {
+    let score = audio.Score.new(audio.Groove.straight(120.0), audio.Key.d_minor(), bloodshot.ms(END))
+    let kit = audio.Rack.braun_kit()
+    let glass = audio.Rack.glass_fm_pluck()
+    let sub = audio.Rack.warm_analog_sub()
+    score.pluck(glass, 1u32, 1u32, "....1...5...3...", "....5...4...4...", 4)
+    score.pluck(glass, 2u32, 3u32, "1...3...5...3...", "6...5...5...4...", 4)
+    score.pluck(glass, 4u32, 5u32, "1..3..5.1..3..7.", "6..4..5.6..4..5.", 4)
+    score.pluck(glass, 6u32, 9u32, "1.35.3.71.35.3.5", "7.45.4.66.45.4.5", 4)
+    score.pluck(glass, 10u32, 10u32, "1...5...........", "8...6...........", 4)
+    score.drums(kit, .Kick, 2u32, 3u32, "x.......x.......", "7.......6.......")
+    score.drums(kit, .Kick, 4u32, 9u32, "x...x...x...x...", "8...7...8...7...")
+    score.drums(kit, .Kick, 10u32, 10u32, "x...............", "9...............")
+    score.drums(kit, .ClosedHat, 4u32, 9u32, "..x...x...x...x.", "..4...5...4...5.")
+    score.drums(kit, .Rim, 6u32, 9u32, "....x.......x..x", "....5.......5..3")
+    score.bass(sub, 2u32, 3u32, "1.......1.......", "6.......5.......", 2, 0.0)
+    score.bass(sub, 4u32, 9u32, "1..1....3...5...", "7..5....6...6...", 2, 0.0)
+    score.bass(sub, 10u32, 10u32, "1~~~~~~~........", "8...............", 2, 0.0)
+    score.bounce_raw(audio.KitBank.empty())
+}
+
+pub fn soundtrack() -> audio.Buffer {
+    let mix = bloodshot.MixGraph.new(bloodshot.ms(END), 48000u32)
+    mix.add_music(music(), 0, 0, bloodshot.ms(END), -10.0)
+    let climb = [D5, F5, A5, C6, D6]
+
+    mix.foley.add_harmonic_tick(0.5, D5, 0.0, -18.0)
+    for i in 0..10u64 {
+        let u = i.to_f64() / 9.0
+        mix.foley.add_harmonic_tick(0.625 + i.to_f64() * 0.125, climb[i % 5u64], (u * 1.2 - 0.6).to_f32(), -25.0)
+    }
+    mix.foley.add_anticipation_riser(2.0, 0.34, -22.0)
+    mix.foley.add_cinema_impact(2.0, 1.0, -8.0)
+    for i in 0..13u64 { mix.foley.add_harmonic_tick(2.2 + i.to_f64() * 0.075, D6, 0.0, -33.0) }
+
+    mix.foley.add_anticipation_riser(4.5, 0.34, -24.0)
+    mix.foley.add_harmonic_tick(6.0, D6, -0.3, -9.0)
+    mix.foley.add_cinema_impact(6.0, 1.7, -15.0)
+    mix.foley.add_anticipation_riser(7.35, 0.36, -21.0)
+    mix.foley.add_harmonic_tick(7.5, A5, 0.1, -14.0)
+
+    mix.foley.add_anticipation_riser(10.0, 0.36, -21.0)
+    for i in 0..12u64 {
+        let u = i.to_f64() / 11.0
+        mix.foley.add_harmonic_tick(10.0 + i.to_f64() * 0.125, climb[i % 5u64], (u * 1.2 - 0.6).to_f32(), -22.0)
+    }
+    for i in 0..4u64 {
+        let hit = (SHOW_AT + i * SHOW_STEP).to_f64() / 1000.0
+        mix.foley.add_cinema_impact(hit, 1.5, -16.0)
+        mix.foley.add_harmonic_tick(hit, climb[i + 1u64], 0.0, -15.0)
+    }
+
+    mix.foley.add_cinema_impact(14.0, 1.2, -9.0)
+    for i in 0..6u64 {
+        let start = (RACE_AT + i * RACE_STEP).to_f64() / 1000.0
+        mix.foley.add_harmonic_tick(start + OVEL_US[i].to_f64() / RACE_SPEED.to_f64(), D6, -0.4, -17.0)
+        mix.foley.add_harmonic_tick(start + ORGANZA_US[i].to_f64() / RACE_SPEED.to_f64(), D5, 0.4, -22.0)
+    }
+
+    mix.foley.add_anticipation_riser(18.0, 0.36, -20.0)
+    mix.foley.add_cinema_impact(18.0, 0.9, -6.0)
+    for i in 0..11u64 { mix.foley.add_harmonic_tick(18.9 + i.to_f64() * 0.075, D6, 0.0, -32.0) }
+    mix.bounce_report().buffer
+}

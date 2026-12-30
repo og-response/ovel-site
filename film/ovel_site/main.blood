@@ -1,0 +1,355 @@
+/// Ovel's site in twenty-two seconds. One click repaints one box, and the camera goes to look at it.
+/// Every letter is Ovel's own 5x7 font; the panel and the component stills are the site's frames.
+/// Stage coordinates: 960 x 540 points. Times are milliseconds at 120 BPM: a beat is 500.
+namespace bloodshot.ovel_site
+
+pub const END: u64 = 22000
+
+const LOCK: u64 = 2000
+const TO_CORNER: u64 = 4250
+const PANEL_AT: u64 = 4500
+const CLICK: u64 = 6000
+const DIVE: u64 = 6700
+const RISE: u64 = 9500
+const TILES_AT: u64 = 10000
+const RACE: u64 = 14000
+const LAST: u64 = 18000
+
+pub const RACE_AT: u64 = 14250
+pub const RACE_STEP: u64 = 125
+/// Microseconds of frame time drawn in a second of film.
+pub const RACE_SPEED: f32 = 114.0
+const SCENES: [str; 6] = ["Spinner", "ScrollSidebar", "ScrollPage", "ScrollTable", "RefreshTable", "ScrollList"]
+pub const OVEL_US: [f32; 6] = [8.6, 2.6, 2.4, 13.0, 21.0, 6.0]
+pub const ORGANZA_US: [f32; 6] = [42.5, 48.3, 49.1, 171.0, 92.2, 104.0]
+const OVEL_TEXT: [str; 6] = ["8.6 ~s", "2.6 ~s", "2.4 ~s", "13 ~s", "21 ~s", "6 ~s"]
+const ORGANZA_TEXT: [str; 6] = ["42.5 ~s", "48.3 ~s", "49.1 ~s", "171 ~s", "92.2 ~s", "104 ~s"]
+const LESS: [str; 6] = ["4.9x", "18.6x", "20.5x", "13.2x", "4.4x", "17.3x"]
+
+const LOGO: str = "OVEL"
+const LOGO_X: f32 = 204.0
+const LOGO_Y: f32 = 142.0
+const LOGO_CELL: f32 = 24.0
+
+/// The panel at rest: Ovel draws it 320 x 180, two points a pixel here.
+const PX: f32 = 288.0
+const PY: f32 = 104.0
+/// The middle of the box the click repaints: 16 x 16 pixels from (6, 28).
+const HIT_X: f32 = PX + 28.0
+const HIT_Y: f32 = PY + 72.0
+
+const TILE_W: f32 = 100.0
+const TILE_H: f32 = 56.25
+const TILE_GAP: f32 = 7.0
+const GRID_X: f32 = 56.0
+const GRID_Y: f32 = 132.0
+/// The checkbox, whose tile the panel turns into.
+const HOME_TILE: u64 = 2
+
+/// Four tiles grow to two points a pixel, one on each beat, over the one before.
+pub const SHOW_AT: u64 = 12000
+pub const SHOW_STEP: u64 = 500
+const SHOW_TILE: [u64; 4] = [13, 20, 40, 46]
+const SHOW_NAME: [str; 4] = ["calendar", "command palette", "themes", "virtual grid"]
+const SHOW_X: f32 = 160.0
+const SHOW_Y: f32 = 128.0
+
+fn tile_x(i: u64) -> f32 { GRID_X + (i % 8u64).to_f32() * (TILE_W + TILE_GAP) }
+fn tile_y(i: u64) -> f32 { GRID_Y + (i / 8u64).to_f32() * (TILE_H + TILE_GAP) }
+
+/// When tile `i` lands: the grid grows outward from the home tile.
+fn tile_ms(i: u64) -> u64 {
+    let dx = (i % 8u64).to_f32() - (HOME_TILE % 8u64).to_f32()
+    let dy = (i / 8u64).to_f32()
+    TILES_AT + (std.f32.sqrt(dx * dx + dy * dy) * 200.0).to_u64()
+}
+
+/// The camera over the panel: its scale, and where the middle of the repainted box is on screen.
+@derive(Copy)
+struct Eye { s: f32, x: f32, y: f32 }
+
+fn eye(t: u64) -> Eye {
+    let into = go(t, DIVE, 700, bloodshot.Ease.whip())
+    let out = go(t, RISE, 700, bloodshot.Ease.whip())
+    let small = TILE_W / 640.0
+    let x = lerp(HIT_X, 236.0, into)
+    let y = lerp(HIT_Y, 270.0, into)
+    Eye {
+        s: std.f32.exp(lerp(1.609438 * into, -1.856298, out))
+        x: lerp(x, tile_x(HOME_TILE) + 28.0 * small, out)
+        y: lerp(y, tile_y(HOME_TILE) + 72.0 * small, out)
+    }
+}
+
+/// Where the panel sits below its rest while it springs in.
+fn panel_drop(t: u64) -> f32 {
+    440.0 * (1.0 - bloodshot.spring01(t, bloodshot.ms(PANEL_AT), bloodshot.spring_smooth()))
+}
+
+/// Where shown tile `k` is at `t`, between its place in the grid and full size.
+fn show_rect(k: u64, t: u64) -> ui.Rect {
+    let u = go(t, SHOW_AT + k * SHOW_STEP, 240, bloodshot.Ease.snap())
+    let i = SHOW_TILE[k]
+    ui.Rect.new(lerp(tile_x(i), SHOW_X, u), lerp(tile_y(i), SHOW_Y, u), lerp(TILE_W, 640.0, u), lerp(TILE_H, 360.0, u))
+}
+
+/// The site's own frames: the panel, then the 48 component stills.
+fn pictures(mut st: bloodshot.Stage, t: u64) {
+    let all = ui.Rect.new(0.0, 0.0, W, H)
+    if t >= bloodshot.ms(PANEL_AT) && t < bloodshot.ms(RISE + 1000) {
+        let e = eye(t)
+        let r = ui.Rect.new(e.x - 28.0 * e.s, e.y - 72.0 * e.s + panel_drop(t), 640.0 * e.s, 360.0 * e.s)
+        let dim = part(t, DIVE, 350) * (1.0 - part(t, RISE, 350))
+        let gone = part(t, RISE + 750, 200)
+        let slot: u32 = if t < bloodshot.ms(CLICK) { 49u32 } else { 50u32 }
+        st.image_clipped(slot, r, all, std.f32.exp(-4.4 * dim) * (1.0 - gone), false)
+    }
+    if t >= bloodshot.ms(TILES_AT) && t < bloodshot.ms(RACE) {
+        let back = std.f32.exp(-3.4 * part(t, SHOW_AT, 160))
+        for i in 0..48u64 {
+            let at = if i == HOME_TILE { RISE + 750 } else { tile_ms(i) }
+            if t < bloodshot.ms(at) { continue }
+            let k = if i == HOME_TILE { 1.0 } else { lerp(0.7, 1.0, bloodshot.spring01(t, bloodshot.ms(at), bloodshot.spring_settle())) }
+            let w = TILE_W * k
+            let h = TILE_H * k
+            let r = ui.Rect.new(tile_x(i) + (TILE_W - w) * 0.5, tile_y(i) + (TILE_H - h) * 0.5, w, h)
+            st.image_clipped((i + 1u64).to_u32(), r, all, part(t, at, 120) * back, false)
+        }
+        for k in 0..4u64 {
+            if t >= bloodshot.ms(SHOW_AT + k * SHOW_STEP) { st.image_clipped((51u64 + k).to_u32(), show_rect(k, t), all, 1.0, false) }
+        }
+    }
+}
+
+/// The logo comes out of one pixel, a column at a time, and locks on the beat.
+fn logo_builds(mut st: bloodshot.Stage, t: u64) {
+    let glow = bloodshot.flash(t, bloodshot.ms(LOCK), bloodshot.ms(420))
+    let ink = bloodshot.mix_color(RED, WHITE, glow * 0.85)
+    let sx = 468.0
+    let sy = 258.0
+    let b: [u8] = LOGO
+    let shut = go(t, LOCK - 60, 60, bloodshot.Ease.Linear)
+    for i in 0..b.len() {
+        let code = b[i].to_u64()
+        for k in GLYPH_AT[code - 32u64]..GLYPH_AT[code - 31u64] {
+            let g = GLYPH_BOX[k]
+            for cx in 0..((g >> 8u64) & 15u64) {
+                for cy in 0..((g >> 12u64) & 15u64) {
+                    let col = i * 6u64 + (g & 15u64) + cx
+                    let row = ((g >> 4u64) & 15u64) + cy
+                    let at = 500u64 + col * 46u64 + row * 12u64
+                    if t < bloodshot.ms(at) { continue }
+                    let u = go(t, at, 380, bloodshot.Ease.snap())
+                    let size = LOGO_CELL * lerp(lerp(0.4, 0.74, u), 1.0, shut)
+                    let inset = (LOGO_CELL - size) * 0.5
+                    let x = lerp(sx, LOGO_X + col.to_f32() * LOGO_CELL, u)
+                    let y = lerp(sy, LOGO_Y + row.to_f32() * LOGO_CELL, u)
+                    px(mut st, x + inset, y + inset, size, size, ink, 1.0)
+                }
+            }
+        }
+    }
+    if t < bloodshot.ms(1650) { px(mut st, sx, sy, LOGO_CELL, LOGO_CELL, RED, 1.0 - part(t, 1500, 150)) }
+}
+
+fn opening(mut st: bloodshot.Stage, t: u64) {
+    if t < bloodshot.ms(TO_CORNER) {
+        logo_builds(mut st, t)
+        let a = 1.0 - part(t, TO_CORNER - 120, 120)
+        let one = "a retained ui framework"
+        let two = "written in blood"
+        type_px(mut st, one, (W - type_w(one, 3.0)) * 0.5, 350.0, 3.0, WHITE, a, typed(t, 2200, 25))
+        let x = (W - type_w(two, 3.0)) * 0.5
+        let plate = go(t, 3150, 180, bloodshot.Ease.snap())
+        px(mut st, x + 11.0 * 18.0 - 6.0, 383.0, (type_w("blood", 3.0) + 12.0) * plate, 33.0, RED, a)
+        type_px(mut st, two, x, 389.0, 3.0, WHITE, a, typed(t, 2800, 25))
+        return
+    }
+    if t >= bloodshot.ms(LAST) { return }
+    let u = go(t, TO_CORNER, 450, bloodshot.Ease.whip())
+    say(mut st, LOGO, lerp(LOGO_X, 56.0, u), lerp(LOGO_Y, 30.0, u), lerp(LOGO_CELL, 2.5, u), RED, 1.0)
+}
+
+/// The box the click repaints, drawn from its own 16 x 16 pixels so it stays sharp in the close-up.
+fn repainted(mut st: bloodshot.Stage, e: Eye, t: u64, a: f32) {
+    let p = 2.0 * e.s
+    let x = e.x - 8.0 * p
+    let y = e.y - 8.0 * p
+    px(mut st, x, y, 16.0 * p, 16.0 * p, BG, a)
+    frame(mut st, x, y, 16.0 * p, 16.0 * p, p, RED, a)
+    px(mut st, x + 2.0 * p, y + 2.0 * p, 12.0 * p, 12.0 * p, ui.Color.srgb(31u8, 31u8, 36u8, 1.0), a)
+    px(mut st, x + 5.0 * p, y + 5.0 * p, 6.0 * p, 6.0 * p, RED, a)
+    px(mut st, x, y, 16.0 * p, 16.0 * p, WHITE, bloodshot.flash(t, bloodshot.ms(CLICK), bloodshot.ms(320)) * 0.9)
+}
+
+fn one_click(mut st: bloodshot.Stage, t: u64) {
+    if t < bloodshot.ms(PANEL_AT) || t >= bloodshot.ms(RISE + 950) { return }
+    let e = eye(t)
+    let left = e.x - 28.0 * e.s
+    let top = e.y - 72.0 * e.s + panel_drop(t)
+    let gone = 1.0 - part(t, RISE + 750, 200)
+    let edge = (1.0 - part(t, DIVE, 300)) + part(t, RISE + 350, 250)
+    frame(mut st, left - 1.0, top - 1.0, 640.0 * e.s + 2.0, 360.0 * e.s + 2.0, 1.0, LINE, ui.clamp01(edge) * gone)
+    if t >= bloodshot.ms(CLICK) { repainted(mut st, e, t, gone) }
+
+    let lead = 1.0 - part(t, DIVE, 140)
+    type_px(mut st, "one click,", 56.0, 232.0, 3.0, WHITE, lead, typed(t, 5000, 30))
+    type_px(mut st, "one box.", 56.0, 268.0, 3.0, RED, lead, typed(t, 6100, 30))
+
+    let near = part(t, 7450, 1) * (1.0 - part(t, RISE - 150, 150))
+    type_px(mut st, "16 x 16", 400.0, 206.0, 9.0, WHITE, near, typed(t, 7500, 40))
+    type_px(mut st, "256 of 57,600 pixels", 402.0, 290.0, 4.0, RED, near, typed(t, 7850, 22))
+    type_px(mut st, "the rest of the frame was not touched", 402.0, 336.0, 2.0, MUTED, near, typed(t, 8300, 14))
+
+    let fly = go(t, 5050, 800, bloodshot.Ease.whip())
+    let press = part(t, CLICK - 60, 60) * (1.0 - part(t, CLICK + 40, 160))
+    let cx = lerp(760.0, HIT_X - 1.0, fly)
+    let cy = lerp(500.0, HIT_Y + 1.0, fly)
+    pointer(mut st, cx, cy + press * 1.5, 2.0 - press * 0.25, part(t, 5000, 120) * (1.0 - part(t, DIVE - 80, 120)))
+}
+
+fn tiles(mut st: bloodshot.Stage, t: u64) {
+    if t < bloodshot.ms(TILES_AT) || t >= bloodshot.ms(RACE) { return }
+    let landed: u64 = 0u64
+    for i in 0..48u64 {
+        let at = if i == HOME_TILE { RISE + 750 } else { tile_ms(i) }
+        if t < bloodshot.ms(at) { continue }
+        landed = landed + 1u64
+        let ink = bloodshot.mix_color(LINE, RED, bloodshot.flash(t, bloodshot.ms(at), bloodshot.ms(380)))
+        frame(mut st, tile_x(i) - 1.0, tile_y(i) - 1.0, TILE_W + 2.0, TILE_H + 2.0, 1.0, ink, part(t, at + 60, 100) * (1.0 - part(t, SHOW_AT - 80, 100)))
+    }
+    if t >= bloodshot.ms(SHOW_AT) {
+        let k = std.num.min<u64>((t - bloodshot.ms(SHOW_AT)) / bloodshot.ms(SHOW_STEP), 3u64)
+        let r = show_rect(k, t)
+        frame(mut st, r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0, 2.0, RED, 1.0)
+        say(mut st, SHOW_NAME[k], 904.0 - type_w(SHOW_NAME[k], 3.0), 84.0, 3.0, RED, 1.0)
+    }
+    let count = "${landed}"
+    say(mut st, count, 56.0 + (2u64 - count.len()).to_f32() * 24.0, 80.0, 4.0, RED, 1.0)
+    type_px(mut st, "parts, all live", 56.0 + 72.0, 80.0, 4.0, WHITE, 1.0, typed(t, 10150, 30))
+}
+
+/// Six races at one speed: a bar grows for as long as its frame takes.
+fn race(mut st: bloodshot.Stage, t: u64) {
+    if t < bloodshot.ms(RACE) || t >= bloodshot.ms(LAST) { return }
+    say(mut st, "time a frame takes", 56.0, 80.0, 4.0, WHITE, 1.0)
+    px(mut st, 700.0, 87.0, 10.0, 14.0, RED, 1.0)
+    say(mut st, "ovel", 718.0, 87.0, 2.0, WHITE, 1.0)
+    px(mut st, 802.0, 87.0, 10.0, 14.0, MUTED, 1.0)
+    say(mut st, "organza", 820.0, 87.0, 2.0, MUTED, 1.0)
+    let x0 = 236.0
+    let pt: f32 = 2.6
+    for i in 0..6u64 {
+        let y = 136.0 + i.to_f32() * 58.0
+        let start = bloodshot.ms(RACE_AT + i * RACE_STEP)
+        let us = if t > start { bloodshot.secs(t - start) * RACE_SPEED } else { 0.0 }
+        say(mut st, SCENES[i], 56.0, y + 10.0, 2.0, WHITE, 1.0)
+        px(mut st, x0 - 3.0, y, 1.0, 34.0, LINE, 1.0)
+        px(mut st, x0, y, std.num.min<f32>(us, OVEL_US[i]) * pt, 15.0, RED, 1.0)
+        px(mut st, x0, y + 19.0, std.num.min<f32>(us, ORGANZA_US[i]) * pt, 15.0, MUTED, 1.0)
+        if us >= OVEL_US[i] { say(mut st, OVEL_TEXT[i], x0 + OVEL_US[i] * pt + 9.0, y + 0.5, 2.0, WHITE, 1.0) }
+        if us >= ORGANZA_US[i] {
+            say(mut st, ORGANZA_TEXT[i], x0 + ORGANZA_US[i] * pt + 9.0, y + 19.5, 2.0, MUTED, 1.0)
+            let done = start + bloodshot.ms((ORGANZA_US[i] / RACE_SPEED * 1000.0).to_u64())
+            let ink = bloodshot.mix_color(RED, WHITE, bloodshot.flash(t, done, bloodshot.ms(300)))
+            say(mut st, LESS[i], 904.0 - type_w(LESS[i], 3.0), y + 6.0, 3.0, ink, 1.0)
+        }
+    }
+    say(mut st, "median, organza's own six scenes, i5-10500. less is better.", 56.0, 494.0, 2.0, MUTED, 1.0)
+}
+
+fn closing(mut st: bloodshot.Stage, t: u64) {
+    if t < bloodshot.ms(LAST) { return }
+    let ink = bloodshot.mix_color(RED, WHITE, bloodshot.flash(t, bloodshot.ms(LAST), bloodshot.ms(420)) * 0.85)
+    say(mut st, LOGO, LOGO_X, LOGO_Y, LOGO_CELL, ink, 1.0)
+    let one = "see it run in your browser"
+    type_px(mut st, one, (W - type_w(one, 3.0)) * 0.5, 350.0, 3.0, WHITE, 1.0, typed(t, 18250, 22))
+    let url = "orcaflowtech.github.io/ovel-site"
+    let w = type_w(url, 3.0)
+    let x = (W - w) * 0.5
+    px(mut st, x - 9.0, 383.0, (w + 18.0) * go(t, 18850, 300, bloodshot.Ease.snap()), 33.0, RED, 1.0)
+    type_px(mut st, url, x, 389.0, 3.0, WHITE, 1.0, typed(t, 18900, 25))
+}
+
+@derive(Copy)
+pub struct Site { pub tiles: u64 }
+
+impl bloodshot.Painter for Site {
+    fn draw(_r: Site, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(BG) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            pictures(mut stage, t)
+            stage.layer_end(v)
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            opening(mut stage, t)
+            one_click(mut stage, t)
+            tiles(mut stage, t)
+            race(mut stage, t)
+            closing(mut stage, t)
+            stage.layer_end(v)
+        }
+    }
+}
+
+fn build_scene(path: Option<str>) -> bloodshot.Scene<Site> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    for (at, name) in [(0u64, "Logo"), (PANEL_AT, "Click"), (DIVE, "Box"), (TILES_AT, "Parts"), (RACE, "Race"), (LAST, "Address")] {
+        seq.seek(bloodshot.ms(at))
+        let _ = seq.beat(name)
+    }
+    seq.seek(bloodshot.ms(END))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            bloodshot.write_wav_i16(wav, soundtrack())?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    let images: Vec<bloodshot.ImageSpec> = []
+    for i in 1..55u64 {
+        let zero = if i < 10u64 { "0" } else { "" }
+        images.push(bloodshot.ImageSpec { slot: i.to_u32(), path: "target/ovel_frames/${zero}${i}.png" })
+    }
+    bloodshot.Scene<Site> {
+        title: "Ovel, the site", duration_ns: bloodshot.ms(END), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec.hd1080p60()
+        rig: Site { tiles: 48 }
+        audio: clips
+        images: move images
+        cuts: [bloodshot.ms(RACE), bloodshot.ms(LAST)]
+        holds: [
+            bloodshot.Span.new(bloodshot.ms(3300), bloodshot.ms(4130)), bloodshot.Span.new(bloodshot.ms(8800), bloodshot.ms(9350)),
+            bloodshot.Span.new(bloodshot.ms(16400), bloodshot.ms(LAST)), bloodshot.Span.new(bloodshot.ms(19700), bloodshot.ms(END)),
+        ]
+    }
+}
+
+/// Run the film with explicit CLI arguments, writing its sound only when the command uses it.
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(.None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("ovel-site")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "ovel-site-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(.Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Ovel, the site: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

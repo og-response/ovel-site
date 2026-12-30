@@ -13,52 +13,22 @@ concurrency:
 
 env:
   BLOODSHOT_REV: 418971e6810ac8a14150b1bae3357b4b586a9332
-  FILM: copper_relay
+  FILM: ovel_site
 
 jobs:
-  render:
+  check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: site
           persist-credentials: false
 
-      - name: Checkout Bloodshot
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Bloodshot and the film
+        uses: ./.github/actions/bloodshot
         with:
-          repository: anomalyco/bloodshot
-          ref: ${{ env.BLOODSHOT_REV }}
-          path: bloodshot
-          persist-credentials: false
-
-      - name: Install build tools, Vulkan and fonts
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            clang clang-20 lld glslc mesa-vulkan-drivers libvulkan1 zlib1g-dev rsync unzip xz-utils pkg-config \
-            libwayland-dev libxcb1-dev libxkbcommon-dev libfribidi-dev libfreetype-dev libharfbuzz-dev \
-            libfontconfig-dev libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev \
-            fonts-noto-core fonts-dejavu-core fonts-liberation
-
-      - name: Download wgpu-native and FFmpeg
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wgpu.zip" \
-            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
-          printf '%s  %s\n' 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a "$RUNNER_TEMP/wgpu.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/wgpu.zip" 'include/webgpu/*' 'lib/*' -d "$RUNNER_TEMP/wgpu"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ffmpeg.tar.xz" \
-            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-shared-8.1.tar.xz
-          printf '%s  %s\n' e74164b65c9ea1487ace76af2c1ff7b3b1476bd4d62bd584b0fd986e0a8f3222 "$RUNNER_TEMP/ffmpeg.tar.xz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/ffmpeg"
-          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
-          sudo cp -a "$RUNNER_TEMP/ffmpeg/include/." "$RUNNER_TEMP/wgpu/include/." /usr/local/include/
-          sudo cp -a "$RUNNER_TEMP"/ffmpeg/lib/lib*.so* "$RUNNER_TEMP"/wgpu/lib/libwgpu_native.* /usr/local/lib/
-          sudo ldconfig
-          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
-          echo "WGPU_HOME=$RUNNER_TEMP/wgpu" >> "$GITHUB_ENV"
+          rev: ${{ env.BLOODSHOT_REV }}
 
       - name: Restore the Blood toolchain and build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -80,22 +50,99 @@ jobs:
           export BLOOD_CACHE_DIR="$RUNNER_TEMP/blood-cache" BLOOD_CC="$(command -v clang-20)"
           ./scripts/bloodshot setup
 
-      - name: Build and check the film
+      - name: Build the film
         working-directory: bloodshot
-        run: |
-          time ./scripts/bloodshot verify "$FILM"
+        run: ./scripts/bloodshot build "$FILM"
 
-      - name: Render the film
+      - name: Draw stills and mix the sound
         working-directory: bloodshot
         run: |
-          mkdir -p target/out
-          time ./scripts/bloodshot render "$FILM" "target/out/$FILM.mp4"
-          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames,duration -of compact "target/out/$FILM.mp4"
+          "./target/$FILM" --audio-out target/out/sound.wav
+          "./target/$FILM" --stills target/out/stills --at "$(tr '\n' ',' < ../film/stills.txt | sed 's/,$//')"
+
+      - name: Check every frame and the sound
+        working-directory: bloodshot
+        run: |
+          "./target/$FILM" --lint --json | tee target/out/lint.json
+          jq -e '.clean and .audio_qa.passed' target/out/lint.json
+
+      - name: Upload the stills, the sound and the report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check
+          path: bloodshot/target/out
+
+      - name: Upload the program
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program
+          path: bloodshot/target/ovel_site
+
+  render:
+    if: github.ref_name == 'film/launch'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bloodshot and the film
+        uses: ./.github/actions/bloodshot
+        with:
+          rev: ${{ env.BLOODSHOT_REV }}
+
+      - name: Download the program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: bloodshot/target
+
+      - name: Render part ${{ matrix.part }}
+        working-directory: bloodshot
+        run: |
+          chmod +x "target/$FILM"
+          "./target/$FILM" --render "target/out/part-${{ matrix.part }}.mp4" --no-audio --chunk "${{ matrix.part }}/8"
+
+      - name: Upload part ${{ matrix.part }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.part }}
+          path: bloodshot/target/out
+
+  join:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
+      - name: Download the parts and the sound
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{part-*,check}"
+          merge-multiple: true
+
+      - name: Join the parts and add the sound
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do echo "file 'part-$i.mp4'"; done > parts.txt
+          ffmpeg -v error -f concat -safe 0 -i parts.txt -i sound.wav -map 0:v -map 1:a \
+            -c:v copy -c:a aac -b:a 256k -movflags +faststart ovel-site.mp4
+          ffprobe -v error -count_packets -show_entries \
+            stream=codec_name,width,height,pix_fmt,r_frame_rate,nb_read_packets,duration -of compact ovel-site.mp4
+          test "$(ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 ovel-site.mp4)" = 1320
+          ffmpeg -v error -i ovel-site.mp4 -f null -
 
       - name: Upload the film
-        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: film
-          path: bloodshot/target/out
+          path: ovel-site.mp4
           if-no-files-found: error
