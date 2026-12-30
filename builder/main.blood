@@ -1,0 +1,66 @@
+/// Builds the site into site/dist. Run from the repository root after
+/// site/build.sh has built the island and fetched the blood-web runtime.
+namespace ovel_site
+
+const OUT: str = "site/dist"
+const WASM: str = "site/.build/ovel.wasm"
+const JS: str = "site/.blood-web/js"
+
+/// The frame of a scene as a PNG.
+fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
+    let w = s.width()
+    let h = s.height()
+    let img = image.Image { w, h, pixels: s.rgba(0i32, 0i32, w.to_i32(), h.to_i32()) }
+    match try { image.png_encode(img)? } {
+        .Ok(bytes) => bytes,
+        .Err(_) => fail std.sys.io(.Invalid, s.name),
+    }
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web_build.Site.new(OUT)
+    site.runtime_file = "${JS}/blood-boot.min.js"
+    site.tap_file = "${JS}/blood-tap.min.js"
+    site.emit_sitemap = false
+    site.emit_robots = false
+    site.emit_cf_headers = false
+    site.emit_manifest = false
+    let css = site.add_asset("style.css", "site/builder/style.css")?
+    let icon = site.add_asset_bytes("icon.svg", std.bytes.of_str(favicon()))
+    let wasm = site.add_asset("ovel.wasm", WASM)?
+    let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
+    let src = std.text.from_utf8_lossy(std.sys.Fs.read("site/app/demos.blood")?)
+    let readme = std.text.from_utf8_lossy(std.sys.Fs.read("README.md")?)
+
+    let demos = ovel_app.demos()
+    let stills: Vec<str> = []
+    for d in demos {
+        let png = still(ovel_app.make(d.slug))?
+        stills.push(site.add_asset_bytes("${d.slug}.png", move png))
+    }
+    let home_stills: Vec<str> = []
+    for name in ["settings", "feed"] {
+        let png = still(ovel_app.make(name))?
+        home_stills.push(site.add_asset_bytes("${name}.png", move png))
+    }
+    let c = Ctx {
+        css, icon, wasm, canvas_js,
+        logo: pixel_svg("OVEL", "Ovel"),
+        demos: move demos,
+        stills: move stills,
+        home_stills: move home_stills,
+        src: move src,
+    }
+
+    site.add_html("/", home(c))
+    site.add_html("/components/", index(c))
+    for i in 0..c.demos.len() {
+        site.add_html("/components/${c.demos[i].slug}/", component(c, i))
+    }
+    site.add_html("/compare/", compare(c, readme))
+    site.add_html("/guide/", guide(c, readme))
+    site.add_html("/404.html", missing(c), web_build.PageOptions { in_sitemap: false })
+    site.add_raw("llms.txt", llms(c, readme))
+    let report = site.build()?
+    std.sys.Stdio.write_out(report.format_table())?
+}

@@ -1,10 +1,10 @@
 # The Ovel site
 
-`node site/build.mjs` writes the site to `site/dist`. It needs Node and Blood, and no packages. Serve the folder, for example with `python -m http.server -d site/dist`, and open it: a page opened from the disk shows still pictures, because a browser loads WebAssembly only over HTTP.
+`sh site/build.sh` writes the site to `site/dist`. Serve the folder, for example with `python -m http.server -d site/dist`, and open it: a browser loads WebAssembly only over HTTP, so a page opened from the disk shows the still frames.
 
-- **Live scenes** are Ovel itself. `site/build.mjs` builds the `web` package with `blood build web --target wasm32-unknown-unknown --emit cdylib`, which needs `wasm-ld` from LLVM. `site/live.js` gives each `figure.live` its own scene, sends it pointer, wheel and key events, and copies only the rects a frame repainted into the canvas.
-- **Stills:** the build renders the first frame of each scene in both tones to `frames/`, so a page without scripts shows the same.
-- **The first page** is `site/home.md`: a heading, a few words and `{{name}}` for the thing to touch. `toys` in `site/build.mjs` has what each name draws.
-- **Components:** add `site/components/NAME.md`, a scene `NAME` in `web/main.blood` with its code between `// sample: NAME` and `// end`, and its number in `SCENES` in `site/build.mjs`. The code on the page is that sample.
-- **Numbers** come from the README tables, so the site and the README cannot disagree. The guide is the README itself.
-- **Big numbers and the logo** are set in Ovel's 5×7 font: the build asks the WebAssembly for each glyph.
+The site is Blood from end to end, on blood-web. The pages carry no script of their own: only the blood-web runtime and the island.
+
+- **`site/app`** is the island: a blood-web part whose state is an Ovel scene. `demos.blood` builds one scene per component, `scene.blood` routes presses, keys, text, slider values, drags and ticks to the right widget, and `island.blood` draws the stage. The stage is a canvas with one real element over each part a press can reach: a button, a text field or a range input. So the keyboard, touch and screen readers work, and only the rects a frame repainted go to the canvas. `build.sh` builds it with `blood build site/app --target wasm32-unknown-unknown --emit cdylib --opt z`. One module serves every page.
+- **`site/builder`** is a Blood program that writes the pages with blood-web's `web_build`. It renders each scene's first frame with Ovel and encodes it to a PNG, which shows until the island starts. It highlights the code on each page, and draws the logo and the 404 in Ovel's 5×7 font as SVG. The compare and guide pages are sections of the README, so the site and the README cannot disagree.
+- **A new component:** add its builder to `demos()` in `site/app/demos.blood`, and put the code to show between `// sample: NAME` and `// end`. The builder makes its page, its card and its still.
+- **blood-web** is pinned by rev in both `package.blood` files and in `build.sh`, which fetches that rev into `site/.blood-web` for the runtime scripts. Keep the three equal.

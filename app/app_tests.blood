@@ -1,0 +1,69 @@
+test "every demo builds, lays out targets and takes a press on each" {
+    for d in ovel_app.demos() {
+        let s = ovel_app.make(d.slug)
+        let ts = s.targets()
+        assert ts.len() > 0u64 || d.slug == "badge" || d.slug == "divider" || d.slug == "card" || d.slug == "text" || d.slug == "skeleton" || d.slug == "spinner" || d.slug == "theme"
+        for t in ts {
+            s.click(t.node)
+            let _ = s.step()
+        }
+        let _ = s.key(ovel.input.KEY_DOWN, 0u8)
+        let _ = s.key(ovel.input.KEY_ENTER, 0u8)
+        let _ = s.key(ovel.input.KEY_ESCAPE, 0u8)
+        for _ in 0..30u64 { let _ = s.tick(0.04) }
+        let _ = s.step()
+    }
+}
+
+test "the home scenes build and the feed streams a reply" {
+    let s = ovel_app.make("settings")
+    assert s.targets().len() > 8u64
+    let f = ovel_app.make("feed")
+    f.click(f.actions[0u64].node)
+    assert f.animating()
+    for _ in 0..200u64 { let _ = f.tick(0.04) }
+    assert !f.animating()
+}
+
+test "typing into a field reaches Ovel as typed and erased text" {
+    let s = ovel_app.make("combobox")
+    let n = s.combos[0u64].field()
+    assert s.text(n, "ap")
+    assert s.combos[0u64].input.content() == "ap" && s.combos[0u64].count == 3u64
+    assert s.text(n, "an")
+    assert s.combos[0u64].input.content() == "an"
+}
+
+test "icon text reads as icon names" {
+    assert ovel_app.readable("${ovel.icons.text(ovel.icons.PLUS)} New") == "plus New"
+    assert ovel_app.readable("Save") == "Save"
+}
+
+test "a closed drawer's scrim takes no press, and the open button slides it in" {
+    let s = ovel_app.make("drawer")
+    let scrim = s.drawers[0u64].scrim
+    for t in s.targets() { assert t.node != scrim }
+    s.click(s.actions[0u64].node)
+    for _ in 0..30u64 { let _ = s.tick(0.04) }
+    assert s.drawers[0u64].is_open()
+    let seen = false
+    for t in s.targets() { if t.node == scrim { seen = true } }
+    assert seen
+}
+
+test "no target hides a whole earlier target" {
+    let bad = ""
+    for d in ovel_app.demos() {
+        let ts = ovel_app.make(d.slug).targets()
+        for i in 0..ts.len() {
+            for j in (i + 1u64)..ts.len() {
+                let a = ts[i]
+                let b = ts[j]
+                if b.x <= a.x && b.y <= a.y && b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h {
+                    bad = "${bad} ${d.slug}:${a.label}<${b.label}"
+                }
+            }
+        }
+    }
+    assert bad == ""
+}

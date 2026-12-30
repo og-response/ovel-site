@@ -1,0 +1,86 @@
+/// The first page.
+namespace ovel_site
+
+/// Frame kinds from the README's benchmark against pkg/ui, window variant:
+/// median microseconds per frame.
+const BENCH_NAMES: [str; 6] = ["change a row's color", "change a row's text", "stream into a row", "append a row", "scroll 2 px", "build + first frame"]
+const BENCH_OVEL: [f32; 6] = [0.3, 0.3, 0.5, 0.2, 0.2, 47.0]
+const BENCH_UI: [f32; 6] = [30.0, 30.0, 31.0, 31.0, 32.0, 157.0]
+
+fn num(x: f32) -> str {
+    let k = (x * 10.0 + 0.5).to_i64()
+    if k % 10i64 == 0i64 { "${k / 10i64}" } else { "${k / 10i64}.${k % 10i64}" }
+}
+
+fn bench_rows() -> str {
+    let out = "<div class='bench' role='table' aria-label='Median microseconds per frame'><div class='bh' role='row'><span role='columnheader'>frame</span><span role='columnheader'><b>ovel's</b> time as a share of pkg/ui's</span><span role='columnheader'>speed</span><span role='columnheader' class='r'>ovel</span><span role='columnheader' class='r'>pkg/ui</span></div>"
+    for i in 0..BENCH_NAMES.len() {
+        let o = BENCH_OVEL[i]
+        let u = BENCH_UI[i]
+        let pct = o / u * 100.0
+        let w = if pct < 1.5 { 1.5 } else { pct }
+        let times = u / o
+        out = "${out}<div class='br' role='row'><span role='cell'>${BENCH_NAMES[i]}</span><span role='cell' class='bars'><i class='bo' style='width:${num(w)}%'></i><i class='bu'></i></span><span role='cell' class='x'>${num(times)}&times; faster</span><span role='cell' class='r'>${num(o)} &micro;s</span><span role='cell' class='r m'>${num(u)} &micro;s</span></div>"
+    }
+    "${out}</div>"
+}
+
+pub fn home(c: Ctx) -> str {
+    let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. 48 components, each live on this site in WebAssembly."
+    web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
+        v.html(web.Html.trusted(top(c, "/")))
+        v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
+        v.html(web.Html.trusted("<p class='lead'>a <mark>retained</mark> ui framework written in <mark>blood</mark>.<br>it keeps the tree between frames and repaints <mark>only what changed</mark>.<br>48 components. no c code. no gpu needed: <mark>this page runs it</mark> in webassembly.</p>"))
+        v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; the font is a 5&times;7 bitmap; the only host draws on the cpu.</p>"))
+        v.html(web.Html.trusted(tab_bar("start", ["clone", "test", "site"], ["start-clone", "start-test", "start-site"])))
+        v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
+        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}</div>"))
+        v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("sh site/build.sh && python -m http.server -d site/dist")}</div>"))
+        v.html(web.Html.trusted("<p class='go'><a class='btn' href='/components/'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
+
+        // Live
+        v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
+        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "effects"], ["live-settings", "live-feed", "live-effects"])))
+        v.html(web.Html.trusted(panel_open("live", "live-settings", true)))
+        live(mut v, c, "settings")
+        v.html(web.Html.trusted("<p class='cap'>every control in one scene. a click on the checkbox writes a few instances and repaints a 16&times;16 box.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-feed", false)))
+        live(mut v, c, "feed")
+        v.html(web.Html.trusted("<p class='cap'>a reply streams into a feed of 1,000 rows, one word a frame. each word patches the glyphs of one row.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-effects", false)))
+        live(mut v, c, "effects")
+        v.html(web.Html.trusted("<p class='cap'>the right card fades as a group: its children do not show through each other, and the fade rewrites one instance.</p></div>"))
+        v.html(web.Html.trusted(row_close()))
+
+        // Fast
+        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p><p><a href='/compare/'>every number &rarr;</a></p>")))
+        v.html(web.Html.trusted(bench_rows()))
+        v.html(web.Html.trusted("<p class='cap'>both stop at gpu-ready instance buffers. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
+        v.html(web.Html.trusted("<div class='stats'><div><b>44 B</b><span>a node</span></div><div><b>89 KB</b><span>to the first frame, vs 20,905 KB</span></div><div><b>0</b><span>allocations on a warm frame</span></div></div>"))
+        v.html(web.Html.trusted(row_close()))
+
+        // Components
+        v.html(web.Html.trusted(row_open("components", "components", "<p>48 parts: inputs, navigation, overlays, display, layout and data.</p><p>each page runs the part live, with the code that builds it.</p>")))
+        let grid = "<div class='thumbs'>"
+        for i in 0..c.demos.len() {
+            let d = c.demos[i]
+            grid = "${grid}<a href='/components/${d.slug}/'><img src='${c.stills[i]}' alt='' width='320' height='180' loading='lazy'><span>${esc(d.title)}</span></a>"
+        }
+        v.html(web.Html.trusted("${grid}</div>"))
+        v.html(web.Html.trusted(row_close()))
+
+        // Retained
+        let snippet = "let t = ovel.core.Tree.with_capacity(256u64)\nlet theme = ovel.visual.Theme.crimson()\nlet draw_list = ovel.render.DrawList.new()\nlet wrap = ovel.controls.checkbox(mut t, ovel.core.NO_NODE, 0u16, theme, \"Wrap lines\", 16.0, 24.0, true)\n\n// A click flips one node. The next frame rewrites that node's run\n// of instances in place and repaints its box: nothing else.\nlet _ = wrap.on_click(mut t, wrap.box_id)\nlet (_, stats) = t.commit_frame()\nlet written = draw_list.sync(t)"
+        v.html(web.Html.trusted(row_open("retained", "retained", "<p>the tree stays between frames. every node owns a fixed <mark>run</mark> of instances in the draw list.</p><p>a change rewrites its run in place; damage is up to 8 rects, and only those pixels are painted again.</p>")))
+        v.html(web.Html.trusted(code_block(snippet)))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>idle</b> a frame where nothing changed does no work.</li><li><b>scroll</b> moves a layer's view, not its nodes: 0 instances written inside the encoded band.</li><li><b>groups</b> fade a subtree as one layer, with one instance.</li><li><b>text</b> is one glyph instance per character, wrapped to its box.</li></ul>"))
+        v.html(web.Html.trusted(row_close()))
+
+        // Pure Blood
+        v.html(web.Html.trusted(row_open("blood", "pure blood", "<p>no c, no bindings: the core, the rasterizer, the font and the widgets are blood.</p>")))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 400 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are 80 blood tests: every widget and every scene of this site, pressed, typed into and ticked.</li></ul>"))
+        v.html(web.Html.trusted(row_close()))
+        v.html(web.Html.trusted("</main>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}

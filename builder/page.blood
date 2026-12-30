@@ -1,0 +1,96 @@
+/// The frame every page shares, and the pieces the pages are made of.
+namespace ovel_site
+
+pub const REPO: str = "https://github.com/og-response/Ovel"
+
+/// What every page needs: the hashed URLs of the shared files, the
+/// catalog, a still frame per component and the source of the samples.
+pub struct Ctx {
+    pub css: str
+    pub icon: str
+    pub wasm: str
+    pub canvas_js: str
+    pub logo: str
+    pub demos: Vec<ovel_app.Demo>
+    pub stills: Vec<str>
+    pub home_stills: Vec<str>
+    pub src: str
+}
+
+pub fn Ctx.still(c: Ctx, slug: str) -> str {
+    for i in 0..c.demos.len() { if c.demos[i].slug == slug { return c.stills[i].clone() } }
+    if slug == "settings" { return c.home_stills[0u64].clone() }
+    if slug == "feed" { return c.home_stills[1u64].clone() }
+    ""
+}
+
+pub const GROUPS: [str; 6] = ["Input", "Navigation", "Overlay", "Display", "Layout", "Data"]
+
+pub fn head(c: Ctx, title: str, about: str, live: bool) -> web.Head {
+    let more: Vec<web.Tag> = [web.Tag.meta("og:title", title), web.Tag.meta("og:description", about)]
+    if live { more.push(web.Tag.script(c.canvas_js)) }
+    web.Head {
+        title: title
+        description: about
+        icon: c.icon
+        theme_color: "#0b0b0c"
+        styles: c.css
+        more: move more
+    }
+}
+
+/// The bar at the top. The home page shows the big wordmark instead of
+/// the small one.
+pub fn top(c: Ctx, at: str) -> str {
+    let links = [("/components/", "components"), ("/compare/", "compare"), ("/guide/", "guide")]
+    let nav = ""
+    for (href, name) in links {
+        let cur = if at.starts_with(href) { " aria-current='page'" } else { "" }
+        nav = "${nav}<a href='${href}'${cur}>${name}</a>"
+    }
+    let brand = if at == "/" { "<span></span>" } else { "<a class='brand' href='/' aria-label='Ovel, home'>${c.logo}</a>" }
+    "<header class='top'>${brand}<nav class='nav' aria-label='Site'>${nav}<a href='${REPO}'>github&#8599;</a></nav></header>"
+}
+
+pub fn foot() -> str {
+    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='/guide/'>guide</a><a href='/compare/'>compare</a><a href='/llms.txt'>llms.txt</a></p></footer>"
+}
+
+/// A row of the home page: an uppercase label with a note on the left,
+/// the content on the right.
+pub fn row_open(id: str, label: str, note: str) -> str {
+    "<section class='row' id='${id}'><div class='side'><h2>${label}</h2>${note}</div><div class='main'>"
+}
+
+pub fn row_close() -> str { "</div></section>" }
+
+/// Tab buttons for the blood-web tap runtime: no script of the page's own.
+pub fn tab_bar(group: str, names: [str], ids: [str]) -> str {
+    let out = "<div class='tabs' role='tablist'>"
+    for i in 0..names.len() {
+        let sel = if i == 0u64 { "true" } else { "false" }
+        out = "${out}<button type='button' role='tab' data-bw-tap='tab' data-bw-group='${group}' data-bw-panel='${ids[i]}' aria-selected='${sel}'>${names[i]}</button>"
+    }
+    "${out}</div>"
+}
+
+pub fn panel_open(group: str, id: str, first: bool) -> str {
+    let hidden = if first { "" } else { " hidden" }
+    "<div class='panel' role='tabpanel' data-bw-panel-group='${group}' data-bw-panel-id='${id}'${hidden}>"
+}
+
+/// A command line with a copy button.
+pub fn command(text: str) -> str {
+    "<div class='cmd'><code>${esc(text)}</code><button type='button' class='copy' data-bw-tap='copy' data-bw-copy='${esc(text)}' data-bw-done='copied'>copy</button></div>"
+}
+
+/// Highlighted Blood with a copy button.
+pub fn code_block(src: str) -> str {
+    "<div class='code'><button type='button' class='copy' data-bw-tap='copy' data-bw-copy='${esc(src)}' data-bw-done='copied'>copy</button><pre><code>${highlight(src)}</code></pre></div>"
+}
+
+/// A live scene: the island over the scene's still frame.
+pub fn live(mut v: web.View<web.Empty>, c: Ctx, slug: str) {
+    let props = ovel_app.Props { scene: slug.clone(), still: c.still(slug) }
+    v.island(ovel_app.part().with(props), web.IslandOptions { src: c.wasm, boot: .Visible, class: "live" })
+}

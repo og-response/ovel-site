@@ -1,0 +1,780 @@
+/// One live Ovel scene of the site: a headless host, the widgets the page
+/// drives, and what a click on a plain button does. The same code renders
+/// the still frames at build time and runs in the page as WebAssembly.
+namespace ovel_app
+
+pub const NONE: u32 = 4294967295u32
+
+/// What a press on a plain button does.
+pub const ACT_COUNT: u8 = 0u8
+pub const ACT_DIALOG: u8 = 1u8
+pub const ACT_DRAWER: u8 = 2u8
+pub const ACT_TOAST: u8 = 3u8
+pub const ACT_MENU: u8 = 4u8
+pub const ACT_POPOVER: u8 = 5u8
+pub const ACT_TONE: u8 = 6u8
+pub const ACT_STEP: u8 = 7u8
+pub const ACT_METER: u8 = 8u8
+pub const ACT_CHIPS: u8 = 9u8
+pub const ACT_STREAM: u8 = 10u8
+pub const ACT_EMPTY: u8 = 11u8
+
+/// How the page lays a node over the canvas.
+pub const T_BUTTON: u8 = 0u8
+pub const T_TEXT: u8 = 1u8
+pub const T_AREA: u8 = 2u8
+pub const T_RANGE: u8 = 3u8
+pub const T_SCROLL: u8 = 4u8
+pub const T_DRAG: u8 = 5u8
+
+@derive(Copy)
+pub struct Action {
+    pub node: u32
+    pub op: u8
+    pub arg: i64
+}
+
+/// A node the page lays an element over: where it is, what it is called
+/// and what kind of element it needs.
+pub struct Target {
+    pub node: u32
+    pub kind: u8
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    pub label: str
+    pub value: str
+    pub tab: bool
+}
+
+pub struct Scene {
+    pub name: str
+    pub h: ovel.host.HeadlessHost
+    pub theme: ovel.visual.Theme
+    pub checks: Vec<ovel.controls.Checkbox>
+    pub switches: Vec<ovel.controls.Switch>
+    pub radios: Vec<ovel.controls.RadioGroup>
+    pub sliders: Vec<ovel.controls.Slider>
+    pub bars: Vec<ovel.controls.ProgressBar>
+    pub tabs: Vec<ovel.controls.Tabs>
+    pub inputs: Vec<ovel.controls.TextInput>
+    pub areas: Vec<bool>
+    pub lists: Vec<ovel.list.VirtualList>
+    pub rows: Vec<str>
+    pub ring: Vec<ovel.controls.FocusRing>
+    pub tip: Vec<ovel.controls.Tooltip>
+    pub tip_nodes: Vec<u32>
+    pub tip_texts: Vec<str>
+    pub icon_buttons: Vec<ovel.pickers.IconButton>
+    pub segs: Vec<ovel.pickers.Segmented>
+    pub numbers: Vec<ovel.pickers.NumberField>
+    pub steps: Vec<ovel.pickers.Steps>
+    pub pagers: Vec<ovel.pickers.Pager>
+    pub selects: Vec<ovel.pickers.Select>
+    pub menus: Vec<ovel.pickers.Menu>
+    pub combos: Vec<ovel.pickers.Combobox>
+    pub palettes: Vec<ovel.pickers.Palette>
+    pub calendars: Vec<ovel.pickers.Calendar>
+    pub dates: Vec<ovel.pickers.DatePicker>
+    pub accordions: Vec<ovel.surfaces.Accordion>
+    pub dialogs: Vec<ovel.surfaces.Dialog>
+    pub drawers: Vec<ovel.surfaces.Drawer>
+    pub toasters: Vec<ovel.surfaces.Toaster>
+    pub popovers: Vec<ovel.surfaces.Popover>
+    pub splits: Vec<ovel.surfaces.SplitPane>
+    pub tables: Vec<ovel.surfaces.Table>
+    pub trees: Vec<ovel.surfaces.TreeView>
+    pub scrolls: Vec<ovel.surfaces.ScrollArea>
+    pub grids: Vec<ovel.surfaces.VirtualGrid>
+    pub chips: Vec<ovel.display.Chip>
+    pub crumbs: Vec<ovel.display.Breadcrumb>
+    pub caps: Vec<ovel.display.KeyCap>
+    pub cap_hold: Vec<f32>
+    pub meters: Vec<ovel.display.Meter>
+    pub skeletons: Vec<ovel.display.Skeleton>
+    pub spinners: Vec<ovel.display.Spinner>
+    pub avatars: Vec<ovel.display.Avatar>
+    pub callouts: Vec<ovel.display.Callout>
+    pub actions: Vec<Action>
+    /// Nodes a press reaches though Tab does not stop at them.
+    pub clicks: Vec<u32>
+    /// A label that tells what the last press did, or NONE.
+    pub echo: u32
+    pub count: i64
+    /// Nodes PARAM fades with the first slider.
+    pub faded: Vec<u32>
+    /// The anchor the open popover points at, or NONE.
+    pub pop_anchor: u32
+    /// The drawer slides toward this: 0 shut, 1 open.
+    pub drawer_aim: f32
+    /// Words of a reply that streams into the list, and how many show.
+    pub reply: Vec<str>
+    pub reply_at: u64
+    /// Seconds until the next animation step of skeletons and spinners.
+    pub beat: f32
+    /// Icons that the scene names on hover: nodes and names.
+    pub named: Vec<u32>
+    pub names: Vec<str>
+}
+
+pub fn blank(name: str, w: u32, h: u32) -> Scene {
+    let theme = ovel.visual.Theme.crimson()
+    let spec = ovel.host.WindowSpec { width: w, height: h, clear_rgba: theme.bg, transparent_glass: false }
+    Scene {
+        name: name.clone()
+        h: ovel.host.HeadlessHost.with_capacity(spec, 256u64)
+        theme: theme
+        checks: []
+        switches: []
+        radios: []
+        sliders: []
+        bars: []
+        tabs: []
+        inputs: []
+        areas: []
+        lists: []
+        rows: []
+        ring: []
+        tip: []
+        tip_nodes: []
+        tip_texts: []
+        icon_buttons: []
+        segs: []
+        numbers: []
+        steps: []
+        pagers: []
+        selects: []
+        menus: []
+        combos: []
+        palettes: []
+        calendars: []
+        dates: []
+        accordions: []
+        dialogs: []
+        drawers: []
+        toasters: []
+        popovers: []
+        splits: []
+        tables: []
+        trees: []
+        scrolls: []
+        grids: []
+        chips: []
+        crumbs: []
+        caps: []
+        cap_hold: []
+        meters: []
+        skeletons: []
+        spinners: []
+        avatars: []
+        callouts: []
+        actions: []
+        clicks: []
+        echo: NONE
+        count: 0i64
+        faded: []
+        pop_anchor: NONE
+        drawer_aim: 0.0
+        reply: []
+        reply_at: 0u64
+        beat: 0.0
+        named: []
+        names: []
+    }
+}
+
+pub fn Scene.width(s: Scene) -> u32 { s.h.spec.width }
+pub fn Scene.height(s: Scene) -> u32 { s.h.spec.height }
+
+/// Add the focus ring last, so it paints over every control.
+pub fn Scene.finish(mut s: Scene) {
+    let theme = s.theme
+    s.ring.push(ovel.controls.focus_ring(mut s.h.tree, theme))
+    let _ = s.h.step_frame(0.0)
+}
+
+pub fn Scene.act(mut s: Scene, node: u32, op: u8, arg: i64) {
+    s.actions.push(Action { node, op, arg })
+}
+
+pub fn Scene.say(mut s: Scene, text: str) {
+    if s.echo != NONE { s.h.tree.set_text(s.echo, text) }
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+
+/// Keep the focus ring, the text fields and the tooltips in step.
+pub fn Scene.after_input(mut s: Scene) {
+    let f = s.h.input.focused
+    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, f) }
+    for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
+    for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
+    for i in 0..s.palettes.len() { s.palettes[i].input.show_focus(mut s.h.tree, f) }
+    if s.sliders.len() > 0u64 {
+        let v = s.sliders[0u64].permille().to_f32() / 1000.0
+        for i in 0..s.bars.len() { s.bars[i].set(mut s.h.tree, v) }
+        for n in s.faded { s.h.tree.set_opacity(n, 0.15 + v * 0.85) }
+    }
+}
+
+pub fn Scene.focus(mut s: Scene, n: u32) -> bool {
+    if s.h.input.focused == n { return false }
+    if n != NONE && !s.h.tree.can_focus(n) { return false }
+    s.h.input.focus(n)
+    s.after_input()
+    true
+}
+
+/// A press on node `n`: every widget gets a look, then the scene's actions.
+pub fn Scene.click(mut s: Scene, n: u32) {
+    if s.h.tree.can_focus(n) { s.h.input.focus(n) }
+    for i in 0..s.checks.len() { let _ = s.checks[i].on_click(mut s.h.tree, n) }
+    for k in 0..s.named.len() { if s.named[k] == n { s.say(s.names[k]) } }
+    for i in 0..s.switches.len() { let _ = s.switches[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.radios.len() { let _ = s.radios[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.tabs.len() {
+        if s.tabs[i].on_click(mut s.h.tree, n) { s.say("Tab ${s.tabs[i].selected + 1u64} of ${s.tabs[i].tabs.len()}") }
+    }
+    for i in 0..s.icon_buttons.len() {
+        if s.icon_buttons[i].on_click(mut s.h.tree, n) {
+            let b = s.icon_buttons[i]
+            let name = icon_name(s.h.tree, b.icon_id)
+            s.say(if b.toggle { "${name}: ${if b.pressed { "on" } else { "off" }}" } else { "Pressed ${name}" })
+        }
+    }
+    for i in 0..s.segs.len() { let _ = s.segs[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.numbers.len() { let _ = s.numbers[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.pagers.len() {
+        if s.pagers[i].on_click(mut s.h.tree, n) { s.say("Page ${s.pagers[i].page + 1u64} of ${s.pagers[i].pages}") }
+    }
+    for i in 0..s.selects.len() {
+        if s.selects[i].on_click(mut s.h.tree, n) && !s.selects[i].popup.open {
+            s.say("Chose ${s.selects[i].options[s.selects[i].selected]}")
+        }
+    }
+    for i in 0..s.menus.len() {
+        if s.menus[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Ran item ${k + 1u64}") }
+    }
+    for i in 0..s.combos.len() {
+        if s.combos[i].on_click(mut s.h.tree, n) && !s.combos[i].popup.open {
+            s.say("Took ${s.combos[i].input.content()}")
+        }
+    }
+    for i in 0..s.palettes.len() {
+        if s.palettes[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Ran ${s.palettes[i].commands[k]}") }
+    }
+    for i in 0..s.calendars.len() {
+        if s.calendars[i].on_click(mut s.h.tree, n) { s.say(s.calendars[i].iso()) }
+    }
+    for i in 0..s.dates.len() { let _ = s.dates[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.accordions.len() { let _ = s.accordions[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.dialogs.len() {
+        if s.dialogs[i].on_click(mut s.h.tree, n) && !s.dialogs[i].open {
+            s.say(if s.dialogs[i].result == 2u8 { "Deleted" } else { "Kept the file" })
+        }
+    }
+    for i in 0..s.drawers.len() {
+        if s.drawers[i].on_click(n) is .Some(k) {
+            s.drawer_aim = 0.0
+            if k < 1000u64 { s.say("Went to item ${k + 1u64}") }
+        }
+    }
+    for i in 0..s.tables.len() { let _ = s.tables[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.trees.len() { let _ = s.trees[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.chips.len() { let _ = s.chips[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.crumbs.len() {
+        if s.crumbs[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Up to level ${k + 1u64}") }
+    }
+    for i in 0..s.caps.len() {
+        if n == s.caps[i].base || n == s.caps[i].face {
+            s.caps[i].press(mut s.h.tree, true)
+            s.cap_hold[i] = 0.25
+            s.say("Pressed ${s.h.tree.text_str(s.caps[i].face)}")
+        }
+    }
+    for i in 0..s.avatars.len() {
+        if n == s.avatars[i].tile {
+            let on = !s.avatars[i].online
+            s.avatars[i].set_online(mut s.h.tree, on)
+        }
+    }
+    for k in 0..s.actions.len() {
+        let a = s.actions[k]
+        if a.node == n { s.run(a) }
+    }
+    s.after_input()
+}
+
+fn Scene.run(mut s: Scene, a: Action) {
+    let theme = s.theme
+    if a.op == ACT_COUNT {
+        s.count = s.count + 1i64
+        s.say("Saved ${s.count} ${if s.count == 1i64 { "time" } else { "times" }}")
+    } else if a.op == ACT_DIALOG {
+        s.dialogs[a.arg.to_u64()].set_open(mut s.h.tree, true)
+        s.h.input.focus(s.dialogs[a.arg.to_u64()].confirm)
+    } else if a.op == ACT_DRAWER {
+        s.drawer_aim = 1.0
+    } else if a.op == ACT_TOAST {
+        let words = ["Saved to disk", "Disk almost full", "Upload failed", "Build passed"]
+        let tones = [ovel.display.TONE_OK, ovel.display.TONE_WARN, ovel.display.TONE_DANGER, ovel.display.TONE_INFO]
+        let k = a.arg.to_u64() % 4u64
+        s.toasters[0u64].push(mut s.h.tree, words[k], tones[k])
+    } else if a.op == ACT_MENU {
+        let m = s.menus[0u64]
+        if m.is_open() {
+            s.menus[0u64].close(mut s.h.tree)
+        } else {
+            let k = a.node.to_u64()
+            s.menus[0u64].open_at(mut s.h.tree, s.h.tree.x[k], s.h.tree.y[k] + s.h.tree.h[k] + 2.0)
+        }
+    } else if a.op == ACT_POPOVER {
+        if s.popovers[0u64].open && s.pop_anchor == a.node {
+            s.popovers[0u64].hide(mut s.h.tree)
+            s.pop_anchor = NONE
+        } else {
+            s.popovers[0u64].show(mut s.h.tree, a.node)
+            s.pop_anchor = a.node
+        }
+    } else if a.op == ACT_TONE {
+        for i in 0..s.callouts.len() {
+            let next = (s.callouts[i].tone + 1u8) % 4u8
+            s.callouts[i].set_tone(mut s.h.tree, theme, next)
+        }
+    } else if a.op == ACT_STEP {
+        let st = s.steps[0u64]
+        let last = st.marks.len().to_i64() - 1i64
+        let cur = st.current.to_i64() + a.arg
+        let next = if cur < 0i64 { 0i64 } else if cur > last { last } else { cur }
+        s.steps[0u64].set(mut s.h.tree, next.to_u64())
+        s.say("Step ${next + 1i64} of ${last + 1i64}")
+    } else if a.op == ACT_METER {
+        for i in 0..s.meters.len() {
+            let v = s.meters[i].value + a.arg.to_f32() * 0.1
+            s.meters[i].set(mut s.h.tree, if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v })
+        }
+    } else if a.op == ACT_CHIPS {
+        for i in 0..s.chips.len() { s.chips[i].set_removed(mut s.h.tree, false) }
+    } else if a.op == ACT_STREAM {
+        s.start_reply()
+    }
+}
+
+/// A key while the scene holds the focus. Enter and Space press a focused
+/// button that no widget took.
+pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
+    let f = s.h.input.focused
+    let done = false
+    for i in 0..s.checks.len() { if s.checks[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.switches.len() { if s.switches[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.radios.len() { if s.radios[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.tabs.len() { if s.tabs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.sliders.len() { if s.sliders[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.inputs.len() { if s.inputs[i].on_key(mut s.h.tree, f, key, mods) { done = true } }
+    for i in 0..s.icon_buttons.len() { if s.icon_buttons[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.segs.len() { if s.segs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.numbers.len() { if s.numbers[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.pagers.len() { if s.pagers[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.selects.len() {
+        let was = s.selects[i].popup.open
+        if s.selects[i].on_key(mut s.h.tree, f, key) {
+            done = true
+            if was && !s.selects[i].popup.open { s.say("Chose ${s.selects[i].options[s.selects[i].selected]}") }
+        }
+    }
+    for i in 0..s.menus.len() {
+        if s.menus[i].is_open() {
+            if s.menus[i].on_key(mut s.h.tree, key) is .Some(k) { s.say("Ran item ${k + 1u64}") }
+            done = true
+        }
+    }
+    for i in 0..s.combos.len() { if s.combos[i].on_key(mut s.h.tree, f, key, mods) { done = true } }
+    for i in 0..s.palettes.len() {
+        if s.palettes[i].on_key(mut s.h.tree, f, key, mods) is .Some(k) {
+            s.say("Ran ${s.palettes[i].commands[k]}")
+            done = true
+        }
+    }
+    for i in 0..s.calendars.len() {
+        if s.calendars[i].on_key(mut s.h.tree, mut s.h.input, key) {
+            done = true
+            s.say(s.calendars[i].iso())
+        }
+    }
+    for i in 0..s.dates.len() { if s.dates[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.accordions.len() { if s.accordions[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.dialogs.len() {
+        if s.dialogs[i].on_key(mut s.h.tree, f, key) {
+            done = true
+            if !s.dialogs[i].open { s.say(if s.dialogs[i].result == 2u8 { "Deleted" } else { "Kept the file" }) }
+        }
+    }
+    for i in 0..s.splits.len() { if s.splits[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.tables.len() { if s.tables[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.trees.len() { if s.trees[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.scrolls.len() { if s.scrolls[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.grids.len() { if s.grids[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.chips.len() { if s.chips[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.lists.len() {
+        if f == s.lists[i].view.node_id {
+            let step: f32 = if key == ovel.input.KEY_UP { -22.0 } else if key == ovel.input.KEY_DOWN { 22.0 } else if key == ovel.input.KEY_HOME { -1000000000.0 } else if key == ovel.input.KEY_END { 1000000000.0 } else { 0.0 }
+            if step != 0.0 {
+                s.lists[i].scroll_by(mut s.h.tree, step, s.rows)
+                done = true
+            }
+        }
+    }
+    if key == ovel.input.KEY_ESCAPE {
+        for i in 0..s.drawers.len() { if s.drawer_aim > 0.0 { s.drawer_aim = 0.0; done = true } }
+        for i in 0..s.popovers.len() {
+            if s.popovers[i].open {
+                s.popovers[i].hide(mut s.h.tree)
+                s.pop_anchor = NONE
+                done = true
+            }
+        }
+    }
+    if !done && (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && f != NONE {
+        s.click(f)
+        done = true
+    }
+    s.after_input()
+    done
+}
+
+/// The page's field for node `n` now holds `value`. Ovel's caret stays at
+/// the end, so the change reaches the field as text typed or erased there.
+pub fn Scene.text(mut s: Scene, n: u32, value: str) -> bool {
+    s.h.input.focus(n)
+    let cur = s.content_of(n)
+    if cur == value { return false }
+    let k = common_prefix(cur, value)
+    let erase = count_chars(cur[k..cur.len()])
+    for _ in 0..erase { let _ = s.key_to(n, ovel.input.KEY_BACKSPACE) }
+    let rest = value[k..value.len()].clone()
+    let parts = rest.split("\n")
+    let first = true
+    for p in parts {
+        if !first { let _ = s.key_to(n, ovel.input.KEY_ENTER) }
+        first = false
+        if p.len() > 0u64 { let _ = s.type_to(n, p) }
+    }
+    s.after_input()
+    true
+}
+
+fn Scene.content_of(s: Scene, n: u32) -> str {
+    for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].content() } }
+    for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].input.content() } }
+    for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].input.content() } }
+    ""
+}
+
+fn Scene.key_to(mut s: Scene, n: u32, key: u32) -> bool {
+    for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].on_key(mut s.h.tree, n, key, 0u8) } }
+    for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].on_key(mut s.h.tree, n, key, 0u8) } }
+    for i in 0..s.palettes.len() {
+        if s.palettes[i].field() == n { return s.palettes[i].on_key(mut s.h.tree, n, key, 0u8) is .Some(_) }
+    }
+    false
+}
+
+fn Scene.type_to(mut s: Scene, n: u32, text: str) -> bool {
+    for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].on_text(mut s.h.tree, n, text) } }
+    for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].on_text(mut s.h.tree, n, text) } }
+    for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].on_text(mut s.h.tree, n, text) } }
+    false
+}
+
+/// The page's range input over slider `n` moved to `permille`.
+pub fn Scene.range(mut s: Scene, n: u32, permille: u32) -> bool {
+    s.h.input.focus(n)
+    for i in 0..s.sliders.len() {
+        if s.sliders[i].owns(n) {
+            s.sliders[i].set(mut s.h.tree, permille.to_f32() / 1000.0)
+        }
+    }
+    s.after_input()
+    true
+}
+
+/// The pointer is over node `n`, or over none.
+pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
+    if s.h.input.hovered == n { return false }
+    s.h.input.hovered = n
+    for i in 0..s.selects.len() { s.selects[i].hover(mut s.h.tree, n) }
+    for i in 0..s.menus.len() { s.menus[i].hover(mut s.h.tree, n) }
+    for i in 0..s.combos.len() { s.combos[i].hover(mut s.h.tree, n) }
+    for i in 0..s.palettes.len() { s.palettes[i].hover(mut s.h.tree, n) }
+    for i in 0..s.tip.len() {
+        let shown = false
+        for k in 0..s.tip_nodes.len() {
+            if s.tip_nodes[k] == n {
+                s.tip[i].show(mut s.h.tree, n, s.tip_texts[k])
+                shown = true
+            }
+        }
+        if !shown { s.tip[i].hide(mut s.h.tree) }
+    }
+    for k in 0..s.named.len() {
+        if s.named[k] == n { s.say(s.names[k]) }
+    }
+    true
+}
+
+/// The pointer dragged node `n` by (dx, dy) scene pixels.
+pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
+    let done = false
+    for i in 0..s.lists.len() {
+        if s.lists[i].view.node_id == n {
+            s.lists[i].scroll_by(mut s.h.tree, -dy, s.rows)
+            done = true
+        }
+    }
+    for i in 0..s.scrolls.len() {
+        if s.scrolls[i].view == n { if s.scrolls[i].scroll_by(mut s.h.tree, -dy) { done = true } }
+    }
+    for i in 0..s.grids.len() {
+        if s.grids[i].view == n { if s.grids[i].scroll_by(mut s.h.tree, -dy) { done = true } }
+    }
+    for i in 0..s.splits.len() {
+        if s.splits[i].owns_handle(n) {
+            let sp = s.splits[i]
+            let at = sp.x + sp.w * sp.ratio + dx
+            s.splits[i].drag_to(mut s.h.tree, at)
+            done = true
+        }
+    }
+    done
+}
+
+// ── Time ─────────────────────────────────────────────────────────────────────
+
+/// Whether the scene moves on its own and wants ticks.
+pub fn Scene.animating(s: Scene) -> bool {
+    if s.skeletons.len() > 0u64 || s.spinners.len() > 0u64 { return true }
+    for i in 0..s.toasters.len() { if s.toasters[i].showing() > 0u64 { return true } }
+    for i in 0..s.drawers.len() { if s.drawers[i].shown != s.drawer_aim { return true } }
+    for i in 0..s.cap_hold.len() { if s.cap_hold[i] > 0.0 { return true } }
+    s.reply_at < s.reply.len()
+}
+
+/// Move the scene on by `dt` seconds. True when something changed.
+pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
+    let done = false
+    s.beat = s.beat - dt
+    if s.beat <= 0.0 && (s.skeletons.len() > 0u64 || s.spinners.len() > 0u64) {
+        s.beat = 0.09
+        for i in 0..s.skeletons.len() { s.skeletons[i].shimmer(mut s.h.tree) }
+        for i in 0..s.spinners.len() { s.spinners[i].step(mut s.h.tree) }
+        done = true
+    }
+    for i in 0..s.toasters.len() { if s.toasters[i].tick(mut s.h.tree, dt) { done = true } }
+    for i in 0..s.drawers.len() {
+        let d = s.drawers[i]
+        if d.shown != s.drawer_aim {
+            let step = dt * 5.0
+            let p = if d.shown < s.drawer_aim { d.shown + step } else { d.shown - step }
+            let clamped = if p < 0.0 { 0.0 } else if p > 1.0 { 1.0 } else { p }
+            let near = (clamped - s.drawer_aim) < 0.01 && (s.drawer_aim - clamped) < 0.01
+            s.drawers[i].set_shown(mut s.h.tree, if near { s.drawer_aim } else { clamped })
+            done = true
+        }
+    }
+    for i in 0..s.cap_hold.len() {
+        if s.cap_hold[i] > 0.0 {
+            s.cap_hold[i] = s.cap_hold[i] - dt
+            if s.cap_hold[i] <= 0.0 {
+                s.cap_hold[i] = 0.0
+                s.caps[i].press(mut s.h.tree, false)
+                done = true
+            }
+        }
+    }
+    if s.reply_at < s.reply.len() {
+        s.stream()
+        done = true
+    }
+    done
+}
+
+const REPLY: str = "A retained tree keeps every node between frames. When a word arrives, Ovel patches the glyphs of this one row and repaints its rect; the other rows keep their pixels."
+
+fn Scene.start_reply(mut s: Scene) {
+    if s.lists.len() == 0u64 { return }
+    s.rows.push("")
+    s.lists[0u64].set_rows(mut s.h.tree, s.rows)
+    s.lists[0u64].scroll_by(mut s.h.tree, 1000000000.0, s.rows)
+    s.reply.clear()
+    for w in REPLY.split(" ") { s.reply.push(w.clone()) }
+    s.reply_at = 0u64
+}
+
+/// Add the next word of the reply to the newest row, growing the row when
+/// its text needs another line.
+fn Scene.stream(mut s: Scene) {
+    let r = s.rows.len() - 1u64
+    let word = s.reply[s.reply_at].clone()
+    s.rows[r] = if s.rows[r].len() == 0u64 { word } else { "${s.rows[r]} ${word}" }
+    s.reply_at = s.reply_at + 1u64
+    let w = s.h.tree.w[s.lists[0u64].view.node_id.to_u64()] - 8.0
+    let lines = ovel.text.wrap_text(s.rows[r], ovel.font.fit_cols(w)).len()
+    let need = ovel.font.box_height(lines)
+    if need > s.lists[0u64].row_h(r) {
+        s.lists[0u64].set_row_h(mut s.h.tree, r, need, s.rows)
+        s.lists[0u64].scroll_by(mut s.h.tree, 1000000000.0, s.rows)
+    } else {
+        s.lists[0u64].refresh(mut s.h.tree, r, s.rows)
+    }
+}
+
+// ── What the page lays over the canvas ───────────────────────────────────────
+
+/// Every node a press or the keyboard can reach, in painter order: the page
+/// lays a real element over each, so the scene works with a screen reader,
+/// the keyboard and touch.
+pub fn Scene.targets(s: Scene) -> Vec<Target> {
+    let out: Vec<Target> = []
+    let t = s.h.tree
+    let n = t.len()
+    for i in 0..n {
+        let id = i.to_u32()
+        let focusable = t.can_focus(id)
+        let extra = !focusable && contains(s.clicks, id) && t.shown(id)
+        if !focusable && !extra { continue }
+        // A closed drawer's scrim is shown but clear: it must not take the presses
+        // meant for what is under it.
+        if s.drawers.len() > 0u64 && s.drawers[0u64].scrim == id && !s.drawers[0u64].is_open() { continue }
+        if t.w[i] <= 0.0 || t.h[i] <= 0.0 { continue }
+        let kind = s.kind_of(id)
+        let value = if kind == T_TEXT || kind == T_AREA { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
+        out.push(Target {
+            node: id
+            kind
+            x: t.x[i]
+            y: t.y[i]
+            w: t.w[i]
+            h: t.h[i]
+            label: label_of(s, id)
+            value
+            tab: focusable
+        })
+    }
+    out
+}
+
+fn Scene.kind_of(s: Scene, n: u32) -> u8 {
+    for i in 0..s.inputs.len() {
+        if s.inputs[i].box_id == n { return if s.areas[i] { T_AREA } else { T_TEXT } }
+    }
+    for i in 0..s.combos.len() { if s.combos[i].field() == n { return T_TEXT } }
+    for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return T_TEXT } }
+    for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
+    for i in 0..s.lists.len() { if s.lists[i].view.node_id == n { return T_SCROLL } }
+    for i in 0..s.scrolls.len() { if s.scrolls[i].view == n { return T_SCROLL } }
+    for i in 0..s.grids.len() { if s.grids[i].view == n { return T_SCROLL } }
+    for i in 0..s.splits.len() { if s.splits[i].owns_handle(n) { return T_DRAG } }
+    T_BUTTON
+}
+
+fn Scene.range_of(s: Scene, n: u32) -> str {
+    for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return "${s.sliders[i].permille()}" } }
+    "0"
+}
+
+/// What a screen reader calls node `n`: its own text, the text of a child
+/// or of the next node beside it, or the name of its icon.
+pub fn label_of(s: Scene, n: u32) -> str {
+    let t = s.h.tree
+    for k in 0..s.tip_nodes.len() { if s.tip_nodes[k] == n { return s.tip_texts[k].clone() } }
+    for k in 0..s.named.len() { if s.named[k] == n { return s.names[k].clone() } }
+    if t.has_text(n) { return readable(t.text_str(n)) }
+    let p = t.parents[n.to_u64()]
+    let k = n.to_u64() + 1u64
+    while k < t.len() && k <= n.to_u64() + 4u64 {
+        let id = k.to_u32()
+        let near = t.parents[k] == n || t.parents[k] == p
+        if near && t.has_text(id) && t.shown(id) { return readable(t.text_str(id)) }
+        k = k + 1u64
+    }
+    s.name.clone()
+}
+
+/// Text with each icon replaced by its name.
+pub fn readable(text: str) -> str {
+    let b: [u8] = text
+    let out = ""
+    let i: u64 = 0u64
+    let plain_from: u64 = 0u64
+    while i < b.len() {
+        // U+E000..U+E0FF is EE 80..83 xx in UTF-8.
+        if b[i] == 0xEEu8 && i + 2u64 < b.len() && b[i + 1u64] >= 0x80u8 && b[i + 1u64] <= 0x83u8 {
+            let code = 0xE000u32 + ((b[i + 1u64] - 0x80u8).to_u32() << 6u32) + (b[i + 2u64] & 0x3Fu8).to_u32()
+            let k = (code - ovel.font.ICON_FIRST).to_u64()
+            out = "${out}${text[plain_from..i]}"
+            if k < ovel.icons.NAMES.len() { out = "${out}${ovel.icons.NAMES[k]}" }
+            i = i + 3u64
+            plain_from = i
+        } else {
+            i = i + 1u64
+        }
+    }
+    let joined = "${out}${text[plain_from..b.len()]}"
+    joined.trim().clone()
+}
+
+fn icon_name(t: ovel.core.Tree, id: u32) -> str {
+    readable(t.text_str(id))
+}
+
+fn contains(xs: [u32], x: u32) -> bool {
+    for v in xs { if v == x { return true } }
+    false
+}
+
+fn common_prefix(a: str, b: str) -> u64 {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i: u64 = 0u64
+    while i < ab.len() && i < bb.len() && ab[i] == bb[i] { i = i + 1u64 }
+    // Back off to a character boundary.
+    while i > 0u64 && i < ab.len() && (ab[i] & 0xC0u8) == 0x80u8 { i = i - 1u64 }
+    i
+}
+
+fn count_chars(s: str) -> u64 {
+    let b: [u8] = s
+    let n: u64 = 0u64
+    for c in b { if (c & 0xC0u8) != 0x80u8 { n = n + 1u64 } }
+    n
+}
+
+// ── Frames ───────────────────────────────────────────────────────────────────
+
+/// Step one frame. True when it repainted pixels.
+pub fn Scene.step(mut s: Scene) -> bool {
+    let p = s.h.step_frame(1.0 / 60.0)
+    p.damage_px > 0u64
+}
+
+/// The RGBA bytes of the frame's rect `r`, row by row.
+pub fn Scene.rgba(s: Scene, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u8> {
+    let w = s.h.spec.width.to_i32()
+    let out: Vec<u8> = Vec.with_capacity<u8>(((x1 - x0) * (y1 - y0) * 4i32).to_u64())
+    let y = y0
+    while y < y1 {
+        let i = (y * w + x0).to_u64()
+        let stop = (y * w + x1).to_u64()
+        while i < stop {
+            let p = s.h.fb.pixels[i]
+            out.push(((p >> 24u32) & 255u32).to_u8())
+            out.push(((p >> 16u32) & 255u32).to_u8())
+            out.push(((p >> 8u32) & 255u32).to_u8())
+            out.push(255u8)
+            i = i + 1u64
+        }
+        y = y + 1i32
+    }
+    out
+}

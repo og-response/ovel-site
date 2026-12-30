@@ -1,0 +1,64 @@
+/// The components index and one page per component.
+namespace ovel_site
+
+fn count_in(c: Ctx, group: str) -> u64 {
+    let n: u64 = 0u64
+    for d in c.demos { if d.group == group { n = n + 1u64 } }
+    n
+}
+
+pub fn index(c: Ctx) -> str {
+    let about = "48 Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
+    web.page(head(c, "Components: Ovel", about, false)) { v =>
+        v.html(web.Html.trusted(top(c, "/components/")))
+        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>each one is an ovel scene. open a page to press it, type in it or drag it; the still below is its first frame, drawn by ovel when the site was built.</p><nav class='jump' aria-label='Groups'>"
+        for g in GROUPS { body = "${body}<a href='#${g.lower()}'>${g.lower()} <b>${count_in(c, g)}</b></a>" }
+        body = "${body}</nav></header>"
+        for g in GROUPS {
+            body = "${body}<section class='group' id='${g.lower()}'><h2>${g.lower()}</h2><div class='cards'>"
+            for i in 0..c.demos.len() {
+                let d = c.demos[i]
+                if d.group != g { continue }
+                body = "${body}<a class='card' href='/components/${d.slug}/'><img src='${c.stills[i]}' alt='' width='320' height='180' loading='lazy'><span class='name'>${esc(d.title)}</span><span class='blurb'>${esc(d.blurb)}</span></a>"
+            }
+            body = "${body}</div></section>"
+        }
+        v.html(web.Html.trusted("${body}</main>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}
+
+fn side(c: Ctx, at: str) -> str {
+    let out = "<nav class='side-nav' aria-label='Components'>"
+    for g in GROUPS {
+        out = "${out}<p>${g.lower()}</p><ul>"
+        for d in c.demos {
+            if d.group != g { continue }
+            let cur = if d.slug == at { " aria-current='page'" } else { "" }
+            out = "${out}<li><a href='/components/${d.slug}/'${cur}>${d.slug}</a></li>"
+        }
+        out = "${out}</ul>"
+    }
+    "${out}</nav>"
+}
+
+pub fn component(c: Ctx, i: u64) -> str {
+    let d = c.demos[i]
+    let n = c.demos.len()
+    let prev = c.demos[(i + n - 1u64) % n]
+    let next = c.demos[(i + 1u64) % n]
+    let code = sample(c.src, d.slug)
+    let about = "${d.title}: ${d.blurb} A live Ovel scene in WebAssembly, with the Blood code that builds it."
+    web.page(head(c, "${d.title}: Ovel components", about, true)) { v =>
+        v.html(web.Html.trusted(top(c, "/components/")))
+        v.html(web.Html.trusted("<div class='doc'>${side(c, d.slug)}<main class='article'><p class='kicker'><a href='/components/'>components</a> / ${d.group.lower()}</p><h1>${esc(d.title.lower())}</h1><p class='lead'>${esc(d.blurb)}</p>"))
+        live(mut v, c, d.slug)
+        v.html(web.Html.trusted("<p class='cap'>live: ovel draws this in your browser. tab into it, press, type or drag.</p>"))
+        if !code.is_empty() {
+            v.html(web.Html.trusted("<h2>code</h2>${code_block(code)}"))
+        }
+        v.html(web.Html.trusted("<h2>under the hood</h2><ul class='facts'><li><b>retained</b> the scene is built once; a press changes a few nodes and the next frame rewrites only their runs.</li><li><b>pixels</b> the page copies only the rects ovel repainted into the canvas.</li><li><b>access</b> a real button, field or slider lies over each part a press reaches, so the keyboard, touch and screen readers work.</li></ul>"))
+        v.html(web.Html.trusted("<nav class='pn' aria-label='More components'><a href='/components/${prev.slug}/'>&larr; ${esc(prev.title.lower())}</a><a href='/components/${next.slug}/'>${esc(next.title.lower())} &rarr;</a></nav></main></div>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}

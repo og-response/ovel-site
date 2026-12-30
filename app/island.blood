@@ -1,0 +1,261 @@
+/// The site's one blood-web island. Ovel draws the scene into a canvas;
+/// over it the island lays a real element for every node a press or the
+/// keyboard reaches, so the scene works with the keyboard, touch and a
+/// screen reader. Only the rects a frame repainted cross into the canvas.
+namespace ovel_app
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Props {
+    pub scene: str = ""
+    pub still: str = ""
+}
+
+pub struct State {
+    pub scene: Scene
+    pub still: str
+    /// The page's focus is inside the island: its keys reach the scene.
+    pub inside: bool
+    /// The node a press drags, and where the pointer was last.
+    pub drag: u32
+    pub px: f32
+    pub py: f32
+    /// Counts ticks. A blood-web timer fires once and is armed again only
+    /// when draw declares a key it did not declare before, so the key of
+    /// the next tick alternates with this count.
+    pub beat: u32
+}
+
+/// The island keeps its state in memory; a snapshot keeps only which
+/// scene it shows and builds the scene again.
+impl web.Wire for State {
+    fn schema() -> u64 { web.wire_hash(web.FNV_OFFSET, "ovel_app.State:v1") }
+    fn put(x: Self, mut out: web.WireOut) {
+        out.str(x.scene.name)
+        out.str(x.still)
+    }
+    fn take(mut src: web.WireIn) -> Self fails { web.WireError } {
+        let name = src.str()?
+        let still = src.str()?
+        init(Props { scene: name, still })
+    }
+}
+
+pub enum Msg {
+    Press(u32)
+    Focus(u32)
+    Blur
+    Over(u32, f32, f32)
+    Down(u32, f32, f32)
+    Up
+    Key(str)
+    Text(u32, str)
+    Range(u32, str)
+    Tick
+}
+
+/// CSS pixels per scene pixel at the stage's widest: drags divide by it.
+const ZOOM: f32 = 2.0
+const TICK_MS: i64 = 40i64
+const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
+
+pub fn init(move p: Props) -> State {
+    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, beat: 0u32 }
+}
+
+pub fn key_code(name: str) -> u32 {
+    if name == "ArrowUp" { return ovel.input.KEY_UP }
+    if name == "ArrowDown" { return ovel.input.KEY_DOWN }
+    if name == "ArrowLeft" { return ovel.input.KEY_LEFT }
+    if name == "ArrowRight" { return ovel.input.KEY_RIGHT }
+    if name == "Home" { return ovel.input.KEY_HOME }
+    if name == "End" { return ovel.input.KEY_END }
+    if name == "Escape" { return ovel.input.KEY_ESCAPE }
+    if name == "Enter" { return ovel.input.KEY_ENTER }
+    if name == " " { return ovel.input.KEY_SPACE }
+    if name == "Backspace" { return ovel.input.KEY_BACKSPACE }
+    if name == "Delete" { return ovel.input.KEY_DELETE }
+    0u32
+}
+
+fn pct(v: f32, of: u32) -> str {
+    let p = v * 100.0 / of.to_f32()
+    let k = (p * 100.0).to_i64()
+    "${k / 100i64}.${if k % 100i64 < 10i64 { "0" } else { "" }}${k % 100i64}%"
+}
+
+fn parse_u32(s: str) -> u32 {
+    let b: [u8] = s
+    let n: u32 = 0u32
+    for c in b {
+        if c >= 48u8 && c <= 57u8 { n = n * 10u32 + (c - 48u8).to_u32() } else { break }
+    }
+    n
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let w = s.scene.width()
+    let h = s.scene.height()
+    v.div(class: "stage") { v =>
+        v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
+        v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
+        v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+        v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
+        v.el("canvas", decorative: true) { v =>
+            v.attr("width", "${w}")
+            v.attr("height", "${h}")
+        }
+        let focused = s.scene.h.input.focused
+        for t in s.scene.targets() { draw_target(mut v, t, w, h, focused) }
+        if s.inside {
+            for k in KEYS {
+                v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
+            }
+        }
+        if s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(TICK_MS), Msg.Tick) }
+    }
+}
+
+fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
+    let node = t.node
+    let style = "left:${pct(t.x, w)};top:${pct(t.y, h)};width:${pct(t.w, w)};height:${pct(t.h, h)}"
+    let tab = if t.tab || node == focused { web.TabStop.Natural } else { web.TabStop.Skip }
+    let key = "n${node}"
+    if t.kind == T_TEXT || t.kind == T_AREA {
+        let tag = if t.kind == T_AREA { "textarea" } else { "input" }
+        v.el(tag, key: key, class: "hit field", label: t.label) { v =>
+            v.attr("style", style)
+            v.attr("spellcheck", "false")
+            v.attr("autocomplete", "off")
+            v.value(t.value)
+            v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Text(node, e.value.clone())) })
+            v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
+            if t.kind == T_TEXT {
+                v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
+                    if e.key == "Enter" || e.key == "ArrowUp" || e.key == "ArrowDown" || e.key == "Escape" { .Some(Msg.Key(e.key.clone())) } else { .None }
+                })
+            }
+        }
+        return
+    }
+    if t.kind == T_RANGE {
+        v.el("input", key: key, class: "hit range", label: t.label) { v =>
+            v.attr("style", style)
+            v.attr("type", "range")
+            v.attr("min", "0")
+            v.attr("max", "1000")
+            v.attr("step", "10")
+            v.value(t.value)
+            v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Range(node, e.value.clone())) })
+            v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
+        }
+        return
+    }
+    let drags = t.kind == T_SCROLL || t.kind == T_DRAG
+    let tag = if drags { "div" } else { "button" }
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else { "hit" }
+    v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
+        v.attr("style", style)
+        if !drags { v.attr("type", "button") }
+        v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) })
+        v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
+        v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y)) })
+        if drags {
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Down(node, e.x, e.y)) })
+        }
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    let before = s.scene.h.input.focused
+    let by_key = false
+    let changed = match msg {
+        .Press(n) => {
+            s.scene.click(n)
+            true
+        },
+        .Focus(n) => {
+            s.inside = true
+            s.scene.focus(n)
+            true
+        },
+        .Blur => {
+            s.inside = false
+            s.drag = NONE
+            s.scene.focus(NONE)
+            true
+        },
+        .Over(n, x, y) => {
+            if s.drag != NONE {
+                let moved = s.scene.drag(s.drag, (x - s.px) / ZOOM, (y - s.py) / ZOOM)
+                s.px = x
+                s.py = y
+                moved
+            } else {
+                s.scene.hover(n)
+            }
+        },
+        .Down(n, x, y) => {
+            s.drag = n
+            s.px = x
+            s.py = y
+            false
+        },
+        .Up => {
+            s.drag = NONE
+            false
+        },
+        .Key(name) => {
+            by_key = true
+            let code = key_code(name)
+            code != 0u32 && s.scene.key(code, 0u8)
+        },
+        .Text(n, value) => s.scene.text(n, value),
+        .Range(n, value) => s.scene.range(n, parse_u32(value)),
+        .Tick => {
+            s.beat = s.beat + 1u32
+            s.scene.tick(TICK_MS.to_f32() / 1000.0)
+        },
+    }
+    if !changed && !s.scene.animating() {
+        cmds.skip_draw()
+        return
+    }
+    paint(mut s.scene, mut cmds, false)
+    let f = s.scene.h.input.focused
+    if by_key && f != before && f != NONE {
+        cmds.focus(cmds.child_id("n${f}"))
+    }
+}
+
+/// Send the rects the scene repainted, or the whole frame, to the canvas.
+pub fn paint(mut sc: Scene, mut cmds: web.Cmds<Msg>, full: bool) {
+    let _ = sc.step()
+    let c = web.Canvas2d.new()
+    if full {
+        let w = sc.width().to_i32()
+        let h = sc.height().to_i32()
+        c.put_rgba(0u32, 0u32, w.to_u32(), h.to_u32(), sc.rgba(0i32, 0i32, w, h))
+    } else {
+        for r in sc.h.damage {
+            c.put_rgba(r.x0.to_u32(), r.y0.to_u32(), (r.x1 - r.x0).to_u32(), (r.y1 - r.y0).to_u32(), sc.rgba(r.x0, r.y0, r.x1, r.y1))
+        }
+    }
+    if !c.is_empty() { cmds.canvas2d("canvas", c.to_vec()) }
+}
+
+fn mount(mut s: State, _env: web.Env, mut cmds: web.Cmds<Msg>) {
+    paint(mut s.scene, mut cmds, true)
+}
+
+pub fn part() -> web.Part<State, Msg, Props> {
+    web.Part.from("ovel", init, draw, on).on_mount(mount)
+}
+
+fn islands(mut b: web.Bundle) {
+    b.add(part())
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.abi.serve(islands, op, h, arg, input, mut out)
+}

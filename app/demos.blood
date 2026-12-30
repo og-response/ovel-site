@@ -1,0 +1,950 @@
+/// The catalog of the site: one live scene per component. The code between
+/// `// sample: <slug>` and `// end` is what the component's page shows.
+namespace ovel_app
+
+pub const SCENE_W: u32 = 320u32
+pub const SCENE_H: u32 = 180u32
+
+pub struct Demo {
+    pub slug: str
+    pub title: str
+    pub group: str
+    pub blurb: str
+}
+
+fn demo(slug: str, title: str, group: str, blurb: str) -> Demo {
+    Demo { slug: slug.clone(), title: title.clone(), group: group.clone(), blurb: blurb.clone() }
+}
+
+/// Every component page, in the order of the index.
+pub fn demos() -> Vec<Demo> {
+    [
+        demo("button", "Button", "Input", "A labelled press target. Enter and Space press it too."),
+        demo("icon-button", "Icon button", "Input", "A square button with one icon; it can stay pressed like a toggle."),
+        demo("checkbox", "Checkbox", "Input", "A box that is on or off, with its label."),
+        demo("switch", "Switch", "Input", "A track and a knob for a setting that applies at once."),
+        demo("radio-group", "Radio group", "Input", "One choice of a few. The arrow keys move the choice."),
+        demo("slider", "Slider", "Input", "A value between two ends: drag the thumb or use the arrow keys."),
+        demo("number-field", "Number field", "Input", "A number with steps, kept between a minimum and a maximum."),
+        demo("segmented", "Segmented", "Input", "A row of joined buttons for one choice of a few."),
+        demo("text-field", "Text field", "Input", "One line of text with a caret, a selection, undo and redo."),
+        demo("text-area", "Text area", "Input", "Lines of text that wrap inside the box."),
+        demo("select", "Select", "Input", "A field that opens a list of options."),
+        demo("combobox", "Combobox", "Input", "A text field that suggests the options that contain what you type."),
+        demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
+        demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
+        demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
+        demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
+        demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
+        demo("pager", "Pager", "Navigation", "Pages of a long list, with gaps for the pages between."),
+        demo("steps", "Steps", "Navigation", "The steps of a flow: done, current and still to come."),
+        demo("menu", "Menu", "Navigation", "A list of commands that opens at a point, with shortcuts and separators."),
+        demo("command-palette", "Command palette", "Navigation", "Type to rank every command by how well it matches."),
+        demo("tree", "Tree", "Navigation", "Folders that open and close. The arrow keys walk the tree."),
+        demo("dialog", "Dialog", "Overlay", "A modal question over a dim scrim. Escape cancels it."),
+        demo("drawer", "Drawer", "Overlay", "A side panel that slides in by its scroll layer."),
+        demo("popover", "Popover", "Overlay", "A small panel that points at the button that opened it."),
+        demo("tooltip", "Tooltip", "Overlay", "A short hint that shows while the pointer is over its anchor."),
+        demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
+        demo("badge", "Badge", "Display", "A small count or state next to a label."),
+        demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
+        demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
+        demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
+        demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
+        demo("divider", "Divider", "Display", "A thin line between groups."),
+        demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
+        demo("icons", "Icons", "Display", "42 pixel icons in the font. Any label can hold them."),
+        demo("meter", "Meter", "Display", "A level in cells that turn amber and red past their limits."),
+        demo("progress", "Progress", "Display", "How much of a task is done."),
+        demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
+        demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
+        demo("text", "Text", "Display", "Labels and paragraphs in the 5x7 pixel font, wrapped to the box."),
+        demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
+        demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
+        demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
+        demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
+        demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
+        demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
+        demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
+        demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
+    ]
+}
+
+/// The scene of the page `slug`. Unknown names get the home page's panel.
+pub fn make(slug: str) -> Scene {
+    let s = build(slug)
+    s.finish()
+    s
+}
+
+fn build(slug: str) -> Scene {
+    if slug == "button" { return d_button() }
+    if slug == "icon-button" { return d_icon_button() }
+    if slug == "checkbox" { return d_checkbox() }
+    if slug == "switch" { return d_switch() }
+    if slug == "radio-group" { return d_radio() }
+    if slug == "slider" { return d_slider() }
+    if slug == "number-field" { return d_number() }
+    if slug == "segmented" { return d_segmented() }
+    if slug == "text-field" { return d_text_field() }
+    if slug == "text-area" { return d_text_area() }
+    if slug == "select" { return d_select() }
+    if slug == "combobox" { return d_combobox() }
+    if slug == "date-picker" { return d_date_picker() }
+    if slug == "calendar" { return d_calendar() }
+    if slug == "key-cap" { return d_key_cap() }
+    if slug == "tabs" { return d_tabs() }
+    if slug == "breadcrumb" { return d_breadcrumb() }
+    if slug == "pager" { return d_pager() }
+    if slug == "steps" { return d_steps() }
+    if slug == "menu" { return d_menu() }
+    if slug == "command-palette" { return d_palette() }
+    if slug == "tree" { return d_tree() }
+    if slug == "dialog" { return d_dialog() }
+    if slug == "drawer" { return d_drawer() }
+    if slug == "popover" { return d_popover() }
+    if slug == "tooltip" { return d_tooltip() }
+    if slug == "toast" { return d_toast() }
+    if slug == "badge" { return d_badge() }
+    if slug == "avatar" { return d_avatar() }
+    if slug == "callout" { return d_callout() }
+    if slug == "card" { return d_card() }
+    if slug == "chip" { return d_chip() }
+    if slug == "divider" { return d_divider() }
+    if slug == "empty-state" { return d_empty() }
+    if slug == "icons" { return d_icons() }
+    if slug == "meter" { return d_meter() }
+    if slug == "progress" { return d_progress() }
+    if slug == "skeleton" { return d_skeleton() }
+    if slug == "spinner" { return d_spinner() }
+    if slug == "text" { return d_text() }
+    if slug == "theme" { return d_theme() }
+    if slug == "accordion" { return d_accordion() }
+    if slug == "split-pane" { return d_split() }
+    if slug == "scroll-area" { return d_scroll() }
+    if slug == "table" { return d_table() }
+    if slug == "virtual-list" { return d_list() }
+    if slug == "virtual-grid" { return d_grid() }
+    if slug == "effects" { return d_effects() }
+    if slug == "feed" { return d_feed() }
+    d_settings()
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+fn Scene.label(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
+    let theme = s.theme
+    ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, text, x, y).node_id
+}
+
+fn Scene.muted(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
+    let id = s.label(text, x, y)
+    s.h.tree.set_fg(id, s.theme.text_muted)
+    id
+}
+
+fn Scene.button(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
+    let theme = s.theme
+    let w = ovel.widgets.text_width(text) + 8.0
+    let b = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, text, w, 15.0)
+    s.h.tree.move_to(b.node_id, x, y)
+    b.node_id
+}
+
+/// The line at the foot of the scene that says what the last press did.
+fn Scene.echo_at(mut s: Scene, text: str, y: f32) {
+    s.echo = s.muted(text, 16.0, y)
+}
+
+fn Scene.click_all(mut s: Scene, ids: [u32]) {
+    for id in ids { s.clicks.push(id) }
+}
+
+fn icon_text(code: u32) -> str { ovel.icons.text(code) }
+
+// ── Input ────────────────────────────────────────────────────────────────────
+
+fn d_button() -> Scene {
+    let s = blank("button", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: button
+    let save = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "Save", 48.0, 15.0)
+    s.h.tree.move_to(save.node_id, 16.0, 24.0)
+    let add = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.PLUS)} New", 48.0, 15.0)
+    s.h.tree.move_to(add.node_id, 72.0, 24.0)
+    let del = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.TRASH)} Delete", 60.0, 15.0)
+    s.h.tree.move_to(del.node_id, 128.0, 24.0)
+    s.h.tree.set_bg(del.node_id, theme.danger)
+    // end
+    let _ = s.muted("Press one, or Tab to it and press Enter.", 16.0, 56.0)
+    let wide = s.button("Wide button with a long label", 16.0, 76.0)
+    let _ = wide
+    for b in [save.node_id, add.node_id, del.node_id, wide] { s.act(b, ACT_COUNT, 0i64) }
+    s.echo_at("Saved 0 times", 160.0)
+    s
+}
+
+fn d_icon_button() -> Scene {
+    let s = blank("icon-button", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: icon-button
+    let star = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.STAR, 16.0, 24.0, true)
+    let bell = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.BELL, 36.0, 24.0, true)
+    let gear = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.GEAR, 56.0, 24.0, false)
+    // end
+    s.icon_buttons.push(star)
+    s.icon_buttons.push(bell)
+    s.icon_buttons.push(gear)
+    let codes = [ovel.icons.PLAY, ovel.icons.PAUSE, ovel.icons.SEARCH, ovel.icons.FILTER, ovel.icons.COPY, ovel.icons.LINK, ovel.icons.MORE]
+    for k in 0..codes.len() {
+        let b = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, codes[k], 16.0 + k.to_f32() * 20.0, 56.0, k < 2u64)
+        s.icon_buttons.push(b)
+    }
+    let _ = s.muted("Star and bell stay pressed; the gear does not.", 16.0, 88.0)
+    s.echo_at("Press a button", 160.0)
+    s
+}
+
+fn d_checkbox() -> Scene {
+    let s = blank("checkbox", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: checkbox
+    let wrap = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Wrap lines", 16.0, 24.0, true)
+    let mini = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Show minimap", 16.0, 44.0, false)
+    // end
+    s.checks.push(wrap)
+    s.checks.push(mini)
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Format on save", 16.0, 64.0, true))
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Trim trailing spaces", 16.0, 84.0, false))
+    s
+}
+
+fn d_switch() -> Scene {
+    let s = blank("switch", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: switch
+    let dark = ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0, true)
+    let _ = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Dark mode", 50.0, 25.0)
+    // end
+    s.switches.push(dark)
+    let names = ["Sync settings", "Send crash reports", "Reduce motion"]
+    for k in 0..names.len() {
+        let y = 46.0 + k.to_f32() * 22.0
+        s.switches.push(ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 16.0, y, k == 0u64))
+        let _ = s.label(names[k], 50.0, y + 1.0)
+    }
+    s
+}
+
+fn d_radio() -> Scene {
+    let s = blank("radio-group", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Size", 16.0, 14.0)
+    // sample: radio-group
+    let size = ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["Small", "Medium", "Large"], 16.0, 28.0, 1u64)
+    // end
+    s.radios.push(size)
+    let _ = s.muted("Line endings", 160.0, 14.0)
+    s.radios.push(ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["LF", "CRLF", "Keep as is"], 160.0, 28.0, 0u64))
+    s
+}
+
+fn d_slider() -> Scene {
+    let s = blank("slider", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Zoom", 16.0, 16.0)
+    // sample: slider
+    let zoom = ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 200.0, 0.4)
+    // end
+    s.sliders.push(zoom)
+    let _ = s.muted("The bar below follows the slider.", 16.0, 54.0)
+    s.bars.push(ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 16.0, 70.0, 200.0, 0.4))
+    s
+}
+
+fn d_number() -> Scene {
+    let s = blank("number-field", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Copies", 16.0, 16.0)
+    // sample: number-field
+    let copies = ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 80.0, 1i64, 1i64, 9i64, 1i64)
+    // end
+    s.numbers.push(copies)
+    let _ = s.muted("Port", 120.0, 16.0)
+    s.numbers.push(ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 120.0, 30.0, 96.0, 8080i64, 1024i64, 65535i64, 10i64))
+    let _ = s.muted("The minus and plus dim at the limits.", 16.0, 60.0)
+    s
+}
+
+fn d_segmented() -> Scene {
+    let s = blank("segmented", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: segmented
+    let range = ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["Day", "Week", "Month", "Year"], 16.0, 24.0, 1u64)
+    // end
+    s.segs.push(range)
+    s.segs.push(ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["List", "Grid"], 16.0, 52.0, 0u64))
+    s.segs.push(ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["Left", "Center", "Right"], 16.0, 80.0, 2u64))
+    for i in 0..s.segs.len() {
+        let ids = s.segs[i].segs.clone()
+        s.click_all(ids)
+    }
+    s
+}
+
+fn d_text_field() -> Scene {
+    let s = blank("text-field", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Name", 16.0, 14.0)
+    // sample: text-field
+    let name = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Your name", 16.0, 26.0, 180.0)
+    // end
+    s.inputs.push(name)
+    s.areas.push(false)
+    let _ = s.muted("Email", 16.0, 50.0)
+    s.inputs.push(ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "you@example.com", 16.0, 62.0, 180.0))
+    s.areas.push(false)
+    s
+}
+
+fn d_text_area() -> Scene {
+    let s = blank("text-area", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: text-area
+    let note = ovel.controls.text_area(mut s.h.tree, NONE, 0u16, theme, "Write a note", 16.0, 16.0, 220.0, 8u64)
+    // end
+    s.inputs.push(note)
+    s.areas.push(true)
+    s
+}
+
+fn d_select() -> Scene {
+    let s = blank("select", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Fruit", 16.0, 14.0)
+    s.echo_at("Open the field and choose", 160.0)
+    // sample: select
+    let fruit = ovel.pickers.select(mut s.h.tree, NONE, 0u16, theme, ["Apple", "Apricot", "Banana", "Cherry", "Grape", "Mango"], 16.0, 26.0, 120.0, 0u64)
+    // end
+    s.click_all(fruit.popup.rows)
+    s.selects.push(fruit)
+    s
+}
+
+fn d_combobox() -> Scene {
+    let s = blank("combobox", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Type a fruit: ap, an, er...", 16.0, 14.0)
+    s.echo_at("Nothing taken yet", 160.0)
+    // sample: combobox
+    let fruit = ovel.pickers.combobox(mut s.h.tree, NONE, 0u16, theme, "Search fruit", ["Apple", "Apricot", "Banana", "Cherry", "Grape", "Mango", "Orange", "Pear"], 16.0, 26.0, 140.0, 6u64)
+    // end
+    s.click_all(fruit.popup.rows)
+    s.combos.push(fruit)
+    s
+}
+
+fn d_date_picker() -> Scene {
+    let s = blank("date-picker", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Due date", 16.0, 14.0)
+    // sample: date-picker
+    let due = ovel.pickers.date_picker(mut s.h.tree, NONE, 0u16, theme, 16.0, 26.0, 116.0, 2026u32, 12u32, 30u32)
+    // end
+    s.click_all(due.cal.cells)
+    s.click_all([due.cal.prev, due.cal.next])
+    s.dates.push(due)
+    s
+}
+
+fn d_calendar() -> Scene {
+    let s = blank("calendar", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: calendar
+    let cal = ovel.pickers.calendar(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 2026u32, 12u32, 30u32)
+    // end
+    s.click_all(cal.cells)
+    s.click_all([cal.prev, cal.next])
+    s.calendars.push(cal)
+    let _ = s.muted("Arrows move the day.", 148.0, 20.0)
+    let _ = s.muted("Past the edge of the", 148.0, 32.0)
+    let _ = s.muted("month, the page turns.", 148.0, 44.0)
+    s.echo = s.label("2026-12-30", 148.0, 64.0)
+    s
+}
+
+fn d_key_cap() -> Scene {
+    let s = blank("key-cap", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: key-cap
+    let ctrl = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "Ctrl", 16.0, 24.0)
+    let k = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "K", 50.0, 24.0)
+    // end
+    s.caps.push(ctrl)
+    s.caps.push(k)
+    let _ = s.muted("opens the command palette", 70.0, 27.0)
+    let keys = ["Shift", "Alt", "Enter", "Esc", "Tab", "Space"]
+    let x = 16.0
+    for name in keys {
+        s.caps.push(ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, name, x, 56.0))
+        x = x + ovel.widgets.text_width(name) + 10.0
+    }
+    for i in 0..s.caps.len() {
+        let base = s.caps[i].base
+        s.clicks.push(base)
+        s.cap_hold.push(0.0)
+    }
+    s.echo_at("Press a key cap", 160.0)
+    s
+}
+
+// ── Navigation ───────────────────────────────────────────────────────────────
+
+fn d_tabs() -> Scene {
+    let s = blank("tabs", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: tabs
+    let pages = ovel.controls.tabs(mut s.h.tree, NONE, 0u16, theme, ["Code", "Issues", "Pull requests", "Wiki"], 16.0, 16.0, 0u64)
+    // end
+    s.click_all(pages.tabs)
+    s.tabs.push(pages)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 34.0, 288.0)
+    s.echo = s.label("Tab 1 of 4", 16.0, 44.0)
+    s
+}
+
+fn d_breadcrumb() -> Scene {
+    let s = blank("breadcrumb", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: breadcrumb
+    let path = ovel.display.breadcrumb(mut s.h.tree, NONE, 0u16, theme, ["Home", "Projects", "Ovel", "src", "render.blood"], 16.0, 24.0)
+    // end
+    s.click_all(path.items)
+    s.crumbs.push(path)
+    s.echo_at("Press a level above", 160.0)
+    s
+}
+
+fn d_pager() -> Scene {
+    let s = blank("pager", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: pager
+    let pages = ovel.pickers.pager(mut s.h.tree, NONE, 0u16, theme, 24u64, 16.0, 24.0, 0u64)
+    // end
+    s.click_all(pages.slots)
+    s.click_all([pages.prev, pages.next])
+    s.pagers.push(pages)
+    s.echo_at("Page 1 of 24", 160.0)
+    s
+}
+
+fn d_steps() -> Scene {
+    let s = blank("steps", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: steps
+    let flow = ovel.pickers.steps(mut s.h.tree, NONE, 0u16, theme, ["Cart", "Address", "Payment", "Done"], 16.0, 24.0, 70.0, 1u64)
+    // end
+    s.steps.push(flow)
+    let back = s.button("Back", 16.0, 64.0)
+    let next = s.button("Next", 56.0, 64.0)
+    s.act(back, ACT_STEP, -1i64)
+    s.act(next, ACT_STEP, 1i64)
+    s.echo_at("Step 2 of 4", 160.0)
+    s
+}
+
+fn d_menu() -> Scene {
+    let s = blank("menu", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let open = s.button("${icon_text(ovel.icons.MENU)} Edit", 16.0, 16.0)
+    s.echo_at("Open the menu", 160.0)
+    // sample: menu
+    let top = s.h.tree.add_layer()
+    let edit = ovel.pickers.menu(mut s.h.tree, top, theme, ["Undo", "Redo", "-", "Cut", "Copy", "Paste", "-", "Select all"], ["Ctrl+Z", "Ctrl+Y", "", "Ctrl+X", "Ctrl+C", "Ctrl+V", "", "Ctrl+A"], 120.0)
+    // end
+    s.click_all(edit.popup.rows)
+    s.menus.push(edit)
+    s.act(open, ACT_MENU, 0i64)
+    s
+}
+
+fn d_palette() -> Scene {
+    let s = blank("command-palette", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: command-palette
+    let cmds = ovel.pickers.palette(mut s.h.tree, NONE, 0u16, theme, ["Open file", "Open recent", "Save all", "Close editor", "Toggle sidebar", "Go to line", "Format document", "Run tests"], ["Ctrl+O", "", "Ctrl+K S", "Ctrl+W", "Ctrl+B", "Ctrl+G", "Shift+Alt+F", ""], 16.0, 12.0, 220.0, 8u64)
+    // end
+    s.click_all(cmds.popup.rows)
+    s.palettes.push(cmds)
+    s.echo_at("Type: op, tog, run...", 166.0)
+    s
+}
+
+fn d_tree() -> Scene {
+    let s = blank("tree", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: tree
+    let names = ["src", "core.blood", "render.blood", "widgets", "button.blood", "list.blood", "tests", "core_tests.blood", "README.md"]
+    let depths = [0u8, 1u8, 1u8, 1u8, 2u8, 2u8, 0u8, 1u8, 0u8]
+    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 16.0, 12.0, 160.0)
+    // end
+    s.click_all(tv.rows)
+    s.trees.push(tv)
+    s
+}
+
+// ── Overlay ──────────────────────────────────────────────────────────────────
+
+fn d_dialog() -> Scene {
+    let s = blank("dialog", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let open = s.button("${icon_text(ovel.icons.TRASH)} Delete file", 16.0, 16.0)
+    s.echo_at("The file is still here", 160.0)
+    // sample: dialog
+    let top = s.h.tree.add_layer()
+    let ask = ovel.surfaces.dialog(mut s.h.tree, top, theme, "Delete render.blood?", "You can not undo this.", "Cancel", "Delete", 320.0, 180.0, 180.0)
+    // end
+    s.clicks.push(ask.scrim)
+    s.dialogs.push(ask)
+    s.act(open, ACT_DIALOG, 0i64)
+    s
+}
+
+fn d_drawer() -> Scene {
+    let s = blank("drawer", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let open = s.button("${icon_text(ovel.icons.MENU)} Open", 16.0, 16.0)
+    s.echo_at("The drawer is shut", 160.0)
+    // sample: drawer
+    let side = ovel.surfaces.drawer(mut s.h.tree, theme, "Go to", ["Home", "Inbox", "Projects", "Settings"], 320.0, 180.0, 120.0)
+    // end
+    s.clicks.push(side.scrim)
+    s.click_all(side.items)
+    s.drawers.push(side)
+    s.act(open, ACT_DRAWER, 0i64)
+    s
+}
+
+fn d_popover() -> Scene {
+    let s = blank("popover", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let a = s.button("${icon_text(ovel.icons.INFO)} Details", 16.0, 16.0)
+    let b = s.button("Sharing", 120.0, 100.0)
+    // sample: popover
+    let top = s.h.tree.add_layer()
+    let pop = ovel.surfaces.popover(mut s.h.tree, top, theme, "Release 0.1", "Ovel draws every frame from one retained tree.", 150.0)
+    // end
+    s.popovers.push(pop)
+    s.act(a, ACT_POPOVER, 0i64)
+    s.act(b, ACT_POPOVER, 0i64)
+    s
+}
+
+fn d_tooltip() -> Scene {
+    let s = blank("tooltip", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let save = s.button("Save", 16.0, 30.0)
+    let beta = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "beta", 70.0, 33.0).node_id
+    // sample: tooltip
+    let tip = ovel.controls.tooltip(mut s.h.tree, theme)
+    tip.show(mut s.h.tree, save, "Ctrl+S saves too")
+    // end
+    tip.hide(mut s.h.tree)
+    s.tip.push(tip)
+    s.tip_nodes.push(save)
+    s.tip_texts.push("Ctrl+S saves too")
+    s.tip_nodes.push(beta)
+    s.tip_texts.push("This may change")
+    s.clicks.push(beta)
+    let _ = s.muted("Point at the button or the badge.", 16.0, 70.0)
+    s
+}
+
+fn d_toast() -> Scene {
+    let s = blank("toast", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let names = ["Save", "Warn", "Fail", "Build"]
+    let x = 16.0
+    for k in 0..names.len() {
+        let b = s.button(names[k], x, 16.0)
+        s.act(b, ACT_TOAST, k.to_i64())
+        x = x + ovel.widgets.text_width(names[k]) + 16.0
+    }
+    // sample: toast
+    let top = s.h.tree.add_layer()
+    let notes = ovel.surfaces.toaster(mut s.h.tree, top, theme, 140.0, 172.0, 168.0, 3u64)
+    notes.push(mut s.h.tree, "Saved to disk", ovel.display.TONE_OK)
+    // end
+    s.toasters.push(notes)
+    s
+}
+
+// ── Display ──────────────────────────────────────────────────────────────────
+
+fn d_badge() -> Scene {
+    let s = blank("badge", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.label("Inbox", 16.0, 24.0)
+    // sample: badge
+    let count = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "12", 52.0, 22.0)
+    // end
+    let _ = count
+    let words = ["new", "beta", "v0.1", "draft", "3 open"]
+    let x = 16.0
+    for w in words {
+        let _ = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, w, x, 50.0)
+        x = x + ovel.widgets.text_width(w) + 10.0
+    }
+    s
+}
+
+fn d_avatar() -> Scene {
+    let s = blank("avatar", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: avatar
+    let me = ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "OG", 16.0, 24.0, 24.0, theme.accent)
+    me.set_online(mut s.h.tree, true)
+    // end
+    s.avatars.push(me)
+    let people = ["AL", "MK", "JS", "RT"]
+    let colors = [0x3D7BD6FFu32, 0x3DD68CFFu32, 0xF5B83DFFu32, 0x8E6CF0FFu32]
+    for k in 0..people.len() {
+        s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, people[k], 52.0 + k.to_f32() * 30.0, 24.0, 24.0, colors[k]))
+    }
+    for i in 0..s.avatars.len() {
+        let tile = s.avatars[i].tile
+        s.clicks.push(tile)
+    }
+    let _ = s.muted("Press an avatar to toggle its dot.", 16.0, 64.0)
+    s
+}
+
+fn d_callout() -> Scene {
+    let s = blank("callout", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: callout
+    let note = ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_INFO, "Heads up", "Builds run on every push to main.", 16.0, 12.0, 220.0)
+    // end
+    s.callouts.push(note)
+    s.callouts.push(ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_DANGER, "Build failed", "3 tests failed on Windows.", 16.0, 60.0, 220.0))
+    let b = s.button("Next tone", 16.0, 112.0)
+    s.act(b, ACT_TONE, 0i64)
+    s
+}
+
+fn d_card() -> Scene {
+    let s = blank("card", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 170.0, 30.0, 60.0, 60.0, theme.accent, theme.text)
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 210.0, 70.0, 60.0, 60.0, theme.accent_2, theme.text)
+    // sample: card
+    let card = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, 130.0, 110.0)
+    s.h.tree.move_to(card.node_id, 16.0, 16.0)
+    let _ = ovel.widgets.label(mut s.h.tree, card.node_id, 0u16, theme, "Panel", 24.0, 24.0)
+    let glass = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 120.0, 90.0)
+    s.h.tree.move_to(glass.node_id, 160.0, 50.0)
+    // end
+    let _ = s.muted("Groups content", 24.0, 40.0)
+    let _ = s.label("Glass", 168.0, 58.0)
+    s
+}
+
+fn d_chip() -> Scene {
+    let s = blank("chip", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: chip
+    let rust = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, "render", 16.0, 24.0, true)
+    // end
+    s.chips.push(rust)
+    let words = ["layout", "input", "text", "a11y"]
+    let x = 16.0 + rust.width(s.h.tree) + 6.0
+    for w in words {
+        let c = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, w, x, 24.0, true)
+        x = x + c.width(s.h.tree) + 6.0
+        s.chips.push(c)
+    }
+    for i in 0..s.chips.len() {
+        let close = s.chips[i].close
+        s.clicks.push(close)
+    }
+    let b = s.button("Bring them back", 16.0, 56.0)
+    s.act(b, ACT_CHIPS, 0i64)
+    s
+}
+
+fn d_divider() -> Scene {
+    let s = blank("divider", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.label("Account", 16.0, 16.0)
+    // sample: divider
+    let line = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 288.0)
+    // end
+    let _ = line
+    let _ = s.muted("Name, email and password", 16.0, 36.0)
+    let _ = s.label("Danger zone", 16.0, 60.0)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 74.0, 288.0)
+    let _ = s.muted("Delete the account", 16.0, 80.0)
+    s
+}
+
+fn d_empty() -> Scene {
+    let s = blank("empty-state", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: empty-state
+    let none = ovel.display.empty_state(mut s.h.tree, NONE, 0u16, theme, ovel.icons.FOLDER, "No projects yet", "Make one to start.", "New project", 60.0, 30.0, 200.0)
+    // end
+    s.act(none.action, ACT_COUNT, 0i64)
+    s.echo_at("", 160.0)
+    s
+}
+
+fn d_icons() -> Scene {
+    let s = blank("icons", SCENE_W, SCENE_H)
+    let theme = s.theme
+    for k in 0..ovel.font.ICON_COUNT.to_u64() {
+        let code = ovel.font.ICON_FIRST + k.to_u32()
+        let x = 16.0 + (k % 14u64).to_f32() * 20.0
+        let y = 14.0 + (k / 14u64).to_f32() * 22.0
+        let id = ovel.display.icon(mut s.h.tree, NONE, 0u16, code, x, y, if k % 7u64 == 0u64 { theme.accent } else { theme.text })
+        s.named.push(id)
+        s.names.push(ovel.icons.NAMES[k].clone())
+        s.clicks.push(id)
+    }
+    // sample: icons
+    let bell = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.BELL, 16.0, 90.0, theme.accent)
+    let big = ovel.display.big_glyph(mut s.h.tree, NONE, 0u16, ovel.icons.HEART, 36.0, 84.0, 3.0, theme.danger)
+    // end
+    let _ = bell
+    let _ = big
+    s.echo_at("Point at an icon to see its name", 160.0)
+    s
+}
+
+fn d_meter() -> Scene {
+    let s = blank("meter", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Disk", 16.0, 14.0)
+    // sample: meter
+    let disk = ovel.display.meter(mut s.h.tree, NONE, 0u16, theme, 16.0, 26.0, 160.0, 10u64, 0.6, 0.7, 0.9)
+    // end
+    s.meters.push(disk)
+    let down = s.button("${icon_text(ovel.icons.MINUS)} Less", 16.0, 50.0)
+    let up = s.button("${icon_text(ovel.icons.PLUS)} More", 70.0, 50.0)
+    s.act(down, ACT_METER, -1i64)
+    s.act(up, ACT_METER, 1i64)
+    s
+}
+
+fn d_progress() -> Scene {
+    let s = blank("progress", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Upload", 16.0, 14.0)
+    // sample: progress
+    let up = ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 16.0, 28.0, 200.0, 0.35)
+    // end
+    s.bars.push(up)
+    let _ = s.muted("Drag to set it", 16.0, 48.0)
+    s.sliders.push(ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 62.0, 200.0, 0.35))
+    s
+}
+
+fn d_skeleton() -> Scene {
+    let s = blank("skeleton", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: skeleton
+    let loading = ovel.display.skeleton(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 200.0)
+    // end
+    s.skeletons.push(loading)
+    s.skeletons.push(ovel.display.skeleton(mut s.h.tree, NONE, 0u16, theme, 16.0, 90.0, 200.0))
+    s
+}
+
+fn d_spinner() -> Scene {
+    let s = blank("spinner", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: spinner
+    let busy = ovel.display.spinner(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0)
+    // end
+    s.spinners.push(busy)
+    let _ = s.label("Indexing 1,204 files", 34.0, 25.0)
+    s
+}
+
+fn d_text() -> Scene {
+    let s = blank("text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: text
+    let title = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree", 16.0, 14.0)
+    let body = ovel.widgets.text_block(mut s.h.tree, NONE, 0u16, theme, "Text wraps to its box. Each glyph is one instance, so a change to one word patches that word's glyphs and nothing else.", 200.0, 60.0)
+    s.h.tree.move_to(body.node_id, 16.0, 30.0)
+    // end
+    let _ = title
+    let _ = s.muted("ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz", 16.0, 100.0)
+    let _ = s.muted("0123456789 .,:;!?'\"()[]{}<>+-*/=%&#@$^_|~`\\", 16.0, 112.0)
+    s
+}
+
+fn d_theme() -> Scene {
+    let s = blank("theme", SCENE_W, SCENE_H)
+    let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass()]
+    let names = ["crimson", "obsidian", "pearl", "glass"]
+    for k in 0..4u64 {
+        let th = themes[k]
+        let x = 8.0 + k.to_f32() * 78.0
+        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 8.0, 72.0, 120.0, th.bg, th.text)
+        let _ = ovel.widgets.label(mut s.h.tree, card, 0u16, th, names[k], x + 6.0, 14.0)
+        s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 6.0, 30.0, k % 2u64 == 0u64))
+        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 50.0, k < 2u64))
+        let b = ovel.widgets.button(mut s.h.tree, card, 0u16, th, "Save", 40.0, 15.0)
+        s.h.tree.move_to(b.node_id, x + 6.0, 72.0)
+        let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 6.0, 96.0)
+    }
+    // sample: theme
+    let theme = ovel.visual.Theme.crimson()
+    theme.accent = 0xE5243BFFu32
+    // end
+    let _ = theme
+    s
+}
+
+// ── Layout and data ──────────────────────────────────────────────────────────
+
+fn d_accordion() -> Scene {
+    let s = blank("accordion", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: accordion
+    let faq = ovel.surfaces.accordion(mut s.h.tree, NONE, 0u16, theme, ["What is Ovel?", "Does it need a GPU?", "How big is it?"], ["A retained UI framework in Blood.", "No. It draws on the CPU too, and the page here is pure WebAssembly.", "About 10,000 lines with tests."], 16.0, 12.0, 220.0, 0u64)
+    // end
+    s.click_all(faq.heads)
+    s.accordions.push(faq)
+    s
+}
+
+fn d_split() -> Scene {
+    let s = blank("split-pane", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: split-pane
+    let pane = ovel.surfaces.split_pane(mut s.h.tree, NONE, 0u16, theme, "Files and folders of the project.", "The editor shows the open file here.", 16.0, 12.0, 288.0, 150.0, 0.4)
+    // end
+    s.splits.push(pane)
+    s
+}
+
+fn d_scroll() -> Scene {
+    let s = blank("scroll-area", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: scroll-area
+    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "Release notes. The renderer now keeps a run for every node, so showing a popup patches it in place. Text glyphs are instances. Damage is a list of rects, and each scroll moves a layer, not its nodes. A drawer slides by its own scroll layer. The virtual grid rebinds only the row that wraps. Tables sort stably. The calendar moves across months with the arrow keys. Toasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one. Drag this area or use the arrow keys.", 16.0, 12.0, 200.0, 150.0)
+    // end
+    s.scrolls.push(notes)
+    s
+}
+
+fn d_table() -> Scene {
+    let s = blank("table", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: table
+    let files = ovel.surfaces.table(mut s.h.tree, NONE, 0u16, theme, ["File", "Lines", "Tests"], [110.0, 56.0, 56.0], ["core.blood", "620", "14", "render.blood", "1190", "22", "input.blood", "410", "9", "text.blood", "380", "11", "list.blood", "330", "8", "pickers.blood", "1240", "12"], 16.0, 12.0)
+    // end
+    s.click_all(files.heads)
+    s.click_all(files.cells)
+    s.tables.push(files)
+    s
+}
+
+fn d_list() -> Scene {
+    let s = blank("virtual-list", SCENE_W, SCENE_H)
+    let theme = s.theme
+    for r in 0..10000u64 { s.rows.push("Row ${r + 1u64}") }
+    // sample: virtual-list
+    let rect = ovel.layout.Rect { x: 16.0, y: 12.0, w: 180.0, h: 156.0 }
+    let list = ovel.list.virtual_list(mut s.h.tree, NONE, 0u16, theme, rect, ovel.list.ListSpec {}, s.rows)
+    // end
+    s.h.tree.set_focusable(list.view.node_id, true)
+    s.lists.push(list)
+    let _ = s.muted("Drag the list or", 208.0, 16.0)
+    let _ = s.muted("use the arrow keys.", 208.0, 28.0)
+    let _ = s.muted("10,000 rows,", 208.0, 48.0)
+    let _ = s.muted("about 12 nodes.", 208.0, 60.0)
+    s
+}
+
+fn d_grid() -> Scene {
+    let s = blank("virtual-grid", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: virtual-grid
+    let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 6u64, 100000u64)
+    // end
+    s.grids.push(photos)
+    let _ = s.muted("100,000 tiles.", 226.0, 16.0)
+    let _ = s.muted("Drag to scroll.", 226.0, 28.0)
+    s
+}
+
+fn d_effects() -> Scene {
+    let s = blank("effects", SCENE_W, SCENE_H)
+    let theme = s.theme
+    for k in 0..2u64 {
+        let x = 16.0 + k.to_f32() * 124.0
+        // sample: effects
+        let card = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, 112.0, 100.0)
+        s.h.tree.move_to(card.node_id, x, 12.0)
+        let _ = s.h.tree.add_node(card.node_id, ovel.core.KIND_BOX, 0u16, x + 12.0, 34.0, 52.0, 44.0, theme.accent, theme.text)
+        let _ = s.h.tree.add_node(card.node_id, ovel.core.KIND_BOX, 0u16, x + 44.0, 50.0, 52.0, 44.0, theme.accent_2, theme.text)
+        s.h.tree.set_group(card.node_id, k == 1u64)
+        s.h.tree.set_opacity(card.node_id, 0.6)
+        // end
+        let _ = ovel.widgets.label(mut s.h.tree, card.node_id, 0u16, theme, if k == 0u64 { "Each child" } else { "As a group" }, x + 8.0, 18.0)
+        s.faded.push(card.node_id)
+    }
+    let _ = s.muted("Opacity", 16.0, 122.0)
+    s.sliders.push(ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 136.0, 236.0, 0.55))
+    s
+}
+
+// ── Home page ────────────────────────────────────────────────────────────────
+
+/// The settings panel of the first page: many controls in one scene.
+fn d_settings() -> Scene {
+    let s = blank("settings", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let tabs = ovel.controls.tabs(mut s.h.tree, NONE, 0u16, theme, ["General", "Display", "About"], 8.0, 4.0, 0u64)
+    s.click_all(tabs.tabs)
+    s.tabs.push(tabs)
+    let beta = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "beta", 172.0, 6.0).node_id
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 8.0, 22.0, 304.0)
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Wrap lines", 8.0, 30.0, false))
+    s.switches.push(ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 8.0, 48.0, true))
+    let _ = s.label("Dark mode", 40.0, 49.0)
+    s.radios.push(ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["Small", "Medium", "Large"], 8.0, 70.0, 1u64))
+    s.sliders.push(ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 8.0, 124.0, 150.0, 0.5))
+    s.bars.push(ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 8.0, 140.0, 150.0, 0.5))
+    s.inputs.push(ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Name", 8.0, 152.0, 150.0))
+    s.areas.push(false)
+    for r in 0..1000u64 { s.rows.push("Item ${r + 1u64}") }
+    let rect = ovel.layout.Rect { x: 172.0, y: 30.0, w: 140.0, h: 142.0 }
+    let list = ovel.list.virtual_list(mut s.h.tree, NONE, 0u16, theme, rect, ovel.list.ListSpec {}, s.rows)
+    s.h.tree.set_focusable(list.view.node_id, true)
+    s.lists.push(list)
+    s.tip.push(ovel.controls.tooltip(mut s.h.tree, theme))
+    s.tip_nodes.push(beta)
+    s.tip_texts.push("Preview build")
+    s.clicks.push(beta)
+    s
+}
+
+/// A feed of 1,000 rows that a reply streams into, one word a frame.
+fn d_feed() -> Scene {
+    let s = blank("feed", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.label("Feed", 8.0, 6.0)
+    let go = s.button("${icon_text(ovel.icons.PLAY)} Stream a reply", 196.0, 2.0)
+    s.act(go, ACT_STREAM, 0i64)
+    let topics = ["Build passed", "New comment on #42", "Deploy to staging", "Review requested", "Tests: 74 of 74", "Release notes ready", "Cache warmed", "Scroll moved 2 px"]
+    for r in 0..1000u64 { s.rows.push("${r + 1u64}  ${topics[r % 8u64]}") }
+    let rect = ovel.layout.Rect { x: 8.0, y: 22.0, w: 304.0, h: 150.0 }
+    let list = ovel.list.virtual_list(mut s.h.tree, NONE, 0u16, theme, rect, ovel.list.ListSpec {}, s.rows)
+    s.h.tree.set_focusable(list.view.node_id, true)
+    s.lists.push(list)
+    s
+}

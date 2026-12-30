@@ -1,0 +1,153 @@
+/// Text helpers of the builder: HTML escaping, the Blood highlighter, the
+/// code samples taken from the scenes, and the pixel wordmark drawn from
+/// Ovel's own font.
+namespace ovel_site
+
+pub fn esc(s: str) -> str {
+    let b: [u8] = s
+    let out = std.bytes.Bytes.with_capacity(s.len() + 16u64)
+    for c in b {
+        if c == '&' { out.push_str("&amp;") }
+        else if c == '<' { out.push_str("&lt;") }
+        else if c == '>' { out.push_str("&gt;") }
+        else if c == '"' { out.push_str("&quot;") }
+        else { out.push_byte(c) }
+    }
+    std.text.from_utf8_lossy(std.bytes.Bytes.into_vec(move out))
+}
+
+const KEYWORDS: [str; 27] = ["fn", "let", "pub", "priv", "struct", "enum", "if", "else", "for", "in", "while", "return", "match", "test", "assert", "mut", "move", "impl", "namespace", "needs", "fails", "true", "false", "loop", "break", "continue", "requires"]
+
+fn is_word(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+fn is_keyword(w: str) -> bool {
+    for k in KEYWORDS { if k == w { return true } }
+    false
+}
+
+/// Blood source as HTML: keywords, strings, numbers, comments and types
+/// get a class each, and paths into Ovel get the red block.
+pub fn highlight(src: str) -> str {
+    let b: [u8] = src
+    let out = ""
+    let i: u64 = 0u64
+    let n = b.len()
+    while i < n {
+        let c = b[i]
+        if c == '/' && i + 1u64 < n && b[i + 1u64] == '/' {
+            let j = i
+            while j < n && b[j] != '\n' { j = j + 1u64 }
+            out = "${out}<span class=\"c\">${esc(src[i..j])}</span>"
+            i = j
+        } else if c == '"' {
+            let j = i + 1u64
+            while j < n && b[j] != '"' {
+                if b[j] == '\\' { j = j + 1u64 }
+                j = j + 1u64
+            }
+            if j < n { j = j + 1u64 }
+            out = "${out}<span class=\"s\">${esc(src[i..j])}</span>"
+            i = j
+        } else if c >= '0' && c <= '9' {
+            let j = i
+            while j < n && (is_word(b[j]) || (b[j] == '.' && j + 1u64 < n && b[j + 1u64] >= '0' && b[j + 1u64] <= '9')) { j = j + 1u64 }
+            out = "${out}<span class=\"n\">${esc(src[i..j])}</span>"
+            i = j
+        } else if is_word(c) {
+            let j = i
+            while j < n && is_word(b[j]) { j = j + 1u64 }
+            let w = src[i..j].clone()
+            if w == "ovel" && j < n && b[j] == '.' {
+                // A path into Ovel: ovel.controls.checkbox
+                let k = j
+                while k < n && (is_word(b[k]) || b[k] == '.') { k = k + 1u64 }
+                out = "${out}<span class=\"hl\">${esc(src[i..k])}</span>"
+                i = k
+            } else {
+                let cls = if is_keyword(w) { "k" } else if c >= 'A' && c <= 'Z' { "t" } else if j < n && b[j] == '(' { "f" } else { "" }
+                out = if cls.is_empty() { "${out}${esc(w)}" } else { "${out}<span class=\"${cls}\">${esc(w)}</span>" }
+                i = j
+            }
+        } else {
+            let j = i + 1u64
+            while j < n && (b[j] & 0xC0u8) == 0x80u8 { j = j + 1u64 }
+            out = "${out}${esc(src[i..j])}"
+            i = j
+        }
+    }
+    out
+}
+
+/// The lines between `// sample: <slug>` and `// end`, without their
+/// common indent, written as a page would write them: `t` for the tree.
+pub fn sample(src: str, slug: str) -> str {
+    let lines = src.split("\n")
+    let mark = "// sample: ${slug}"
+    let taking = false
+    let got: Vec<str> = []
+    for l in lines {
+        let tl = l.trim()
+        if taking {
+            if tl == "// end" { break }
+            got.push(l.clone())
+        } else if tl == mark {
+            taking = true
+        }
+    }
+    let indent: u64 = 1000u64
+    for l in got {
+        if l.trim().is_empty() { continue }
+        let b: [u8] = l
+        let k: u64 = 0u64
+        while k < b.len() && b[k] == ' ' { k = k + 1u64 }
+        if k < indent { indent = k }
+    }
+    let out = ""
+    for l in got {
+        let cut = if l.len() >= indent { l[indent..l.len()].clone() } else { l.trim().clone() }
+        let line = cut.replace("mut s.h.tree", "mut t").replace("s.h.tree", "t").replace("NONE", "ovel.core.NO_NODE")
+        out = if out.is_empty() { line } else { "${out}\n${line}" }
+    }
+    out
+}
+
+/// `text` in Ovel's 5x7 font as SVG rects, one unit a pixel; runs of lit
+/// pixels in a row are one rect.
+pub fn pixel_svg(text: str, label: str) -> str {
+    let b: [u8] = text
+    let cols = b.len() * 6u64 - 1u64
+    let rects = ""
+    for g in 0..b.len() {
+        let bits = ovel.font.glyph_bits(b[g].to_u32())
+        for row in 0..7u64 {
+            let col: u64 = 0u64
+            while col < 5u64 {
+                if ((bits >> ((6u64 - row) * 5u64 + (4u64 - col))) & 1u64) == 1u64 {
+                    let run: u64 = 1u64
+                    while col + run < 5u64 && ((bits >> ((6u64 - row) * 5u64 + (4u64 - col - run))) & 1u64) == 1u64 { run = run + 1u64 }
+                    rects = "${rects}<rect x=\"${g * 6u64 + col}\" y=\"${row}\" width=\"${run}\" height=\"1\"/>"
+                    col = col + run
+                } else {
+                    col = col + 1u64
+                }
+            }
+        }
+    }
+    "<svg class=\"pix\" viewBox=\"0 0 ${cols} 7\" role=\"img\" aria-label=\"${esc(label)}\" shape-rendering=\"crispEdges\" fill=\"currentColor\">${rects}</svg>"
+}
+
+/// The tab icon: a red tile with an O from the same font.
+pub fn favicon() -> str {
+    let bits = ovel.font.glyph_bits(79u32)
+    let rects = ""
+    for row in 0..7u64 {
+        for col in 0..5u64 {
+            if ((bits >> ((6u64 - row) * 5u64 + (4u64 - col))) & 1u64) == 1u64 {
+                rects = "${rects}<rect x=\"${col + 2u64}\" y=\"${row + 1u64}\" width=\"1\" height=\"1\"/>"
+            }
+        }
+    }
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 9 9\" shape-rendering=\"crispEdges\"><rect width=\"9\" height=\"9\" fill=\"#e5243b\"/><g fill=\"#0b0b0c\">${rects}</g></svg>"
+}

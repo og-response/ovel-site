@@ -1,0 +1,70 @@
+/// The guide, the comparison, the missing page and llms.txt.
+namespace ovel_site
+
+/// The README's section under heading `title`, down to the next `## `.
+pub fn readme_section(readme: str, title: str) -> str {
+    let lines = readme.split("\n")
+    let out = ""
+    let taking = false
+    for l in lines {
+        if l.starts_with("## ") {
+            if taking { break }
+            if l == "## ${title}" { taking = true; continue }
+        }
+        if taking { out = "${out}${l}\n" }
+    }
+    out
+}
+
+/// The README without the sections the compare page shows.
+fn guide_text(readme: str) -> str {
+    let lines = readme.split("\n")
+    let out = ""
+    let skip = false
+    for l in lines {
+        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") }
+        if l.starts_with("# ") { continue }
+        if !skip { out = "${out}${l}\n" }
+    }
+    out
+}
+
+const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>ovel</th><th>blood pkg/ui</th><th>egui</th><th>dear imgui</th></tr></thead><tbody><tr><th>language</th><td>blood</td><td>blood</td><td>rust</td><td>c++</td></tr><tr><th>model</th><td><mark>retained</mark> tree, kept between frames</td><td>declared again each frame</td><td>immediate mode</td><td>immediate mode</td></tr><tr><th>a change costs</th><td>the runs of the changed nodes</td><td>a walk of the scene</td><td>the whole ui, laid out again</td><td>the whole ui, laid out again</td></tr><tr><th>repaint</th><td>up to 8 damage rects</td><td>the frame</td><td>the frame</td><td>the frame</td></tr><tr><th>text</th><td>5&times;7 bitmap, glyph instances</td><td>runs shaped by the gpu host</td><td>proportional fonts, atlas</td><td>proportional fonts, atlas</td></tr><tr><th>runs without a gpu</th><td>yes: cpu rasterizer, this site</td><td>no</td><td>with a software backend</td><td>with a software backend</td></tr></tbody></table></div>"
+
+pub fn compare(c: Ctx, readme: str) -> str {
+    let about = "Ovel next to Blood's pkg/ui and a model of full rebuild, with the conditions of each number, and next to egui and Dear ImGui."
+    let ui = md.to_html(readme_section(readme, "Ovel vs real `pkg/ui` (`compare/`)"))
+    let model = md.to_html(readme_section(readme, "Ovel vs a model of full rebuild"))
+    web.page(head(c, "Compare: Ovel", about, false)) { v =>
+        v.html(web.Html.trusted(top(c, "/compare/")))
+        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>against blood's own pkg/ui on one scene, against a model of a framework that rebuilds each frame, and in kind against two well-known immediate-mode libraries.</p></header>"))
+        v.html(web.Html.trusted("<h2>in kind</h2>${OTHERS}<p class='cap'>the egui and dear imgui columns describe how those libraries work, not a benchmark run here.</p>"))
+        v.html(web.Html.trusted("<h2>ovel vs blood pkg/ui</h2>${ui}<h2>ovel vs a model of full rebuild</h2>${model}</main>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}
+
+pub fn guide(c: Ctx, readme: str) -> str {
+    let about = "What each part of Ovel does, how to build it, run its tests and build this site."
+    let body = md.to_html(guide_text(readme))
+    let site = "<h2>build this site</h2><p>the site is a blood program in <code>site/builder</code>; the live scenes are the blood-web island in <code>site/app</code>. <code>site/build.sh</code> builds the island to webassembly, fetches the blood-web runtime files it pins, and runs the builder, which writes <code>site/dist</code>.</p>"
+    web.page(head(c, "Guide: Ovel", about, false)) { v =>
+        v.html(web.Html.trusted(top(c, "/guide/")))
+        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>guide</p><h1>how ovel works</h1></header>${site}${body}</main>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}
+
+pub fn missing(c: Ctx) -> str {
+    web.page(web.Head { title: "Not found: Ovel", icon: c.icon, styles: c.css, theme_color: "#0b0b0c", noindex: true }) { v =>
+        v.html(web.Html.trusted(top(c, "/404")))
+        v.html(web.Html.trusted("<main class='wide lost'><h1 class='mark'>${pixel_svg("404", "404")}</h1><p class='lead'>no page here. <a href='/'>go home</a> or <a href='/components/'>see the components</a>.</p></main>"))
+        v.html(web.Html.trusted(foot()))
+    }
+}
+
+pub fn llms(c: Ctx, readme: str) -> str {
+    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](/components/): every part, live, with the code that builds it\n- [Compare](/compare/): Ovel next to pkg/ui and a full-rebuild model\n- [Guide](/guide/): what each part does, how to build and test\n- [Source](${REPO})\n\n## Components\n\n"
+    for d in c.demos { out = "${out}- [${d.title}](/components/${d.slug}/): ${d.blurb}\n" }
+    "${out}\n${readme}"
+}
