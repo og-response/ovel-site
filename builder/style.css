@@ -46,7 +46,7 @@ mark {
 
 h1, h2, h3 { font-weight: 700; color: var(--bright); }
 
-.pix { display: block; height: 100%; width: auto; }
+.outline { display: block; height: 100%; width: auto; }
 
 /* Top bar */
 .top {

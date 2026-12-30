@@ -125,7 +125,7 @@ pub fn guide(c: Ctx, readme: str) -> str {
 pub fn missing(c: Ctx) -> str {
     web.page(web.Head { title: "Not found: Ovel", icon: c.icon, styles: c.css, theme_color: "#0b0b0c", noindex: true }) { v =>
         v.html(web.Html.trusted(top(c, "/404")))
-        v.html(web.Html.trusted("<main class='wide lost'><h1 class='mark'>${pixel_svg("404", "404")}</h1><p class='lead'>no page here. <a href='${c.url("/")}'>go home</a> or <a href='${c.url("/components/")}'>see the components</a>.</p></main>"))
+        v.html(web.Html.trusted("<main class='wide lost'><h1 class='mark'>${mark_svg(LOST_BOX, LOST, "404")}</h1><p class='lead'>no page here. <a href='${c.url("/")}'>go home</a> or <a href='${c.url("/components/")}'>see the components</a>.</p></main>"))
         v.html(web.Html.trusted(foot(c)))
     }
 }
