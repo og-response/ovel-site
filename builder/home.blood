@@ -96,7 +96,7 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Pure Blood
         v.html(web.Html.trusted(row_open("blood", "pure blood", "<p>no c, no bindings: the core, the rasterizer, the font and the widgets are blood.</p>")))
-        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 400 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are 77 blood tests in ovel and 10 in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 400 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
         v.html(web.Html.trusted("</main>"))
         v.html(web.Html.trusted(foot(c)))

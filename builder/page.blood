@@ -19,6 +19,9 @@ pub struct Ctx {
     pub stills: Vec<str>
     pub home_stills: Vec<str>
     pub src: str
+    /// `test` blocks in the pinned Ovel and in this site, counted at build time.
+    pub ovel_tests: u64
+    pub site_tests: u64
 }
 
 /// The address of a page of this site, from its path below the root.
