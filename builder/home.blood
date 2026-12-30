@@ -52,7 +52,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; text has kerning but no shaping yet; the gpu host is direct3d 11 on windows only.</p>"))
         v.html(web.Html.trusted(tab_bar("start", ["clone", "test", "site"], ["start-clone", "start-test", "start-site"])))
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
-        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}</div>"))
+        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>linux: install libx11-dev first. the window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
         v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
