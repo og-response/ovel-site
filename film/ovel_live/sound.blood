@@ -1,0 +1,87 @@
+/// The score, and a sound for everything the hands do, taken from their track.
+namespace bloodshot.ovel_live
+
+const D5: f64 = 587.33
+const F5: f64 = 739.99
+const A5: f64 = 880.0
+const D6: f64 = 1174.66
+
+/// The chord of each bar, by its degree in D major, and that bar's bass line.
+const CHORDS: [i32; 9] = [1, 6, 4, 5, 1, 4, 6, 4, 1]
+const ROOTS: [str; 9] = ["....1~~~~~~~~~~~", "6~~~~~~~6~~~~~~~", "4~~~~~~~4~~~~~~~", "5~~~~~~~5~~~~~~~", "1~~~~~~~1~~~~~~~", "4~~~~~~~4~~~~~~~", "6~~~~~~~6~~~~~~~", "4~~~~~~~5~~~~~~~", "1~~~~~~~~~~~~..."]
+
+fn music() -> audio.Buffer {
+    let score = audio.Score.new(audio.Groove.straight(100.0), audio.Key.major(2u8), bloodshot.ms(END))
+    let kit = audio.Rack.braun_kit().warm(0.7).bright(0.35)
+    let glass = audio.Rack.glass_fm_pluck().warm(0.85).bright(0.3).room(0.5)
+    let sub = audio.Rack.warm_analog_sub()
+    for i in 0..9u64 {
+        let at = bloodshot.ms(if i == 0u64 { 60 } else { i * 2400u64 })
+        let bar = (i + 1u64).to_u32()
+        score.pluck_chord_ns(glass, at, audio.Chord.open_studio(score.key, CHORDS[i], 3), if i == 0u64 { 0.42 } else { 0.55 }, 22.0)
+        if i > 0u64 && i < 8u64 { score.pluck_chord_ns(glass, at + bloodshot.ms(1500), audio.Chord.open_studio(score.key, CHORDS[i], 3), 0.3, 30.0) }
+        score.bass(sub, bar, bar, ROOTS[i], "6.......5.......", 1, 0.0)
+    }
+    score.pluck(glass, 2u32, 5u32, "1..5..8.5..3..5.", "3..3..4.3..3..2.", 4)
+    score.pluck(glass, 7u32, 8u32, "1.5.8.5.3.5.8.5.", "4.3.4.3.4.3.4.3.", 4)
+    score.drums(kit, .Kick, 2u32, 5u32, "x.......x.......", "5.......4.......")
+    score.drums(kit, .Kick, 7u32, 8u32, "x...x...x...x...", "6...5...6...5...")
+    score.drums(kit, .ClosedHat, 3u32, 5u32, "..x...x...x...x.", "..3...3...3...3.")
+    score.drums(kit, .ClosedHat, 7u32, 8u32, "x.x.x.x.x.x.x.x.", "3.4.3.4.3.4.3.4.")
+    score.drums(kit, .Rim, 3u32, 5u32, "....x.......x...", "....4.......4...")
+    score.drums(kit, .Rim, 7u32, 8u32, "....x.......x..x", "....5.......5..3")
+    let rise = audio.Rack.tension_riser()
+    score.riser_ns(rise, bloodshot.ms(DARK - 750), bloodshot.ms(DARK), -13.0)
+    score.riser_ns(rise, bloodshot.ms(DIVE), bloodshot.ms(19200), -12.0)
+    score.bounce_raw(audio.KitBank.empty())
+}
+
+/// Keys, presses and the slider's notches, each at the frame it happens.
+fn hands_on(track: Vec<u8>) -> audio.Buffer {
+    let score = audio.Score.new(audio.Groove.straight(100.0), audio.Key.major(2u8), bloodshot.ms(END))
+    let desk = audio.Rack.hardware_foley()
+    let notch: f32 = 0.0
+    for f in 1..track.len() / STEP {
+        let at = f * 1000000000u64 / 60u64
+        let (x, _, what) = hands(track, f)
+        if (what & 4u8) != 0u8 {
+            let k = (f * 7u64 % 5u64).to_f32()
+            score.cue_ns(desk, .FoleyThock, at, -9.0 + 0.8 * k, 3.0 - 1.1 * k, -0.25 + 0.12 * k)
+        }
+        if (what & 8u8) != 0u8 { score.cue_ns(desk, .FoleyThock, at, -3.0, -4.0, 0.2) }
+        if (what & 2u8) != 0u8 { score.cue_ns(desk, .FoleySwitch, at, -7.0, 0.0, 0.1) }
+        let (_, _, before) = hands(track, f - 1u64)
+        if f * 1000u64 / 60u64 > 7200u64 && f * 1000u64 / 60u64 < 9000u64 && (what & before & 1u8) != 0u8 {
+            let n = (x / 11.6).floor()
+            if n != notch { score.cue_ns(desk, .FoleyTick, at, -13.0, (n - 30.0) * 0.6, 0.35) }
+            notch = n
+        }
+    }
+    score.bounce_raw(audio.KitBank.empty())
+}
+
+pub fn soundtrack(track: Vec<u8>) -> audio.Buffer {
+    let mix = bloodshot.MixGraph.new(bloodshot.ms(END), 48000u32)
+    mix.add_music(music(), 0, 0, bloodshot.ms(END), -9.0)
+    mix.add_music(hands_on(track), 0, 0, bloodshot.ms(END), -8.0)
+
+    mix.foley.add_harmonic_tick(ADD.to_f64() / 1000.0 + 0.02, A5, 0.1, -19.0)
+    let cheer = [D5, F5, A5, D6]
+    for i in 0..4u64 {
+        mix.foley.add_harmonic_tick(DONE.to_f64() / 1000.0 + 0.04 + i.to_f64() * 0.075, cheer[i], -0.2 + i.to_f32() * 0.13, -17.0)
+    }
+    mix.foley.add_cinema_impact(DARK.to_f64() / 1000.0, 0.9, -11.0)
+
+    // The last rows of the flight go by one after another, slower and slower.
+    let rows: [f64; 11] = [1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 22.0, 38.0, 65.0, 115.0, 200.0]
+    for k in rows {
+        let v = std.f64.pow(k * 21.75 / 181038.0, 0.2)
+        let u = std.f64.pow(1.0 - v, 0.6666667)
+        mix.foley.add_harmonic_tick((FLY.to_f64() + (LAND - FLY).to_f64() * u) / 1000.0, D6, 0.15, -27.0)
+    }
+    mix.foley.add_cinema_impact(19.2, 0.8, -8.0)
+    mix.foley.add_harmonic_tick(19.5, D5, 0.0, -20.0)
+    mix.foley.add_harmonic_tick(19.62, A5, 0.1, -21.0)
+    mix.set_reverb_sends(0.0, 0.22, 0.14)
+    mix.bounce_report().buffer
+}

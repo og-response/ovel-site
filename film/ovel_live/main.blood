@@ -1,0 +1,328 @@
+/// Ovel at work, in one take. A task board made of Ovel's widgets is typed in,
+/// clicked, dragged, darkened and scrolled, and the camera looks at what moves.
+/// The board is recorded by `film/recorder`; here are the camera, the pointer,
+/// the logo and the light. Stage coordinates: 960 x 540 points, two to a unit
+/// of the board. Times are milliseconds at 100 BPM: a beat is 600.
+namespace bloodshot.ovel_live
+
+pub const END: u64 = 21600
+/// Moments of the board's script the camera and the sound follow.
+pub const ADD: u64 = 2400
+const TO_PANEL: u64 = 3800
+const TO_TASK: u64 = 8950
+pub const DONE: u64 = 10200
+const ASK: u64 = 11400
+pub const DARK: u64 = 13200
+const BACK: u64 = 13450
+pub const FLY: u64 = 15600
+pub const LAND: u64 = 18000
+pub const DIVE: u64 = 18150
+const ADDRESS: u64 = 19500
+
+const W: f32 = 960.0
+const H: f32 = 540.0
+const ASPECT: f32 = 1.7777778
+const BG: ui.Color = ui.Color.srgb(11u8, 11u8, 12u8, 1.0)
+const RED: ui.Color = ui.Color.srgb(229u8, 36u8, 59u8, 1.0)
+const PALE: ui.Color = ui.Color.srgb(214u8, 214u8, 219u8, 1.0)
+const BOLD: u8 = 16u8
+const TEXT: u8 = 17u8
+const POINTER: u32 = 1u32
+const RING: u32 = 2u32
+/// Bytes of a frame in the pointer's track.
+const STEP: u64 = 5
+
+fn lerp(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+/// Linear progress of `t` through `dur` milliseconds from `at`.
+fn part(t: u64, at: u64, dur: u64) -> f32 { bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)) }
+
+/// Eased progress of `t` through `dur` milliseconds from `at`.
+fn go(t: u64, at: u64, dur: u64, e: bloodshot.Ease) -> f32 { bloodshot.ease_at(e, part(t, at, dur)) }
+
+/// A camera on a rail: a quick start and a long settle.
+fn rail() -> bloodshot.Ease { bloodshot.Ease.Bezier { x1: 0.55, y1: 0.0, x2: 0.12, y2: 1.0 } }
+
+// ── Camera ───────────────────────────────────────────────────────────────────
+
+/// The unit of the board in the middle of the frame, and the scale.
+@derive(Copy)
+struct Eye { x: f32, y: f32, z: f32 }
+
+/// From `a` to `b`: the scale grows by equal factors, and the point both frames
+/// agree on stays where it is.
+fn travel(a: Eye, b: Eye, u: f32) -> Eye {
+    let z = std.f32.exp(lerp(std.f32.ln(a.z), std.f32.ln(b.z), u))
+    let span = 1.0 / a.z - 1.0 / b.z
+    let w = if span.abs() < 0.03 { u } else { (1.0 / a.z - 1.0 / z) / span }
+    Eye { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z }
+}
+
+@derive(Copy)
+struct Move { at: u64, dur: u64, to: Eye }
+
+/// The whole board fills the frame.
+const WHOLE: Eye = Eye { x: 240.0, y: 135.0, z: 1.0 }
+
+const MOVES: [Move; 12] = [
+    Move { at: 0u64, dur: 2900u64, to: Eye { x: 170.0, y: 48.0, z: 2.95 } },
+    Move { at: 2500u64, dur: 1300u64, to: WHOLE },
+    Move { at: TO_PANEL, dur: 1300u64, to: Eye { x: 384.0, y: 92.5, z: 2.5 } },
+    Move { at: 4950u64, dur: 1150u64, to: Eye { x: 396.5, y: 176.0, z: 2.95 } },
+    Move { at: 6200u64, dur: 1200u64, to: Eye { x: 394.0, y: 196.0, z: 2.8 } },
+    Move { at: TO_TASK, dur: 800u64, to: Eye { x: 300.0, y: 128.0, z: 1.7 } },
+    Move { at: 9300u64, dur: 950u64, to: Eye { x: 198.0, y: 79.0, z: 2.6 } },
+    Move { at: 10500u64, dur: 1000u64, to: WHOLE },
+    Move { at: 11450u64, dur: 850u64, to: Eye { x: 240.0, y: 112.0, z: 1.55 } },
+    Move { at: 13050u64, dur: 1250u64, to: WHOLE },
+    Move { at: 15000u64, dur: 1500u64, to: Eye { x: 286.0, y: 148.0, z: 1.25 } },
+    Move { at: 17100u64, dur: 1200u64, to: Eye { x: 280.0, y: 157.0, z: 1.2 } },
+]
+
+/// Where the logo of the board comes to rest, and how big.
+const HOME: Eye = Eye { x: 28.45, y: 19.5, z: 9.0 }
+
+/// `v` moved so that a view of `span` stays within the board's `size`.
+fn within(v: f32, span: f32, size: f32) -> f32 { std.num.max(span * 0.5, std.num.min(size - span * 0.5, v)) }
+
+fn eye(t: u64) -> Eye {
+    let e = Eye { x: 164.0, y: 44.0, z: 3.4 }
+    for m in MOVES { e = travel(e, m.to, go(t, m.at, m.dur, rail())) }
+    let s = t.to_f32() / 1000000000.0
+    let held = Eye {
+        x: within(e.x + 0.9 / e.z * std.f32.sin(s * 0.9), 480.0 / e.z, 480.0)
+        y: within(e.y + 0.6 / e.z * std.f32.cos(s * 0.7), 270.0 / e.z, 270.0)
+        z: e.z
+    }
+    travel(held, HOME, go(t, DIVE, 1100, bloodshot.Ease.Bezier { x1: 0.7, y1: 0.0, x2: 0.15, y2: 1.0 }))
+}
+
+fn sx(e: Eye, x: f32) -> f32 { W * 0.5 + (x - e.x) * 2.0 * e.z }
+fn sy(e: Eye, y: f32) -> f32 { H * 0.5 + (y - e.y) * 2.0 * e.z }
+
+/// The glass the board is seen through: tilted where the camera is close, flat
+/// where the whole board shows, and laid far back for the flight.
+fn glass(t: u64) -> bloodshot.lens.Shot {
+    let flat = bloodshot.lens.Shot.flat()
+    let near = bloodshot.lens.Shot.macro(bloodshot.lens.MacroShotSpec { focus_u: 0.45, focus_v: 0.48, pitch_deg: -6.0, yaw_deg: 10.0, roll_deg: -2.5, bokeh_px: 11.0 })
+    let side = bloodshot.lens.Shot.macro(bloodshot.lens.MacroShotSpec { focus_u: 0.52, focus_v: 0.5, pitch_deg: 3.0, yaw_deg: -8.0, roll_deg: 1.6, bokeh_px: 7.0 })
+    let sky = bloodshot.lens.Shot.macro(bloodshot.lens.MacroShotSpec { focus_u: 0.56, focus_v: 0.54, pitch_deg: -25.0, yaw_deg: 13.0, roll_deg: -7.0, bokeh_px: 20.0 })
+    let s = bloodshot.lens.Shot.lerp(near, flat, go(t, 2500, 1300, rail()), ASPECT)
+    s = bloodshot.lens.Shot.lerp(s, side, go(t, TO_PANEL, 1300, rail()), ASPECT)
+    s = bloodshot.lens.Shot.lerp(s, flat, go(t, TO_TASK, 1100, rail()), ASPECT)
+    s = bloodshot.lens.Shot.lerp(s, sky, go(t, 15000, 1500, rail()), ASPECT)
+    bloodshot.lens.Shot.lerp(s, flat, go(t, 17200, 1100, rail()), ASPECT)
+}
+
+// ── Pictures ─────────────────────────────────────────────────────────────────
+
+pub struct Live {
+    /// The whole board, and its close views with more pixels to a unit.
+    app: bloodshot.VideoPlate
+    field: bloodshot.VideoPlate
+    panel: bloodshot.VideoPlate
+    task: bloodshot.VideoPlate
+    /// The pointer and the hands, frame by frame, from the recorder.
+    track: Vec<u8>
+    /// Ascent less descent of the logo's font, in ems.
+    lift: f32
+}
+
+/// The board's units `x`, `y`, `w` by `h` under the camera.
+fn seen(e: Eye, x: f32, y: f32, w: f32, h: f32) -> ui.Rect {
+    ui.Rect.new(sx(e, x), sy(e, y), w * 2.0 * e.z, h * 2.0 * e.z)
+}
+
+fn board(r: Live, mut st: bloodshot.Stage, sample: bloodshot.Sample, e: Eye) {
+    let all = ui.Rect.new(0.0, 0.0, W, H)
+    let now = sample.frame * 1000000000u64 / 60u64 + 4000000u64
+    st.video_clipped(r.app, now, seen(e, 0.0, 0.0, 480.0, 270.0), all, 1.0, false)
+    if now < bloodshot.ms(3600) {
+        st.video_clipped(r.field, now, seen(e, 104.0, 10.0, 160.0, 90.0), all, ui.clamp01((e.z - 2.0) * 2.0), false)
+    }
+    if now >= bloodshot.ms(3600) && now < bloodshot.ms(10200) {
+        st.video_clipped(r.panel, now - bloodshot.ms(3600), seen(e, 240.0, 0.0, 240.0, 270.0), all, ui.clamp01((e.z - 1.7) * 2.5), false)
+    }
+    if now >= bloodshot.ms(9000) && now < bloodshot.ms(11400) {
+        st.video_clipped(r.task, now - bloodshot.ms(9000), seen(e, 104.0, 20.0, 240.0, 135.0), all, ui.clamp01((e.z - 1.9) * 2.5), false)
+    }
+}
+
+/// Frame `f` of the track: the pointer in units, and what the hands do.
+fn hands(track: Vec<u8>, f: u64) -> (f32, f32, u8) {
+    let i = std.num.min(f, track.len() / STEP - 1u64) * STEP
+    let x = track[i].to_u32() | (track[i + 1u64].to_u32() << 8u32)
+    let y = track[i + 2u64].to_u32() | (track[i + 3u64].to_u32() << 8u32)
+    (x.to_f32() / 64.0, y.to_f32() / 64.0, track[i + 4u64])
+}
+
+/// The picture `slot` with the point (`u`, `v`) of it at (`x`, `y`).
+fn stamp(mut st: bloodshot.Stage, slot: u32, x: f32, y: f32, side: f32, u: f32, v: f32, a: f32) {
+    st.image_clipped(slot, ui.Rect.new(x - u * side, y - v * side, side, side), ui.Rect.new(0.0, 0.0, W, H), a, false)
+}
+
+/// The pointer, pressed a little when the button is, and a ring at each press.
+fn pointer(r: Live, mut st: bloodshot.Stage, t: u64, e: Eye) {
+    let at = t.to_f32() * 0.00000006
+    let f = at.to_u64()
+    let (x0, y0, _) = hands(r.track, f)
+    let (x1, y1, _) = hands(r.track, f + 1u64)
+    let u = at - f.to_f32()
+    let x = sx(e, lerp(x0, x1, u))
+    let y = sy(e, lerp(y0, y1, u))
+    let size = std.f32.pow(e.z, 0.8)
+    let held: f32 = 0.0
+    for k in 0..28u64 {
+        if k > f { break }
+        let (px, py, what) = hands(r.track, f - k)
+        if k < 5u64 && (what & 1u8) != 0u8 { held = held + 0.2 }
+        if (what & 2u8) != 0u8 {
+            let age = (k.to_f32() + u) / 28.0
+            let grow = bloodshot.ease_at(bloodshot.Ease.glide(), age)
+            stamp(mut st, RING, sx(e, px), sy(e, py), lerp(10.0, 46.0, grow) * size, 0.5, 0.5, (1.0 - age) * 0.8)
+        }
+    }
+    let shown = (1.0 - part(t, ASK - 200, 200)) + part(t, BACK, 200) - part(t, DIVE - 150, 250)
+    stamp(mut st, POINTER, x, y, 34.0 * size * (1.0 - 0.13 * held), 0.203, 0.156, ui.clamp01(shown))
+}
+
+fn shade(mut st: bloodshot.Stage, a: f32) {
+    let corners = [ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(W, 0.0), ui.canvas.Pt.new(W, H), ui.canvas.Pt.new(0.0, H)]
+    st.fill_quad_gradient(corners, [BG, BG, BG, BG], a)
+}
+
+/// The board writes its logo 12 units high from (12.5, 22.125); this one lies on it.
+const LOGO_PT: f32 = 216.0
+
+fn logo(r: Live, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64, e: Eye) {
+    let rise = (bloodshot.line_height(LOGO_PT) + r.lift * LOGO_PT) * 0.5
+    let x = sx(HOME, 12.5)
+    let y = sy(HOME, 22.125) - rise
+    let k = e.z / HOME.z
+    st.layer_begin(v, bloodshot.gpu.LayerTransform {
+        sx: k, sy: k, tx: sx(e, 12.5) - x * k, ty: sy(e, 22.125) - rise * k - y * k, opacity: part(t, DIVE + 120, 260)
+    })
+    st.bleed_begin(v)
+    bloodshot.draw_text(mut v, mut st, "logo", "OVEL", bloodshot.TextSpec { x, y, size_pt: LOGO_PT, face: BOLD, ink: RED, loose: 1.0 })
+    st.bleed_end(v)
+    st.layer_end(v)
+}
+
+impl bloodshot.Painter for Live {
+    fn draw(r: Live, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let e = eye(t)
+        stage.set_shot(glass(t))
+        let root = v.style(ui.Style { bg: .Some(BG) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let night = go(t, DIVE + 150, 700, bloodshot.Ease.CubicInOut)
+            if night < 1.0 {
+                stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                stage.bleed_begin(v)
+                board(r, mut stage, sample, e)
+                pointer(r, mut stage, t, e)
+                stage.bleed_end(v)
+                stage.layer_end(v)
+            }
+            if night > 0.0 {
+                stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                shade(mut stage, night)
+                stage.layer_end(v)
+            }
+            if t >= bloodshot.ms(DIVE + 120) { logo(r, mut stage, mut v, t, e) }
+            if t >= bloodshot.ms(ADDRESS) {
+                stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                bloodshot.draw_masked_rise(mut v, mut stage, "address", "orcaflowtech.github.io/ovel-site", bloodshot.MaskedRiseSpec {
+                    x: 314.0, y: 384.0, size_pt: 22.0, face: TEXT, ink: PALE, progress: go(t, ADDRESS, 800, bloodshot.Ease.glide()), lift_pt: 26.0, loose: 1.0
+                })
+                stage.layer_end(v)
+            }
+        }
+    }
+}
+
+// ── Scene ────────────────────────────────────────────────────────────────────
+
+const TAKES: str = "target/ovel_ui"
+
+fn missing(what: str) -> bloodshot.Error { bloodshot.Error { kind: bloodshot.ErrorKind.Io, detail: "cannot read ${TAKES}/${what}" } }
+
+fn read_track() -> Vec<u8> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let bytes = try { std.sys.Fs.read("${TAKES}/track.bin")? } catch { _ => fail missing("track.bin") }
+    if bytes.len() < STEP { fail missing("track.bin") }
+    bytes
+}
+
+fn scene_of(move rig: Live, clip: Option<str>) -> bloodshot.Scene<Live> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    for (at, name) in [(0u64, "Type"), (TO_PANEL, "Plan"), (TO_TASK, "Done"), (ASK, "Dark"), (15000u64, "Fly"), (DIVE, "Logo")] {
+        seq.seek(bloodshot.ms(at))
+        let _ = seq.beat(name)
+    }
+    seq.seek(bloodshot.ms(END))
+    let clips: Vec<bloodshot.AudioClip> = match clip {
+        .Some(wav) => {
+            bloodshot.write_wav_i16(wav, soundtrack(rig.track))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    let whips: Vec<bloodshot.Span> = []
+    for m in MOVES { whips.push(bloodshot.Span.new(bloodshot.ms(m.at), bloodshot.ms(m.at + m.dur))) }
+    whips.push(bloodshot.Span.new(bloodshot.ms(FLY), bloodshot.ms(ADDRESS)))
+    bloodshot.Scene<Live> {
+        title: "Ovel, live", duration_ns: bloodshot.ms(END), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec.hd1080p60()
+        rig: move rig
+        audio: move clips
+        images: [
+            bloodshot.ImageSpec { slot: POINTER, path: "${TAKES}/pointer.png" }, bloodshot.ImageSpec { slot: RING, path: "${TAKES}/ring.png" },
+        ]
+        fonts: [
+            bloodshot.FontSpec { slot: BOLD, spec: "${TAKES}/Inter-ExtraBold.ttf" }, bloodshot.FontSpec { slot: TEXT, spec: "${TAKES}/Inter-Regular.ttf" },
+        ]
+        holds: [bloodshot.Span.new(bloodshot.ms(20300), bloodshot.ms(END))]
+        whips: move whips
+    }
+}
+
+/// Run the film with explicit CLI arguments, writing its sound only when the command uses it.
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !bloodshot.register_font_file("${TAKES}/Inter-ExtraBold.ttf", BOLD) { fail missing("Inter-ExtraBold.ttf") }
+        if !bloodshot.register_font_file("${TAKES}/Inter-Regular.ttf", TEXT) { fail missing("Inter-Regular.ttf") }
+        let type_box = bloodshot.exact_font_metrics(100.0, BOLD)
+        let track = read_track()?
+        let app = bloodshot.VideoSource.open("${TAKES}/app.mp4")?
+        defer app.close()
+        let field = bloodshot.VideoSource.open("${TAKES}/field.mp4")?
+        defer field.close()
+        let panel = bloodshot.VideoSource.open("${TAKES}/panel.mp4")?
+        defer panel.close()
+        let task = bloodshot.VideoSource.open("${TAKES}/task.mp4")?
+        defer task.close()
+        let rig = Live {
+            app: app.plate(), field: field.plate(), panel: panel.plate(), task: task.plate()
+            track: move track, lift: (type_box.ascent - type_box.descent) / 100.0
+        }
+        let (pid, nonce) = std.sys.Fs.temp_seed("ovel-live")
+        let wav = std.path.join_in(std.path.host_flavor(), std.sys.temp_dir(), "ovel-live-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        let clip: Option<str> = if opts.uses_audio() { .Some(wav.clone()) } else { .None }
+        bloodshot.run_scene_cli(scene_of(move rig, clip)?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Ovel, live: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
