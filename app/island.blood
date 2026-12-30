@@ -19,8 +19,10 @@ pub struct State {
     pub drag: u32
     pub px: f32
     pub py: f32
-    /// The pointer moved since the press. A release that did not move is a
-    /// press of the node.
+    /// Where the press was, and whether the pointer went more than `SLOP`
+    /// from it. A release that stayed near is a press of the node.
+    pub x0: f32
+    pub y0: f32
     pub moved: bool
     /// Counts ticks. A blood-web timer fires once and is armed again only
     /// when draw declares a key it did not declare before, so the key of
@@ -52,6 +54,9 @@ pub enum Msg {
     Up
     /// The browser took the pointer away: the drag ends with no press.
     Cancel
+    /// A drag target lost the focus: the window went away mid-drag, and its
+    /// release may never come.
+    Lost(u32)
     Key(str)
     Text(u32, str)
     Range(u32, str)
@@ -60,11 +65,13 @@ pub enum Msg {
 
 /// CSS pixels per scene pixel at the stage's widest: drags divide by it.
 const ZOOM: f32 = 2.0
+/// CSS pixels a press may drift and still be a tap, as a finger does.
+const SLOP: f32 = 8.0
 const TICK_MS: i64 = 40i64
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, moved: false, beat: 0u32 }
+    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32 }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -178,7 +185,11 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y)) })
         if drags {
-            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Down(node, e.x, e.y)) })
+            // Only the main button drags: the others open menus of their own.
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, |e: web.PointerEv| -> Option<Msg> {
+                if e.button == 0u8 { .Some(Msg.Down(node, e.x, e.y)) } else { .None }
+            })
+            v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Lost(node)) })
         }
     }
 }
@@ -197,15 +208,15 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             true
         },
         .Blur => {
+            // Focus moving off a field onto a drag target ends no drag: the
+            // target's own `Lost` does that.
             s.inside = false
-            s.drag = NONE
-            s.moved = false
             s.scene.focus(NONE)
             true
         },
         .Over(n, x, y) => {
             if s.drag != NONE {
-                if x != s.px || y != s.py { s.moved = true }
+                if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
                 let moved = s.scene.drag(s.drag, (x - s.px) / ZOOM, (y - s.py) / ZOOM)
                 s.px = x
                 s.py = y
@@ -219,7 +230,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.moved = false
             s.px = x
             s.py = y
-            // Draw, to put the layer up.
+            s.x0 = x
+            s.y0 = y
+            // The target takes the focus, so the window going away mid-drag
+            // ends it through `Lost`. Draw, to put the layer up.
+            cmds.focus(cmds.child_id("n${n}"))
             true
         },
         .Up => {
@@ -235,6 +250,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             let had = s.drag != NONE
             s.drag = NONE
             s.moved = false
+            had
+        },
+        .Lost(n) => {
+            let had = s.drag == n
+            if had {
+                s.drag = NONE
+                s.moved = false
+            }
             had
         },
         .Key(name) => {
