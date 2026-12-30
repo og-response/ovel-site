@@ -8,6 +8,8 @@ The site of [Ovel](https://github.com/og-response/Ovel), a retained UI framework
 
 Set `SITE_BASE` to the path the site is served under, for example `SITE_BASE=/ovel-site sh build.sh`; leave it out at the root of a domain. Write a link to a page of this site with `Ctx.url`, which puts that path in front.
 
+GitHub Actions builds every push and publishes `main` to https://orcaflowtech.github.io/ovel-site/ (`.github/workflows/build.yml`).
+
 `blood test` runs the tests of the scenes: each one builds, lays out its targets and takes a press on each.
 
 ## How it is put together
