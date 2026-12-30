@@ -54,8 +54,8 @@ pub enum Msg {
     Up
     /// The browser took the pointer away: the drag ends with no press.
     Cancel
-    /// A drag target lost the focus: the window went away mid-drag, and its
-    /// release may never come.
+    /// A drag target lost the focus while it dragged: the window went away,
+    /// and the release may never come.
     Lost(u32)
     Key(str)
     Text(u32, str)
@@ -127,6 +127,9 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
                 v.on(web.POINTER_UP, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
                 v.on(web.POINTER_CANCEL, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
+                // A press on the layer means the release never reached the
+                // page (outside the window, or a menu took it): end the drag.
+                v.on(web.POINTER_DOWN, web.Listen { stop: true, prevent: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
             }
         }
         if s.inside {
@@ -232,9 +235,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.py = y
             s.x0 = x
             s.y0 = y
-            // The target takes the focus, so the window going away mid-drag
-            // ends it through `Lost`. Draw, to put the layer up.
-            cmds.focus(cmds.child_id("n${n}"))
+            // Draw, to put the layer up. No focus call here: blood-web's
+            // focus scrolls the page to the target.
             true
         },
         .Up => {
