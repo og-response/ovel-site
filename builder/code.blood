@@ -11,6 +11,7 @@ pub fn esc(s: str) -> str {
         else if c == '<' { out.push_str("&lt;") }
         else if c == '>' { out.push_str("&gt;") }
         else if c == '"' { out.push_str("&quot;") }
+        else if c == '\'' { out.push_str("&#39;") }
         else { out.push_byte(c) }
     }
     std.text.from_utf8_lossy(std.bytes.Bytes.into_vec(move out))

@@ -246,14 +246,18 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     for i in 0..s.segs.len() { let _ = s.segs[i].on_click(mut s.h.tree, n) }
     for i in 0..s.numbers.len() { let _ = s.numbers[i].on_click(mut s.h.tree, n) }
     for i in 0..s.pagers.len() {
-        if s.pagers[i].on_click(mut s.h.tree, n) { s.say("Page ${s.pagers[i].page + 1u64} of ${s.pagers[i].pages}") }
+        if s.pagers[i].on_click(mut s.h.tree, n) { s.say("Page ${s.pagers[i].page} of ${s.pagers[i].pages}") }
     }
     for i in 0..s.selects.len() {
         if s.selects[i].on_click(mut s.h.tree, n) && !s.selects[i].popup.open {
             s.say("Chose ${s.selects[i].options[s.selects[i].selected]}")
         }
     }
+    // A press on the button that opens the menu toggles it in `run`; the
+    // menu must not first take that press as one outside and close.
+    let menu_button = s.acts_on(n, ACT_MENU)
     for i in 0..s.menus.len() {
+        if menu_button { continue }
         if s.menus[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Ran item ${k + 1u64}") }
     }
     for i in 0..s.combos.len() {
@@ -277,7 +281,8 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     for i in 0..s.drawers.len() {
         if s.drawers[i].on_click(n) is .Some(k) {
             s.drawer_aim = 0.0
-            if k < 1000u64 { s.say("Went to item ${k + 1u64}") }
+            // A press on the scrim reports the item count: it only closes.
+            if k < s.drawers[i].items.len() { s.say("Went to item ${k + 1u64}") }
         }
     }
     for i in 0..s.tables.len() { let _ = s.tables[i].on_click(mut s.h.tree, n) }
@@ -304,6 +309,12 @@ pub fn Scene.click(mut s: Scene, n: u32) {
         if a.node == n { s.run(a) }
     }
     s.after_input()
+}
+
+/// Node `n` runs an action of kind `op` when pressed.
+fn Scene.acts_on(s: Scene, n: u32, op: u8) -> bool {
+    for a in s.actions { if a.node == n && a.op == op { return true } }
+    false
 }
 
 fn Scene.run(mut s: Scene, a: Action) {

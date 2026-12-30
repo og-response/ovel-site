@@ -67,3 +67,48 @@ test "no target hides a whole earlier target" {
     }
     assert bad == ""
 }
+
+test "a second press on the menu's button closes the menu" {
+    let s = ovel_app.make("menu")
+    let b = ovel_app.NONE
+    for a in s.actions { if a.op == ovel_app.ACT_MENU { b = a.node } }
+    assert b != ovel_app.NONE
+    s.click(b)
+    assert s.menus[0u64].is_open()
+    s.click(b)
+    assert !s.menus[0u64].is_open()
+}
+
+test "the pager says the page it shows" {
+    let s = ovel_app.make("pager")
+    assert s.echo != ovel_app.NONE
+    let next = s.pagers[0u64].next
+    let pages = s.pagers[0u64].pages
+    s.click(next)
+    assert s.h.tree.text_str(s.echo) == "Page ${s.pagers[0u64].page} of ${pages}"
+    let prev = s.pagers[0u64].prev
+    s.click(prev)
+    assert s.pagers[0u64].page == 1u64 && s.h.tree.text_str(s.echo) == "Page 1 of ${pages}"
+}
+
+test "a press on the drawer's scrim closes it and names no item" {
+    let s = ovel_app.make("drawer")
+    s.click(s.actions[0u64].node)
+    for _ in 0..30u64 { let _ = s.tick(0.04) }
+    let said = if s.echo != ovel_app.NONE { s.h.tree.text_str(s.echo) } else { "" }
+    s.click(s.drawers[0u64].scrim)
+    for _ in 0..30u64 { let _ = s.tick(0.04) }
+    assert !s.drawers[0u64].is_open()
+    if s.echo != ovel_app.NONE { assert s.h.tree.text_str(s.echo) == said }
+}
+
+test "a virtual grid gives the page one target, its view" {
+    let s = ovel_app.make("virtual-grid")
+    let g = s.grids[0u64].clone()
+    let views = 0u64
+    for t in s.targets() {
+        for k in 0..g.tiles.len() { assert t.node != g.tiles[k] }
+        if t.node == g.view { views = views + 1u64 }
+    }
+    assert views == 1u64
+}

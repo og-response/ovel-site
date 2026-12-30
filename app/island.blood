@@ -19,6 +19,9 @@ pub struct State {
     pub drag: u32
     pub px: f32
     pub py: f32
+    /// The drag has moved something: from then on a layer over the window
+    /// takes the pointer. A press that does not move stays a click.
+    pub moved: bool
     /// Counts ticks. A blood-web timer fires once and is armed again only
     /// when draw declares a key it did not declare before, so the key of
     /// the next tick alternates with this count.
@@ -59,7 +62,7 @@ const TICK_MS: i64 = 40i64
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, beat: 0u32 }
+    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, moved: false, beat: 0u32 }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -99,6 +102,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+        v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
         v.el("canvas", decorative: true) { v =>
             v.attr("width", "${w}")
@@ -106,6 +110,16 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         }
         let focused = s.scene.h.input.focused
         for t in s.scene.targets() { draw_target(mut v, t, w, h, focused) }
+        // Once a drag moves, a layer over the whole window takes the pointer,
+        // so a release outside the stage still ends it. Pointer coordinates
+        // are the window's, the same as the stage's.
+        if s.drag != NONE && s.moved {
+            v.div(class: "dragcatch") { v =>
+                v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
+                v.on(web.POINTER_UP, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+                v.on(web.POINTER_CANCEL, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+            }
+        }
         if s.inside {
             for k in KEYS {
                 v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
@@ -181,6 +195,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Blur => {
             s.inside = false
             s.drag = NONE
+            s.moved = false
             s.scene.focus(NONE)
             true
         },
@@ -189,6 +204,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 let moved = s.scene.drag(s.drag, (x - s.px) / ZOOM, (y - s.py) / ZOOM)
                 s.px = x
                 s.py = y
+                s.moved = s.moved || moved
                 moved
             } else {
                 s.scene.hover(n)
@@ -196,13 +212,17 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Down(n, x, y) => {
             s.drag = n
+            s.moved = false
             s.px = x
             s.py = y
             false
         },
         .Up => {
+            // Taking the layer away needs a redraw.
+            let had = s.moved
             s.drag = NONE
-            false
+            s.moved = false
+            had
         },
         .Key(name) => {
             by_key = true

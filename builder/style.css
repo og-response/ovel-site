@@ -146,6 +146,7 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
   user-select: none;
   -webkit-user-select: none;
 }
+.stage .dragcatch { position: fixed; inset: 0; z-index: 50; cursor: grabbing; touch-action: none; }
 .stage canvas {
   position: absolute;
   inset: 0;
