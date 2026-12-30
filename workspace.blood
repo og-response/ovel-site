@@ -1,1 +1,1 @@
-Workspace { members: ["app", "builder"] }
+Workspace { members: ["app", "builder", "film/recorder"] }
