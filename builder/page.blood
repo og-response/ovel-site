@@ -8,6 +8,8 @@ pub const SITE_REPO: str = "https://github.com/orcaflowtech/ovel-site"
 /// What every page needs: the hashed URLs of the shared files, the
 /// catalog, a still frame per component and the source of the samples.
 pub struct Ctx {
+    /// The path the site is served under: empty at the root of a domain.
+    pub base: str
     pub css: str
     pub icon: str
     pub wasm: str
@@ -18,6 +20,9 @@ pub struct Ctx {
     pub home_stills: Vec<str>
     pub src: str
 }
+
+/// The address of a page of this site, from its path below the root.
+pub fn Ctx.url(c: Ctx, path: str) -> str { web_build.join_base(c.base, path) }
 
 pub fn Ctx.still(c: Ctx, slug: str) -> str {
     for i in 0..c.demos.len() { if c.demos[i].slug == slug { return c.stills[i].clone() } }
@@ -48,14 +53,14 @@ pub fn top(c: Ctx, at: str) -> str {
     let nav = ""
     for (href, name) in links {
         let cur = if at.starts_with(href) { " aria-current='page'" } else { "" }
-        nav = "${nav}<a href='${href}'${cur}>${name}</a>"
+        nav = "${nav}<a href='${c.url(href)}'${cur}>${name}</a>"
     }
-    let brand = if at == "/" { "<span></span>" } else { "<a class='brand' href='/' aria-label='Ovel, home'>${c.logo}</a>" }
+    let brand = if at == "/" { "<span></span>" } else { "<a class='brand' href='${c.url("/")}' aria-label='Ovel, home'>${c.logo}</a>" }
     "<header class='top'>${brand}<nav class='nav' aria-label='Site'>${nav}<a href='${REPO}'>github&#8599;</a></nav></header>"
 }
 
-pub fn foot() -> str {
-    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='${SITE_REPO}'>site source</a><a href='/guide/'>guide</a><a href='/compare/'>compare</a><a href='/llms.txt'>llms.txt</a></p></footer>"
+pub fn foot(c: Ctx) -> str {
+    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='${SITE_REPO}'>site source</a><a href='${c.url("/guide/")}'>guide</a><a href='${c.url("/compare/")}'>compare</a><a href='${c.url("/llms.txt")}'>llms.txt</a></p></footer>"
 }
 
 /// A row of the home page: an uppercase label with a note on the left,

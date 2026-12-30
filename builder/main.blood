@@ -17,8 +17,9 @@ fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
     }
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let site = web_build.Site.new(OUT)
+    site.base_path = std.sys.Env.var("SITE_BASE") ?? ""
     site.runtime_file = "${JS}/blood-boot.min.js"
     site.tap_file = "${JS}/blood-tap.min.js"
     site.emit_sitemap = false
@@ -46,6 +47,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
         home_stills.push(site.add_asset_bytes("${name}.png", move png))
     }
     let c = Ctx {
+        base: site.base_path.clone(),
         css, icon, wasm, canvas_js,
         logo: pixel_svg("OVEL", "Ovel"),
         demos: move demos,

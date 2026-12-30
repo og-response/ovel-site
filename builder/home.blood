@@ -54,7 +54,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
-        v.html(web.Html.trusted("<p class='go'><a class='btn' href='/components/'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
+        v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
         // Live
         v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
@@ -71,7 +71,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Fast
-        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_organza}<p><a href='/compare/'>charts and every number &rarr;</a></p>")))
+        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_organza}<p><a href='${c.url("/compare/")}'>charts and every number &rarr;</a></p>")))
         v.html(web.Html.trusted(bench_rows()))
         v.html(web.Html.trusted("<p class='cap'>both stop at gpu-ready instance buffers. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
         v.html(web.Html.trusted("<div class='stats'><div><b>44 B</b><span>a node</span></div><div><b>89 KB</b><span>to the first frame, vs 20,905 KB</span></div><div><b>0</b><span>allocations on a warm frame</span></div></div>"))
@@ -82,7 +82,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         let grid = "<div class='thumbs'>"
         for i in 0..c.demos.len() {
             let d = c.demos[i]
-            grid = "${grid}<a href='/components/${d.slug}/'><img src='${c.stills[i]}' alt='' width='320' height='180' loading='lazy'><span>${esc(d.title)}</span></a>"
+            grid = "${grid}<a href='${c.url("/components/${d.slug}/")}'><img src='${c.stills[i]}' alt='' width='320' height='180' loading='lazy'><span>${esc(d.title)}</span></a>"
         }
         v.html(web.Html.trusted("${grid}</div>"))
         v.html(web.Html.trusted(row_close()))
@@ -99,6 +99,6 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 400 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are 77 blood tests in ovel and 10 in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
         v.html(web.Html.trusted("</main>"))
-        v.html(web.Html.trusted(foot()))
+        v.html(web.Html.trusted(foot(c)))
     }
 }
