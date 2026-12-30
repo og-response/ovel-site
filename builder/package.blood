@@ -1,4 +1,4 @@
-/// Builds the site into site/dist: pages, the island, frames and the font.
+/// Builds the site into dist: pages, the island, frames and the font.
 Package {
     name: "ovel_site"
     src: "."
@@ -9,7 +9,7 @@ Package {
         Dep { name: "web", caps: [], source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web" } }
         Dep { name: "web_build", caps: [.Fs, .Stdio], source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web_build" } }
         Dep { name: "ovel_app", caps: [] }
-        Dep { name: "ovel", caps: [] }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "5d8ed1364a9db911cddbbefc033be40bf9e8b708" } }
         Dep { name: "image", source: .Blood }
         Dep { name: "md", source: .Blood }
     ]

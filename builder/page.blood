@@ -2,6 +2,8 @@
 namespace ovel_site
 
 pub const REPO: str = "https://github.com/og-response/Ovel"
+/// Where this site's own source lives.
+pub const SITE_REPO: str = "https://github.com/orcaflowtech/ovel-site"
 
 /// What every page needs: the hashed URLs of the shared files, the
 /// catalog, a still frame per component and the source of the samples.
@@ -53,7 +55,7 @@ pub fn top(c: Ctx, at: str) -> str {
 }
 
 pub fn foot() -> str {
-    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='/guide/'>guide</a><a href='/compare/'>compare</a><a href='/llms.txt'>llms.txt</a></p></footer>"
+    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='${SITE_REPO}'>site source</a><a href='/guide/'>guide</a><a href='/compare/'>compare</a><a href='/llms.txt'>llms.txt</a></p></footer>"
 }
 
 /// A row of the home page: an uppercase label with a note on the left,

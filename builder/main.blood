@@ -1,10 +1,10 @@
-/// Builds the site into site/dist. Run from the repository root after
-/// site/build.sh has built the island and fetched the blood-web runtime.
+/// Builds the site into dist. Run from the repository root after build.sh
+/// has built the island and fetched the blood-web runtime and Ovel's README.
 namespace ovel_site
 
-const OUT: str = "site/dist"
-const WASM: str = "site/.build/ovel.wasm"
-const JS: str = "site/.blood-web/js"
+const OUT: str = "dist"
+const WASM: str = ".build/ovel.wasm"
+const JS: str = ".blood-web/js"
 
 /// The frame of a scene as a PNG.
 fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
@@ -25,12 +25,14 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     site.emit_robots = false
     site.emit_cf_headers = false
     site.emit_manifest = false
-    let css = site.add_asset("style.css", "site/builder/style.css")?
+    let css = site.add_asset("style.css", "builder/style.css")?
     let icon = site.add_asset_bytes("icon.svg", std.bytes.of_str(favicon()))
     let wasm = site.add_asset("ovel.wasm", WASM)?
     let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
-    let src = std.text.from_utf8_lossy(std.sys.Fs.read("site/app/demos.blood")?)
-    let readme = std.text.from_utf8_lossy(std.sys.Fs.read("README.md")?)
+    let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
+    // Ovel's README, at the rev the packages pin: the compare and guide pages
+    // are its sections, so the site and the README cannot disagree.
+    let readme = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/README.md")?)
 
     let demos = ovel_app.demos()
     let stills: Vec<str> = []
