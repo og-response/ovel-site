@@ -19,8 +19,8 @@ pub struct State {
     pub drag: u32
     pub px: f32
     pub py: f32
-    /// The drag has moved something: from then on a layer over the window
-    /// takes the pointer. A press that does not move stays a click.
+    /// The pointer moved since the press. A release that did not move is a
+    /// press of the node.
     pub moved: bool
     /// Counts ticks. A blood-web timer fires once and is armed again only
     /// when draw declares a key it did not declare before, so the key of
@@ -50,6 +50,8 @@ pub enum Msg {
     Over(u32, f32, f32)
     Down(u32, f32, f32)
     Up
+    /// The browser took the pointer away: the drag ends with no press.
+    Cancel
     Key(str)
     Text(u32, str)
     Range(u32, str)
@@ -102,7 +104,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
-        v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+        v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
         v.el("canvas", decorative: true) { v =>
             v.attr("width", "${w}")
@@ -110,14 +112,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         }
         let focused = s.scene.h.input.focused
         for t in s.scene.targets() { draw_target(mut v, t, w, h, focused) }
-        // Once a drag moves, a layer over the whole window takes the pointer,
-        // so a release outside the stage still ends it. Pointer coordinates
-        // are the window's, the same as the stage's.
-        if s.drag != NONE && s.moved {
+        // From the press on, a layer over the whole window takes the pointer,
+        // so a release outside the stage still ends the drag. Pointer
+        // coordinates are the window's, the same as the stage's.
+        if s.drag != NONE {
             v.div(class: "dragcatch") { v =>
                 v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
                 v.on(web.POINTER_UP, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
-                v.on(web.POINTER_CANCEL, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
+                v.on(web.POINTER_CANCEL, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
             }
         }
         if s.inside {
@@ -170,7 +172,9 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
     v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
-        v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) })
+        // A drag target's release lands on the layer over the window, so its
+        // press comes from `Up`, not from a click.
+        if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y)) })
         if drags {
@@ -201,10 +205,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Over(n, x, y) => {
             if s.drag != NONE {
+                if x != s.px || y != s.py { s.moved = true }
                 let moved = s.scene.drag(s.drag, (x - s.px) / ZOOM, (y - s.py) / ZOOM)
                 s.px = x
                 s.py = y
-                s.moved = s.moved || moved
                 moved
             } else {
                 s.scene.hover(n)
@@ -215,11 +219,20 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.moved = false
             s.px = x
             s.py = y
-            false
+            // Draw, to put the layer up.
+            true
         },
         .Up => {
-            // Taking the layer away needs a redraw.
-            let had = s.moved
+            let n = s.drag
+            let pressed = n != NONE && !s.moved
+            s.drag = NONE
+            s.moved = false
+            if pressed { s.scene.click(n) }
+            // Draw, to take the layer away.
+            n != NONE
+        },
+        .Cancel => {
+            let had = s.drag != NONE
             s.drag = NONE
             s.moved = false
             had
