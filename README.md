@@ -19,3 +19,18 @@ GitHub Actions builds every push and publishes `main` to https://orcaflowtech.gi
 - **`builder`** is a Blood program that writes the pages with blood-web's `web_build`. It renders each scene's first frame with Ovel and encodes it to a PNG, which shows until the island starts. It highlights the code on each page, and draws the logo and the 404 in Ovel's 5×7 font as SVG. The compare and guide pages are sections of Ovel's README, so the site and the README cannot disagree.
 - **A new component:** add its builder to `demos()` in `app/demos.blood`, and put the code to show between `// sample: NAME` and `// end`. The builder makes its page, its card and its still.
 - **Pins:** Ovel and blood-web are pinned by commit in both `package.blood` files and in `build.sh`. `build.sh` fetches blood-web's runtime scripts into `.blood-web` and Ovel's README into `.ovel` at those commits. Keep the three equal. To move to a newer Ovel, change its commit in all three places and run `blood pkg lock`.
+
+## The film
+
+`film` is a 17 second film of one night with an app made in Ovel. `film/room/path.py` holds its times and its camera; everything else follows that file.
+
+- **`film/recorder`** runs the app without a window and writes its frames as video: the whole monitor, and each close view at a higher zoom.
+- **`film/room`** is the room, made in Blender. GitHub's runners have no GPU, so the room is rendered on a PC with one and kept as `film/room/room.mp4`, with an empty monitor. `comp.py` lays the recorded app on the glass.
+- **`film/ovel_night`** is the cut, the close views, the pointer, the light on the lens and the sound, in [Bloodshot](https://github.com/anomalyco/bloodshot).
+
+A push to `film/night` records the app, builds the film, checks every frame and the sound, and leaves `ovel-night.mp4` as an artifact (`.github/workflows/film.yml`). After a change to `room.py` or `path.py`, render the room again first:
+
+```sh
+blender -b --factory-startup -P film/room/room.py -- FRAMES all --samples 128
+blender -b --factory-startup -P film/room/plate.py -- FRAMES film/room/room.mp4
+```
