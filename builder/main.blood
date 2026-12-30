@@ -67,6 +67,8 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         stills: move stills,
         home_stills: move home_stills,
         src: move src,
+        ovel_tests: count_tests(".ovel")?,
+        site_tests: count_tests("app")? + count_tests("builder")?,
     }
 
     site.add_html("/", home(c, readme))
@@ -80,4 +82,20 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     site.add_raw("llms.txt", llms(c, readme))
     let report = site.build()?
     std.sys.Stdio.write_out(report.format_table())?
+}
+
+/// The `test` blocks in the `.blood` files under `dir`, hidden folders left out.
+fn count_tests(dir: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n: u64 = 0u64
+    for e in std.sys.Fs.list(dir)? {
+        if e.name.starts_with(".") { continue }
+        let path = std.path.join(dir, e.name)
+        if e.kind == std.sys.FileKind.Dir {
+            n = n + count_tests(path)?
+        } else if e.kind == std.sys.FileKind.File && e.name.ends_with(".blood") {
+            let text = std.text.from_utf8_lossy(std.sys.Fs.read(path)?)
+            for line in text.split("\n") { if line.starts_with("test \"") { n = n + 1u64 } }
+        }
+    }
+    n
 }
