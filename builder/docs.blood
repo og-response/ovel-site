@@ -107,7 +107,7 @@ pub fn compare(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<section id='kind'><h2>in kind</h2>${OTHERS}<p class='cap'>how each framework works, from its source and docs; only ovel, organza and pkg/ui were run here.</p></section>"))
         v.html(web.Html.trusted("<section id='bamboui'><h2>ovel and bamboui</h2>${md.to_html(bam_md)}</section>"))
         v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs organza</h3>${md.to_html(org_md)}<h3>ovel vs blood pkg/ui</h3>${md.to_html(ui_md)}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
-        v.html(web.Html.trusted(foot()))
+        v.html(web.Html.trusted(foot(c)))
     }
 }
 
@@ -118,20 +118,20 @@ pub fn guide(c: Ctx, readme: str) -> str {
     web.page(head(c, "Guide: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/guide/")))
         v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>guide</p><h1>how ovel works</h1></header>${site}${body}</main>"))
-        v.html(web.Html.trusted(foot()))
+        v.html(web.Html.trusted(foot(c)))
     }
 }
 
 pub fn missing(c: Ctx) -> str {
     web.page(web.Head { title: "Not found: Ovel", icon: c.icon, styles: c.css, theme_color: "#0b0b0c", noindex: true }) { v =>
         v.html(web.Html.trusted(top(c, "/404")))
-        v.html(web.Html.trusted("<main class='wide lost'><h1 class='mark'>${pixel_svg("404", "404")}</h1><p class='lead'>no page here. <a href='/'>go home</a> or <a href='/components/'>see the components</a>.</p></main>"))
-        v.html(web.Html.trusted(foot()))
+        v.html(web.Html.trusted("<main class='wide lost'><h1 class='mark'>${pixel_svg("404", "404")}</h1><p class='lead'>no page here. <a href='${c.url("/")}'>go home</a> or <a href='${c.url("/components/")}'>see the components</a>.</p></main>"))
+        v.html(web.Html.trusted(foot(c)))
     }
 }
 
 pub fn llms(c: Ctx, readme: str) -> str {
-    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](/components/): every part, live, with the code that builds it\n- [Compare](/compare/): Ovel measured against Organza and pkg/ui, and next to BamboUI, egui and Dear ImGui\n- [Guide](/guide/): what each part does, how to build and test\n- [Source](${REPO})\n- [Site source](${SITE_REPO})\n\n## Components\n\n"
-    for d in c.demos { out = "${out}- [${d.title}](/components/${d.slug}/): ${d.blurb}\n" }
+    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](${c.url("/components/")}): every part, live, with the code that builds it\n- [Compare](${c.url("/compare/")}): Ovel measured against Organza and pkg/ui, and next to BamboUI, egui and Dear ImGui\n- [Guide](${c.url("/guide/")}): what each part does, how to build and test\n- [Source](${REPO})\n- [Site source](${SITE_REPO})\n\n## Components\n\n"
+    for d in c.demos { out = "${out}- [${d.title}](${c.url("/components/${d.slug}/")}): ${d.blurb}\n" }
     "${out}\n${readme}"
 }

@@ -6,6 +6,8 @@ The site of [Ovel](https://github.com/og-response/Ovel), a retained UI framework
 
 `sh build.sh` writes the site to `dist`. It needs Blood 0.0.26, `wasm-ld` from LLVM for the WebAssembly, and git. Serve the folder, for example with `python -m http.server -d dist`, and open it: a browser loads WebAssembly only over HTTP, so a page opened from the disk shows the still frames.
 
+Set `SITE_BASE` to the path the site is served under, for example `SITE_BASE=/ovel-site sh build.sh`; leave it out at the root of a domain. Write a link to a page of this site with `Ctx.url`, which puts that path in front.
+
 `blood test` runs the tests of the scenes: each one builds, lays out its targets and takes a press on each.
 
 ## How it is put together
