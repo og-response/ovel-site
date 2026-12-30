@@ -8,7 +8,7 @@
 set -e
 cd "$(dirname "$0")"
 WEB=84b98590412bd3a321cf437b4eb7f6838eec04ff
-OVEL=76761ac05e2ad5ceb4679d17403ae58bffe37dd3
+OVEL=c196f59a67eb9d87bee18bb1a2610831632d6274
 fetch() {
   if [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" != "$3" ]; then
     rm -rf "$1"
