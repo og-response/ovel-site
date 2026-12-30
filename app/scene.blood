@@ -118,12 +118,32 @@ pub struct Scene {
     pub names: Vec<str>
 }
 
+/// Pixels a scene unit takes. The page shows a unit as two CSS pixels, so a
+/// dense screen has a pixel for each of them.
+pub const ZOOM: f32 = 4.0
+/// Inter's size in units: 13 CSS pixels on the page.
+const TEXT_SIZE: f32 = 6.5
+
+/// The font of the scenes.
+pub fn face() -> ovel.font.Font {
+    match ovel.font.Font.from_ttf(inter(), TEXT_SIZE * ZOOM) {
+        .Some(f) => f,
+        .None => ovel.font.Font.bitmap(),
+    }
+}
+
+/// An empty scene `w` by `h` units.
 pub fn blank(name: str, w: u32, h: u32) -> Scene {
     let theme = ovel.visual.Theme.crimson()
-    let spec = ovel.host.WindowSpec { width: w, height: h, clear_rgba: theme.bg, transparent_glass: false }
+    let spec = ovel.host.WindowSpec {
+        width: (w.to_f32() * ZOOM).to_u32(), height: (h.to_f32() * ZOOM).to_u32(), clear_rgba: theme.bg, transparent_glass: false
+    }
+    let host = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
+    host.tree.set_zoom(ZOOM)
+    host.tree.set_fonts(face(), ovel.font.Font.bitmap())
     Scene {
         name: name.clone()
-        h: ovel.host.HeadlessHost.with_capacity(spec, 256u64)
+        h: move host
         theme: theme
         checks: []
         switches: []
@@ -184,8 +204,12 @@ pub fn blank(name: str, w: u32, h: u32) -> Scene {
     }
 }
 
-pub fn Scene.width(s: Scene) -> u32 { s.h.spec.width }
-pub fn Scene.height(s: Scene) -> u32 { s.h.spec.height }
+/// The scene's size in units.
+pub fn Scene.width(s: Scene) -> u32 { (s.h.spec.width.to_f32() / ZOOM).to_u32() }
+pub fn Scene.height(s: Scene) -> u32 { (s.h.spec.height.to_f32() / ZOOM).to_u32() }
+/// Its size in pixels.
+pub fn Scene.pixels_w(s: Scene) -> u32 { s.h.spec.width }
+pub fn Scene.pixels_h(s: Scene) -> u32 { s.h.spec.height }
 
 /// Add the focus ring last, so it paints over every control.
 pub fn Scene.finish(mut s: Scene) {
@@ -630,8 +654,7 @@ fn Scene.stream(mut s: Scene) {
     s.rows[r] = if s.rows[r].len() == 0u64 { word } else { "${s.rows[r]} ${word}" }
     s.reply_at = s.reply_at + 1u64
     let w = s.h.tree.w[s.lists[0u64].view.node_id.to_u64()] - 8.0
-    let lines = ovel.text.wrap_text(s.rows[r], ovel.font.fit_cols(w)).len()
-    let need = ovel.font.box_height(lines)
+    let need = ovel.widgets.text_height(s.h.tree, ovel.widgets.wrapped_lines(s.h.tree, s.rows[r], w))
     if need > s.lists[0u64].row_h(r) {
         s.lists[0u64].set_row_h(mut s.h.tree, r, need, s.rows)
         s.lists[0u64].scroll_by(mut s.h.tree, 1000000000.0, s.rows)

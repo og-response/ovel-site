@@ -63,8 +63,8 @@ pub enum Msg {
     Tick
 }
 
-/// CSS pixels per scene pixel at the stage's widest: drags divide by it.
-const ZOOM: f32 = 2.0
+/// CSS pixels per scene unit at the stage's widest: drags divide by it.
+const CSS_ZOOM: f32 = 2.0
 /// CSS pixels a press may drift and still be a tap, as a finger does.
 const SLOP: f32 = 8.0
 const TICK_MS: i64 = 40i64
@@ -114,8 +114,8 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
         v.el("canvas", decorative: true) { v =>
-            v.attr("width", "${w}")
-            v.attr("height", "${h}")
+            v.attr("width", "${s.scene.pixels_w()}")
+            v.attr("height", "${s.scene.pixels_h()}")
         }
         let focused = s.scene.h.input.focused
         for t in s.scene.targets() { draw_target(mut v, t, w, h, focused) }
@@ -220,7 +220,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Over(n, x, y) => {
             if s.drag != NONE {
                 if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
-                let moved = s.scene.drag(s.drag, (x - s.px) / ZOOM, (y - s.py) / ZOOM)
+                let moved = s.scene.drag(s.drag, (x - s.px) / CSS_ZOOM, (y - s.py) / CSS_ZOOM)
                 s.px = x
                 s.py = y
                 moved
@@ -290,8 +290,8 @@ pub fn paint(mut sc: Scene, mut cmds: web.Cmds<Msg>, full: bool) {
     let _ = sc.step()
     let c = web.Canvas2d.new()
     if full {
-        let w = sc.width().to_i32()
-        let h = sc.height().to_i32()
+        let w = sc.pixels_w().to_i32()
+        let h = sc.pixels_h().to_i32()
         c.put_rgba(0u32, 0u32, w.to_u32(), h.to_u32(), sc.rgba(0i32, 0i32, w, h))
     } else {
         for r in sc.h.damage {
