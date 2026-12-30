@@ -22,24 +22,91 @@ fn guide_text(readme: str) -> str {
     let out = ""
     let skip = false
     for l in lines {
-        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") }
+        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") || l.contains("Organza") || l.contains("BamboUI") }
         if l.starts_with("# ") { continue }
         if !skip { out = "${out}${l}\n" }
     }
     out
 }
 
-const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>ovel</th><th>blood pkg/ui</th><th>egui</th><th>dear imgui</th></tr></thead><tbody><tr><th>language</th><td>blood</td><td>blood</td><td>rust</td><td>c++</td></tr><tr><th>model</th><td><mark>retained</mark> tree, kept between frames</td><td>declared again each frame</td><td>immediate mode</td><td>immediate mode</td></tr><tr><th>a change costs</th><td>the runs of the changed nodes</td><td>a walk of the scene</td><td>the whole ui, laid out again</td><td>the whole ui, laid out again</td></tr><tr><th>repaint</th><td>up to 8 damage rects</td><td>the frame</td><td>the frame</td><td>the frame</td></tr><tr><th>text</th><td>5&times;7 bitmap, glyph instances</td><td>runs shaped by the gpu host</td><td>proportional fonts, atlas</td><td>proportional fonts, atlas</td></tr><tr><th>runs without a gpu</th><td>yes: cpu rasterizer, this site</td><td>no</td><td>with a software backend</td><td>with a software backend</td></tr></tbody></table></div>"
+const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>ovel</th><th>organza</th><th>bamboui</th><th>blood pkg/ui</th><th>egui</th><th>dear imgui</th></tr></thead><tbody><tr><th>language</th><td>blood</td><td>rust</td><td>c++20</td><td>blood</td><td>rust</td><td>c++</td></tr><tr><th>model</th><td><mark>retained</mark> tree, kept between frames</td><td>retained tree, cached layers</td><td>declared views over a retained scene; bindings patch nodes in place</td><td>declared again each frame</td><td>immediate mode</td><td>immediate mode</td></tr><tr><th>a change costs</th><td>the changed slots of the changed nodes</td><td>the changed nodes and their layer</td><td>a paint, a relayout inside a fixed box, or a full layout</td><td>a walk of the scene</td><td>the whole ui, laid out again</td><td>the whole ui, laid out again</td></tr><tr><th>repaint</th><td>up to 8 damage rects</td><td>the frame on the gpu, from cached layers</td><td>damage rects over a kept frame; the whole frame past 60% of it</td><td>the frame</td><td>the frame</td><td>the frame</td></tr><tr><th>text</th><td>5&times;7 bitmap, glyph instances</td><td>shaped text, glyph atlas</td><td>freetype, harfbuzz, icu</td><td>runs shaped by the gpu host</td><td>proportional fonts, atlas</td><td>proportional fonts, atlas</td></tr><tr><th>an instance for the gpu</th><td><mark>36 B</mark></td><td>64 B</td><td>128 B a glyph, 448 B a rect</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr><tr><th>runs without a gpu</th><td>yes: cpu rasterizer, this site</td><td>no: it makes a gpu device even with no window</td><td>no: dawn on vulkan, d3d12 or metal</td><td>no</td><td>with a software backend</td><td>with a software backend</td></tr></tbody></table></div>"
+
+fn listed(names: [str], name: str) -> bool {
+    for n in names { if n == name { return true } }
+    false
+}
+
+/// The numbers in columns `cols` of each data row of a README table.
+fn table_values(t: [Vec<str>], cols: [u64], skip: [str]) -> Vec<Vec<f64>> {
+    let out: Vec<Vec<f64>> = []
+    for i in 1..t.len() {
+        if listed(skip, t[i][0u64]) { continue }
+        let vs: Vec<f64> = []
+        for c in cols { vs.push(if c < t[i].len() && t[i][c] != "" && t[i][c] != "-" { cell_num(t[i][c]) } else { -1.0 }) }
+        out.push(move vs)
+    }
+    out
+}
+
+fn table_names(t: [Vec<str>], skip: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 1..t.len() { if !listed(skip, t[i][0u64]) { out.push(t[i][0u64].replace("`", "").clone()) } }
+    out
+}
+
+/// A chart per row of a table whose rows are different measures: each has its
+/// own unit, so each gets its own scale. A framework with no number for a
+/// measure has no bar and no legend entry in its chart.
+fn measure_charts(t: [Vec<str>], series: [str], cols: [u64], units: [str], notes: [str]) -> str {
+    let out = ""
+    let none: [str; 0] = []
+    let names = table_names(t, none)
+    let values = table_values(t, cols, none)
+    for i in 0..names.len() {
+        let shown: Vec<str> = []
+        let vs: Vec<f64> = []
+        for s in 0..series.len() {
+            if values[i][s] >= 0.0 {
+                shown.push(series[s].clone())
+                vs.push(values[i][s])
+            }
+        }
+        out = "${out}${bar_chart("m${i}", names[i].lower(), notes[i], shown, [""], [vs], units[i], "less")}"
+    }
+    out
+}
 
 pub fn compare(c: Ctx, readme: str) -> str {
-    let about = "Ovel next to Blood's pkg/ui and a model of full rebuild, with the conditions of each number, and next to egui and Dear ImGui."
-    let ui = md.to_html(readme_section(readme, "Ovel vs real `pkg/ui` (`compare/`)"))
+    let about = "Ovel measured against Organza and Blood's pkg/ui on the same PC, with charts of frame time, GPU bytes, pixels and memory, and in kind against BamboUI, egui and Dear ImGui."
+    let org_md = readme_section(readme, "Ovel vs Organza (`compare-organza/`)")
+    let bam_md = readme_section(readme, "Ovel and BamboUI")
+    let ui_md = readme_section(readme, "Ovel vs real `pkg/ui` (`compare/`)")
+    let none: [str; 0] = []
+    let frame = md_table(org_md, "Frame time")
+    let gpu = md_table(org_md, "Instances written")
+    let px = md_table(org_md, "Finished pixels")
+    let mem = md_table(org_md, "Memory")
+    let ui_frames = md_table(ui_md, "Median")
+    let ui_heap = md_table(ui_md, "Heap bytes")
+    let charts_org = bar_chart("org-frame", "time a frame takes, median", "the same six scenes, 60 hz, 240 frames. less is better.", ["ovel", "organza"], table_names(frame, none), table_values(frame, [1u64, 3u64], none), "&micro;s", "less")
+    charts_org = "${charts_org}${bar_chart("org-gpu", "bytes sent to the gpu a frame", "the instances each frame writes, times their size: 36 b in ovel, 64 b in organza. less is better, and here organza wins: it keeps every instance of a layer encoded, while ovel keeps one view past each edge of what shows.", ["ovel", "organza"], table_names(gpu, none), table_values(gpu, [2u64, 4u64], none), "KB", "less")}"
+    charts_org = "${charts_org}${bar_chart("org-px", "time to finished pixels, median", "ovel paints its damage on the cpu; organza draws the frame on the gpu and waits for it, at 1&times; and at its default 2&times;.", ["ovel, cpu", "organza, gpu 1×", "organza, gpu 2×"], table_names(px, none), table_values(px, [1u64, 2u64, 3u64], none), "&micro;s", "less")}"
+    let mem_notes = ["the most the process held over the whole run. organza's includes the gpu device it makes even with no window; ovel has none.", "ovel: every byte allocated to build its biggest scene and draw it once, freed or not, with its 4 mib cpu framebuffer. organza: the most live at once over its run.", "one element of the tree.", "one rect or glyph in the buffer the gpu reads. bamboui's is a glyph; its rect is 448 b."]
+    let mem_charts = measure_charts(mem, ["ovel", "organza", "bamboui"], [1u64, 2u64, 3u64], ["MiB", "MiB", "B", "B"], mem_notes)
+    let skip_ui = ["cold (build + first frame)", "idle"]
+    let charts_ui = bar_chart("ui-frame", "time a frame takes, median", "a feed of 1,000 rows in an 800&times;600 window; each framework draws only the rows in view. less is better.", ["ovel", "pkg/ui"], table_names(ui_frames, skip_ui), table_values(ui_frames, [3u64, 4u64], skip_ui), "&micro;s", "less")
+    let ui_heap_vals: Vec<Vec<f64>> = []
+    if ui_heap.len() > 1u64 { ui_heap_vals.push([cell_num(ui_heap[1u64][2u64]), cell_num(ui_heap[1u64][3u64])]) }
+    charts_ui = "${charts_ui}${bar_chart("ui-heap", "memory to the first frame", "heap bytes from creating the window to the end of its first frame. less is better.", ["ovel", "pkg/ui"], ["window"], ui_heap_vals, "KB", "less")}"
     let model = md.to_html(readme_section(readme, "Ovel vs a model of full rebuild"))
     web.page(head(c, "Compare: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/compare/")))
-        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>against blood's own pkg/ui on one scene, against a model of a framework that rebuilds each frame, and in kind against two well-known immediate-mode libraries.</p></header>"))
-        v.html(web.Html.trusted("<h2>in kind</h2>${OTHERS}<p class='cap'>the egui and dear imgui columns describe how those libraries work, not a benchmark run here.</p>"))
-        v.html(web.Html.trusted("<h2>ovel vs blood pkg/ui</h2>${ui}<h2>ovel vs a model of full rebuild</h2>${model}</main>"))
+        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>measured on one pc against <mark>organza</mark>, a retained gpu framework in rust, and against blood's own pkg/ui; compared in kind with bamboui, egui and dear imgui.</p><nav class='jump' aria-label='Sections'><a href='#organza'>organza</a><a href='#pkg-ui'>pkg/ui</a><a href='#kind'>in kind</a><a href='#bamboui'>bamboui</a><a href='#numbers'>every number</a></nav></header>"))
+        v.html(web.Html.trusted("<section id='organza'><h2>ovel vs organza</h2><p class='cap'>organza's own benchmark scenes, built again in ovel: same window, same pages, same timers. intel core i5-10500, intel uhd 630, windows 11.</p>${charts_org}<h3>memory</h3><p class='cap'>less is better in each. bamboui is not run here: its bar is the size of its gpu instance, read from its source.</p>${mem_charts}</section>"))
+        v.html(web.Html.trusted("<section id='pkg-ui'><h2>ovel vs blood pkg/ui</h2>${charts_ui}</section>"))
+        v.html(web.Html.trusted("<section id='kind'><h2>in kind</h2>${OTHERS}<p class='cap'>how each framework works, from its source and docs; only ovel, organza and pkg/ui were run here.</p></section>"))
+        v.html(web.Html.trusted("<section id='bamboui'><h2>ovel and bamboui</h2>${md.to_html(bam_md)}</section>"))
+        v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs organza</h3>${md.to_html(org_md)}<h3>ovel vs blood pkg/ui</h3>${md.to_html(ui_md)}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
         v.html(web.Html.trusted(foot()))
     }
 }
@@ -64,7 +131,7 @@ pub fn missing(c: Ctx) -> str {
 }
 
 pub fn llms(c: Ctx, readme: str) -> str {
-    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](/components/): every part, live, with the code that builds it\n- [Compare](/compare/): Ovel next to pkg/ui and a full-rebuild model\n- [Guide](/guide/): what each part does, how to build and test\n- [Source](${REPO})\n\n## Components\n\n"
+    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](/components/): every part, live, with the code that builds it\n- [Compare](/compare/): Ovel measured against Organza and pkg/ui, and next to BamboUI, egui and Dear ImGui\n- [Guide](/guide/): what each part does, how to build and test\n- [Source](${REPO})\n\n## Components\n\n"
     for d in c.demos { out = "${out}- [${d.title}](/components/${d.slug}/): ${d.blurb}\n" }
     "${out}\n${readme}"
 }

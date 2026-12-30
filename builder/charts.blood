@@ -1,0 +1,173 @@
+/// Bar charts as SVG, from the tables of the README. Ovel's bars are red;
+/// the framework it is measured against is grey, so the eye goes to Ovel and
+/// the others are context. Every bar has a title, which the browser shows on
+/// hover, and every chart has its numbers in a table under it.
+namespace ovel_site
+
+/// The rows of the Markdown table under the first line that starts with
+/// `lead` in `md`, header row first, each cell trimmed. Empty if there is none.
+pub fn md_table(md: str, lead: str) -> Vec<Vec<str>> {
+    let rows: Vec<Vec<str>> = []
+    let seen = false
+    for l in md.split("\n") {
+        if !seen {
+            if l.trim().starts_with(lead) { seen = true }
+            continue
+        }
+        let line = l.trim()
+        if line.starts_with("|") {
+            if line.contains("---") { continue }
+            let cells: Vec<str> = []
+            let parts = line.split("|")
+            for i in 1..parts.len() - 1u64 { cells.push(parts[i].trim().clone()) }
+            rows.push(move cells)
+        } else if rows.len() > 0u64 {
+            break
+        }
+    }
+    rows
+}
+
+/// The number a cell starts with: `**47** (8)` is 47, `1,689 (13)` is 1689.
+pub fn cell_num(cell: str) -> f64 {
+    let v: f64 = 0.0
+    let frac: f64 = 0.0
+    let scale: f64 = 1.0
+    let started = false
+    for b in std.bytes.of_str(cell) {
+        if b >= 48u8 && b <= 57u8 {
+            started = true
+            let d = (b - 48u8).to_f64()
+            if frac > 0.0 { scale = scale / 10.0; v = v + d * scale } else { v = v * 10.0 + d }
+        } else if b == 46u8 && started && frac == 0.0 {
+            frac = 1.0
+        } else if b == 44u8 || b == 42u8 || (b == 32u8 && !started) {
+            continue
+        } else if started {
+            break
+        }
+    }
+    v
+}
+
+/// `x` with as many decimals as it needs to keep two or three digits.
+pub fn short(x: f64) -> str {
+    if x >= 100.0 { return grouped_num((x + 0.5).to_i64().to_u64()) }
+    let k = if x >= 10.0 { 10.0 } else if x >= 1.0 { 100.0 } else { 1000.0 }
+    let n = (x * k + 0.5).to_i64()
+    let whole = n / k.to_i64()
+    let rest = n % k.to_i64()
+    if rest == 0i64 { return "${whole}" }
+    let digits = if k == 10.0 { 1u64 } else if k == 100.0 { 2u64 } else { 3u64 }
+    let r = "${rest}"
+    let zeros = ""
+    for _ in r.len()..digits { zeros = "${zeros}0" }
+    let s = "${zeros}${r}"
+    // Drop trailing zeros.
+    let end = s.len()
+    while end > 0u64 && s[end - 1u64..end] == "0" { end = end - 1u64 }
+    "${whole}.${s[0u64..end]}"
+}
+
+fn grouped_num(v: u64) -> str {
+    let d = "${v}"
+    let n = d.len()
+    let out = ""
+    for i in 0..n {
+        if i > 0u64 && (n - i) % 3u64 == 0u64 { out = "${out}," }
+        out = "${out}${d[i..i + 1u64]}"
+    }
+    out
+}
+
+/// A bar with a 4 px round end on the right and a square base on the left.
+fn bar_path(x: f64, y: f64, w: f64, h: f64) -> str {
+    let r: f64 = if w < 4.0 { w } else { 4.0 }
+    if r <= 0.0 { return "" }
+    "M${short(x)} ${short(y)}h${short(w - r)}a${short(r)} ${short(r)} 0 0 1 ${short(r)} ${short(r)}v${short(h - 2.0 * r)}a${short(r)} ${short(r)} 0 0 1 -${short(r)} ${short(r)}h-${short(w - r)}z"
+}
+
+/// A ratio as text: two decimals under 2, so 1.04 does not read as a tie,
+/// and one above.
+pub fn times_text(x: f64) -> str {
+    if x < 1.995 { return short(x) }
+    let tenths = (x * 10.0 + 0.5).to_i64()
+    if tenths % 10i64 == 0i64 { "${tenths / 10i64}" } else { "${tenths / 10i64}.${tenths % 10i64}" }
+}
+
+/// How many times better Ovel (series 0) is than series 1 in row `r`, as a
+/// text at (`x`, `y`), right-aligned; empty when either has no number.
+fn ratio_text(values: [Vec<f64>], r: u64, better: str, x: f64, y: f64) -> str {
+    if values[r].len() < 2u64 || values[r][0u64] <= 0.0 || values[r][1u64] <= 0.0 { return "" }
+    let k = if better == "less" { values[r][1u64] / values[r][0u64] } else { values[r][0u64] / values[r][1u64] }
+    let times = if k >= 1.0 { k } else { 1.0 / k }
+    let num = times_text(times)
+    let word = if k < 1.0 { "behind" } else if better == "less" { "less" } else { "more" }
+    "<text class='times${if k < 1.0 { " behind" } else { "" }}' x='${short(x)}' y='${short(y)}' text-anchor='end'>${num}&times; ${word}</text>"
+}
+
+/// The bars of a chart as one SVG. Wide: the row label left of its bars and
+/// the ratio at the right. Narrow, for a phone: the label and the ratio on a
+/// line above the bars, which then take the whole width.
+fn bars_svg(id: str, title: str, unit: str, series: [str], rows: [str], values: [Vec<f64>], better: str, narrow: bool) -> str {
+    let n = series.len()
+    let top: f64 = 0.0
+    for vs in values { for v in vs { if v > top { top = v } } }
+    if top <= 0.0 { top = 1.0 }
+    let longest: u64 = 0u64
+    for r in rows { if r.len() > longest { longest = r.len() } }
+    let width: f64 = if narrow { 340.0 } else { 760.0 }
+    let label_w: f64 = if narrow { 0.0 } else { longest.to_f64() * 7.3 + 24.0 }
+    let head: f64 = if narrow { 22.0 } else { 0.0 }
+    let plot_w: f64 = if narrow { 236.0 } else { 600.0 - label_w }
+    let bar_h: f64 = 12.0
+    let gap: f64 = 4.0
+    let group_h = n.to_f64() * (bar_h + gap) - gap
+    let pitch = head + group_h + 20.0
+    let height = rows.len().to_f64() * pitch
+    let cls = if narrow { "hbar hn" } else { "hbar hw" }
+    let svg = "<svg class='${cls}' width='${short(width)}' height='${short(height)}' viewBox='0 0 ${short(width)} ${short(height)}' role='img' aria-labelledby='${id}-${if narrow { "n" } else { "w" }}'><title id='${id}-${if narrow { "n" } else { "w" }}'>${esc(title)}</title>"
+    for r in 0..rows.len() {
+        let y0 = r.to_f64() * pitch + 6.0
+        let bars_y = y0 + head
+        svg = "${svg}<line class='base' x1='${short(label_w)}' y1='${short(bars_y - 3.0)}' x2='${short(label_w)}' y2='${short(bars_y + group_h + 3.0)}'/>"
+        let label_y = if narrow { y0 + 10.0 } else { bars_y + group_h / 2.0 + 4.0 }
+        if rows[r] != "" { svg = "${svg}<text class='row' x='0' y='${short(label_y)}'>${esc(rows[r])}</text>" }
+        for s in 0..n {
+            let v = values[r][s]
+            if v < 0.0 { continue }
+            let y = bars_y + s.to_f64() * (bar_h + gap)
+            let w0 = v / top * plot_w
+            let w = if w0 < 2.0 { 2.0 } else { w0 }
+            let c = if s == 0u64 { "ovel" } else { "other o${s}" }
+            svg = "${svg}<g class='${c}'><title>${esc(series[s])}, ${esc(rows[r])}: ${short(v)} ${unit}</title><path d='${bar_path(label_w + 1.0, y, w, bar_h)}'/><text class='val' x='${short(label_w + 7.0 + w)}' y='${short(y + bar_h - 2.0)}'>${short(v)} ${unit}</text></g>"
+        }
+        svg = "${svg}${ratio_text(values, r, better, width, label_y)}"
+    }
+    "${svg}</svg>"
+}
+
+/// One chart: for each row, one bar per series, on one linear scale from 0.
+/// `values[row][series]`; a value below 0 is missing and draws no bar.
+/// `better` says which way is good, for the ratio after each row: "less" or "more".
+pub fn bar_chart(id: str, title: str, note: str, series: [str], rows: [str], values: [Vec<f64>], unit: str, better: str) -> str {
+    let n = series.len()
+    let legend = "<p class='legend'>"
+    for s in 0..n { legend = "${legend}<span class='${if s == 0u64 { "ovel" } else { "other o${s}" }}'><i></i>${esc(series[s])}</span>" }
+    legend = "${legend}</p>"
+    let table = "<details class='nums'><summary>numbers</summary><table><thead><tr><th></th>"
+    for s in series { table = "${table}<th>${esc(s)}</th>" }
+    table = "${table}</tr></thead><tbody>"
+    for r in 0..rows.len() {
+        table = "${table}<tr><th>${esc(rows[r])}</th>"
+        for s in 0..n {
+            let v = values[r][s]
+            table = "${table}<td>${if v < 0.0 { "&ndash;" } else { "${short(v)} ${unit}" }}</td>"
+        }
+        table = "${table}</tr>"
+    }
+    table = "${table}</tbody></table></details>"
+    let cap = if note == "" { "" } else { "<span>${note}</span>" }
+    let plots = "${bars_svg(id, title, unit, series, rows, values, better, false)}${bars_svg(id, title, unit, series, rows, values, better, true)}"
+    "<figure class='chart' id='${id}'><figcaption><b>${esc(title)}</b>${cap}</figcaption>${legend}<div class='plot'>${plots}</div>${table}</figure>"
+}

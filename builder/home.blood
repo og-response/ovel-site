@@ -25,8 +25,26 @@ fn bench_rows() -> str {
     "${out}</div>"
 }
 
-pub fn home(c: Ctx) -> str {
+/// How many times shorter Ovel's median frame is than Organza's, lowest and
+/// highest over the scenes of the README's table.
+fn organza_range(readme: str) -> (f64, f64) {
+    let t = md_table(readme_section(readme, "Ovel vs Organza (`compare-organza/`)"), "Frame time")
+    let lo: f64 = 0.0
+    let hi: f64 = 0.0
+    for i in 1..t.len() {
+        let ovel = cell_num(t[i][1u64])
+        if ovel <= 0.0 { continue }
+        let k = cell_num(t[i][3u64]) / ovel
+        if lo == 0.0 || k < lo { lo = k }
+        if k > hi { hi = k }
+    }
+    (lo, hi)
+}
+
+pub fn home(c: Ctx, readme: str) -> str {
     let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. 48 components, each live on this site in WebAssembly."
+    let (lo, hi) = organza_range(readme)
+    let vs_organza = if hi > 0.0 { "<p>on organza's own benchmark scenes, ovel's median frame is ${times_text(lo)}&times; to ${times_text(hi)}&times; shorter.</p>" } else { "" }
     web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
@@ -53,7 +71,7 @@ pub fn home(c: Ctx) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Fast
-        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p><p><a href='/compare/'>every number &rarr;</a></p>")))
+        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_organza}<p><a href='/compare/'>charts and every number &rarr;</a></p>")))
         v.html(web.Html.trusted(bench_rows()))
         v.html(web.Html.trusted("<p class='cap'>both stop at gpu-ready instance buffers. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
         v.html(web.Html.trusted("<div class='stats'><div><b>44 B</b><span>a node</span></div><div><b>89 KB</b><span>to the first frame, vs 20,905 KB</span></div><div><b>0</b><span>allocations on a warm frame</span></div></div>"))

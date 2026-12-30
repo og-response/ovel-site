@@ -52,7 +52,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
         src: move src,
     }
 
-    site.add_html("/", home(c))
+    site.add_html("/", home(c, readme))
     site.add_html("/components/", index(c))
     for i in 0..c.demos.len() {
         site.add_html("/components/${c.demos[i].slug}/", component(c, i))
