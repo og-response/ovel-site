@@ -49,7 +49,9 @@ pub enum Msg {
     Press(u32)
     Focus(u32)
     Blur
-    Over(u32, f32, f32)
+    /// The node under the pointer, the place in the window, and the CSS
+    /// pixels a scene unit takes now.
+    Over(u32, f32, f32, f32)
     Down(u32, f32, f32)
     /// A press in cell `k` of the grid over a color panel's area.
     Pick(u32, u32, f32, f32)
@@ -65,7 +67,8 @@ pub enum Msg {
     Tick
 }
 
-/// CSS pixels per scene unit at the stage's widest: drags divide by it.
+/// CSS pixels per scene unit at the stage's widest, for until the page has
+/// measured it.
 const CSS_ZOOM: f32 = 2.0
 /// CSS pixels a press may drift and still be a tap, as a finger does.
 const SLOP: f32 = 8.0
@@ -110,27 +113,47 @@ fn parse_u32(s: str) -> u32 {
     n
 }
 
+fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE }
+
+/// CSS pixels a scene unit takes: the stage narrows with the page, and a drag
+/// has to follow the finger at any width. blood-web measures the canvas for a
+/// value it could animate; here only the value counts. A scene with nothing
+/// to drag asks for no measure.
+fn unit_of(mut v: web.View<Msg>, targets: Vec<Target>, w: u32) -> f32 {
+    let any = false
+    for t in targets { if t.drags() { any = true } }
+    if !any { return CSS_ZOOM }
+    let _ = v.follow("wide", v.scope_id().child("canvas").edge(.Width))
+    // While blood-web hands an event to its listener, `follow` gives 0 and not
+    // the value, so it is read by the id that `follow` keeps it under.
+    let wide = v.scope_id().child("follow:wide").raw()
+    let px = v.core.store.spring_value(web.Num.spring(wide)) ?? 0.0
+    if px > 0.0 { px / w.to_f32() } else { CSS_ZOOM }
+}
+
 pub fn draw(s: State, mut v: web.View<Msg>) {
     let w = s.scene.width()
     let h = s.scene.height()
+    let targets = s.scene.targets()
+    let unit = unit_of(mut v, targets, w)
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
-        v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
+        v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
-        v.el("canvas", decorative: true) { v =>
+        v.el("canvas", key: "canvas", decorative: true) { v =>
             v.attr("width", "${s.scene.pixels_w()}")
             v.attr("height", "${s.scene.pixels_h()}")
         }
         let focused = s.scene.h.input.focused
-        for t in s.scene.targets() { draw_target(mut v, t, w, h, focused) }
+        for t in targets { draw_target(mut v, t, w, h, focused, unit) }
         // From the press on, a layer over the whole window takes the pointer,
         // so a release outside the stage still ends the drag. Pointer
         // coordinates are the window's, the same as the stage's.
         if s.drag != NONE {
             v.div(class: "dragcatch") { v =>
-                v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y)) })
+                v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
                 v.on(web.POINTER_UP, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
                 v.on(web.POINTER_CANCEL, web.Listen { stop: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
                 // A press on the layer means the release never reached the
@@ -147,7 +170,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     }
 }
 
-fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
+fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, unit: f32) {
     let node = t.node
     let style = "left:${pct(t.x, w)};top:${pct(t.y, h)};width:${pct(t.w, w)};height:${pct(t.h, h)}"
     let tab = if t.tab || node == focused { web.TabStop.Natural } else { web.TabStop.Skip }
@@ -183,7 +206,7 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
         }
         return
     }
-    let drags = t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE
+    let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
     let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit plane" } else { "hit" }
     v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
@@ -193,7 +216,7 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
         // press comes from `Up`, not from a click.
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
-        v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y)) })
+        v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
         if t.kind == T_PLANE {
             for k in 0..PLANE_COLS * PLANE_ROWS {
                 let cell = "c${k}"
@@ -244,10 +267,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.scene.focus(NONE)
             true
         },
-        .Over(n, x, y) => {
+        .Over(n, x, y, unit) => {
             if s.drag != NONE {
                 if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
-                let moved = s.scene.drag(s.drag, (x - s.px) / CSS_ZOOM, (y - s.py) / CSS_ZOOM)
+                let moved = s.scene.drag(s.drag, (x - s.px) / unit, (y - s.py) / unit)
                 s.px = x
                 s.py = y
                 moved

@@ -816,7 +816,9 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
     for i in 0..s.splits.len() {
         if s.splits[i].owns_handle(n) {
             let sp = s.splits[i]
-            let at = sp.x + sp.w * sp.ratio + dx
+            // `drag_to` takes the middle of the handle, so that is what moves.
+            let grip = s.h.tree.w[sp.handle.to_u64()]
+            let at = sp.x + (sp.w - grip) * sp.ratio + 0.5 * grip + dx
             s.splits[i].drag_to(mut s.h.tree, at)
             done = true
         }
