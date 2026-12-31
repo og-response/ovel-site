@@ -484,6 +484,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Focus(n) => {
             s.inside = true
             s.at = n
+            // The ring is for the keyboard: what the pointer presses needs none.
+            s.scene.quiet = s.scene.h.input.hovered == n
             s.scene.focus(n)
             true
         },
@@ -508,6 +510,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Pick(n, fx, fy, x, y) => {
             s.hold(n, x, y)
+            s.scene.quiet = true
             s.scene.press_plane(n, fx, fy)
             // The press took the focus from the field, or never gave it. The
             // rows of a diff need it for the keys.
@@ -516,6 +519,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Down(n, x, y) => {
             s.hold(n, x, y)
+            s.scene.quiet = true
             s.scene.grab(n)
             // Draw, to put the layer up. No focus call here: blood-web's
             // focus scrolls the page to the target.
@@ -549,11 +553,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Key(name) => {
             by_key = true
+            s.scene.quiet = false
             let code = key_code(name)
             code != 0u32 && s.scene.key(code, 0u8)
         },
         .Shift(name) => {
             by_key = true
+            s.scene.quiet = false
             s.scene.key(key_code(name), ovel.input.MOD_SHIFT)
         },
         .Chord(code, mods) => s.scene.key(code, mods),

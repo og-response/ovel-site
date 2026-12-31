@@ -445,7 +445,10 @@ pub fn Scene.say(mut s: Scene, text: str) {
 /// Keep the focus ring, the text fields and the tooltips in step.
 pub fn Scene.after_input(mut s: Scene) {
     let f = s.h.input.focused
-    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if s.quiet || s.is_covered() { NONE } else { f }) }
+    // A field shows by its caret and its edge that it has the focus.
+    let k = s.kind_of(f)
+    let bare = s.quiet || s.is_covered() || k == T_TEXT || k == T_AREA || k == T_CODE
+    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if bare { NONE } else { f }) }
     for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
     for i in 0..s.palettes.len() { s.palettes[i].input.show_focus(mut s.h.tree, f) }
@@ -455,6 +458,7 @@ pub fn Scene.after_input(mut s: Scene) {
     }
     for i in 0..s.codes.len() { s.codes[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.alive.bars.len() { s.alive.bars[i].show_focus(if s.quiet { NONE } else { f }) }
+    for i in 0..s.alive.talk.asks.len() { s.alive.talk.asks[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.editors.len() {
         s.editors[i].show_focus(mut s.h.tree, f)
         let (line, column) = s.editors[i].place()
@@ -1201,6 +1205,7 @@ fn Scene.content_of(s: Scene, n: u32) -> str {
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].input.content() } }
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].field.content() } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return grouped_code(s.codes[i].code()) } }
+    if s.is_ask(n) { return s.alive.talk.asks[0u64].words() }
     ""
 }
 
@@ -1212,6 +1217,7 @@ fn Scene.key_to(mut s: Scene, n: u32, key: u32) -> bool {
     }
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
+    if s.is_ask(n) { return s.talk_key(key) }
     false
 }
 
@@ -1221,6 +1227,10 @@ fn Scene.type_to(mut s: Scene, n: u32, text: str) -> bool {
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_text(mut s.h.tree, n, text) } }
+    if s.is_ask(n) {
+        s.moving = true
+        return s.alive.talk.asks[0u64].on_text(mut s.h.tree, n, text)
+    }
     false
 }
 

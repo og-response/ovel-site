@@ -120,6 +120,22 @@ fn moving_charts(org_md: str) -> str {
     "<h3>Parts that move</h3><p class='cap'>A frame in the middle of each movement, medians of five rounds in the same kind of container, before these parts got their edges, shadows and light. With them Ovel prepares a frame as fast, to within 0.13 &micro;s, and draws it up to a third longer.</p>${time}${drawing}${heap}"
 }
 
+/// The charts of the README's table of what is around an assistant, of text
+/// that lives and of what follows the pointer.
+fn assistant_charts(org_md: str) -> str {
+    let t = md_table(org_md, "What is around an assistant, text that lives")
+    if t.len() < 2u64 { return "" }
+    // The ball's bar would leave nothing to see of the others.
+    let ball = ["the voice ball, 220x220 pixels"]
+    // The drawing of the letters that are found out was not measured, nor
+    // was the ball's memory.
+    let undrawn = ["the voice ball, 220x220 pixels", "a line whose letters are found out"]
+    let time = bar_chart("talk-frame", "Time to prepare a frame, median", "From the change to the buffers the GPU reads, without drawing the pixels. Ovel is slower at the thinking steps, at the trail and, about four times, at the sparks. The voice ball is not in the chart: Ovel works its picture out on the CPU, about 1,000 &micro;s for one of 220×220 pixels, at most 30 times a second; in Organza a shader draws it, and preparing it takes 0.4. Less is better.", ["Ovel", "Organza"], table_names(t, ball), table_values(t, [1u64, 2u64], ball), "&micro;s", "less")
+    let drawing = bar_chart("talk-draw", "The drawing alone, median", "No measure of a video card: the container has none. Ovel draws on one thread of the CPU; Organza draws through Vulkan in software, on all four. The voice ball takes 183 &micro;s in Ovel, after its picture, and 1,528 in Organza, picture and all. The letters that are found out were not measured. Less is better.", ["Ovel, CPU", "Organza, Vulkan in software"], table_names(t, undrawn), table_values(t, [5u64, 6u64], undrawn), "&micro;s", "less")
+    let heap = bar_chart("talk-memory", "Memory of one more copy", "Less is better. The trail and the sparks take the same in both. The voice ball was not measured.", ["Ovel", "Organza"], table_names(t, ball), table_values(t, [3u64, 4u64], ball), "KB", "less")
+    "<h3>Around an assistant, and the pointer</h3><p class='cap'>A frame in the middle of each movement, medians of three rounds in the same kind of container.</p>${time}${drawing}${heap}"
+}
+
 /// The chart of the README's table of moving backgrounds.
 fn backdrop_chart(org_md: str) -> str {
     let t = md_table(org_md, "A new picture of a moving background")
@@ -142,7 +158,7 @@ fn component_charts(org_md: str) -> str {
     let drawn = md_table(org_md, "Drawing is not in the table above")
     let drawing = if drawn.len() < 2u64 { "" } else { bar_chart("part-draw", "The drawing alone, median", "No measure of a video card: the container has none. Ovel draws what changed on its CPU; Organza draws through Vulkan in software and waits for it. A frame takes this and the time above. 1280&times;800 pixels. Less is better.", ["Ovel, CPU", "Organza, Vulkan in software"], short_names(table_names(drawn, none)), table_values(drawn, [1u64, 2u64], none), "&micro;s", "less") }
     let heap = bar_chart("part-memory", "Memory of one more copy", "The growth of the process for each of 200 copies, the instances with it. The layer that a card in depth is drawn into, on the GPU, is not counted. Less is better.", ["Ovel", "Organza"], names, table_values(t, [3u64, 4u64], none), "KB", "less")
-    "<section id='parts'><h2>Single components, Ovel vs Organza</h2><p class='cap'>Charts, a color panel, a rating, a rolling number, a carousel, cards in depth, letters under a lens, a dock, a sidebar, a chat, a code editor and a diff, changed once a frame in both. Medians of three rounds in a Linux container with 4 cores and no video card: compare these bars with each other, not with the charts above. A file or a text has 1,000 lines, the chat 200 messages.</p>${time}${drawing}${heap}${moving_charts(org_md)}${backdrop_chart(org_md)}</section>"
+    "<section id='parts'><h2>Single components, Ovel vs Organza</h2><p class='cap'>Charts, a color panel, a rating, a rolling number, a carousel, cards in depth, letters under a lens, a dock, a sidebar, a chat, a code editor and a diff, changed once a frame in both. Medians of three rounds in a Linux container with 4 cores and no video card: compare these bars with each other, not with the charts above. A file or a text has 1,000 lines, the chat 200 messages.</p>${time}${drawing}${heap}${moving_charts(org_md)}${assistant_charts(org_md)}${backdrop_chart(org_md)}</section>"
 }
 
 pub fn compare(c: Ctx, readme: str) -> str {

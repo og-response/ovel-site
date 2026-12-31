@@ -41,6 +41,8 @@ pub struct Moves {
     pub turns: Vec<u32>
     pub sky_name: u32
     pub sky: u64
+    /// An assistant, text that lives, and what follows the pointer.
+    pub talk: Talk
 }
 
 /// The cards of the dashboard.
@@ -57,7 +59,7 @@ pub struct Board {
 pub fn no_moves() -> Moves {
     Moves {
         bars: [], area: NONE, near: 0u64, islands: [], stories: [], works: [], left: -1.0, runs: 0u64, holds: [], busy: [], ask: NONE,
-        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64,
+        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64, talk: no_talk(),
     }
 }
 
@@ -400,6 +402,7 @@ fn Scene.alive_click(mut s: Scene, n: u32) {
         }
         if s.alive.boards[i].period.on_click(mut s.h.tree, n) { s.show_readers(i) }
     }
+    s.talk_click(n)
 }
 
 /// Show the background `by` places on.
@@ -498,6 +501,7 @@ fn Scene.alive_key(mut s: Scene, key: u32) -> bool {
         }
         if s.alive.boards[i].heat.on_key(f, key) || s.alive.boards[i].levels.on_key(f, key) { done = true }
     }
+    if s.talk_key(key) { done = true }
     if done { s.moving = true }
     done
 }
@@ -508,10 +512,12 @@ fn Scene.alive_hover(mut s: Scene, n: u32) {
         let on = if n != NONE && n == s.alive.area { s.alive.reels[i].view } else { NONE }
         s.alive.reels[i].on_move(s.h.tree, on)
     }
+    s.talk_hover(n)
 }
 
 /// The pointer is at (`x`, `y`), or far away.
 fn Scene.alive_point(mut s: Scene, x: f32, y: f32) {
+    s.talk_point(x, y)
     if s.alive.sky < s.alive.skies.len() { s.alive.skies[s.alive.sky].on_move(s.h.tree, x, y) }
     for i in 0..s.alive.bars.len() {
         s.alive.bars[i].on_move(s.h.tree, x, y)
@@ -616,6 +622,7 @@ fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
         if s.alive.boards[i].period.tick(mut s.h.tree, dt) { moves = true }
         if s.alive.boards[i].levels.tick(mut s.h.tree, dt) { moves = true }
     }
+    if s.talk_tick(dt) { moves = true }
     // The focus ring goes along with what moves.
     if (moves || !s.alive.stories.is_empty()) && s.h.input.focused != NONE && !s.quiet { s.after_input() }
     moves
@@ -625,6 +632,7 @@ fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
 fn Scene.alive_kind(s: Scene, n: u32) -> u8 {
     if n == NONE { return T_BUTTON }
     if n == s.alive.area { return T_TRACK }
+    if s.is_ask(n) { return T_TEXT }
     for h in s.alive.holds { if h.node == n { return T_HOLD } }
     for d in s.alive.drums { if d.view == n { return T_PAN } }
     for p in s.alive.photos { if p.node == n { return T_SLIDE } }
