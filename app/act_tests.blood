@@ -1,8 +1,13 @@
 namespace ovel_app
 
-test "every script finds its parts, changes the picture and ends" {
+/// What is wrong with the scripts of one part of the scenes in four: a part
+/// they do not find, a picture that stays the same, or no end.
+fn wrong_scripts(part: u64) -> str {
     let bad = ""
-    for d in demos() {
+    let all = demos()
+    for i in 0..all.len() {
+        if i % 4u64 != part { continue }
+        let d = all[i]
         let s = make(d.slug)
         let hand = player(d.slug, s.width().to_f32(), s.height().to_f32())
         if hand.is_empty() { continue }
@@ -20,7 +25,24 @@ test "every script finds its parts, changes the picture and ends" {
         if !painted { bad = "${bad}${d.slug} does not change; " }
         if going { bad = "${bad}${d.slug} does not end; " }
     }
-    std.test.assert_eq("scripts", bad, "")
+    bad
+}
+
+// In four parts: together they take more than a slow machine has for one test.
+test "every script finds its parts, changes the picture and ends: first quarter" {
+    std.test.assert_eq("scripts", wrong_scripts(0u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: second quarter" {
+    std.test.assert_eq("scripts", wrong_scripts(1u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: third quarter" {
+    std.test.assert_eq("scripts", wrong_scripts(2u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: fourth quarter" {
+    std.test.assert_eq("scripts", wrong_scripts(3u64), "")
 }
 
 test "only the parts that stand still have no script" {
