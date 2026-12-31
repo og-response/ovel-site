@@ -1,0 +1,630 @@
+/// The scenes of small things that say one thing each: the time that is left,
+/// the days of a week, a sound, a way and who is on it. alive.blood asks here
+/// for each event after its own parts had it.
+namespace ovel_app
+
+/// Seconds the made-up sound lasts.
+const SOUND_S: f32 = 222.0
+/// Seconds between two values of the pulse, and from beat to beat, at rest
+/// and on the run.
+const PULSE_S: f32 = 0.025
+const BEATS_S: [f32; 2] = [0.9, 0.45]
+const KM: [f32; 7] = [6.2, 9.8, 4.1, 12.6, 8.3, 16.4, 2.2]
+const HOURS: [str; 7] = ["6", "8", "10", "12", "14", "16", "18"]
+const DAYS: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const PLANS: [str; 7] = ["Warp the blue loom", "Dye the red thread", "Ada comes to see the hall cloth", "Nothing yet", "Cut the cloth for the stairs", "Walk to the glacier", "A day off"]
+const PEOPLE: [(str, str, u32); 7] = [("AK", "Ada Kern", 0xD9B88CFFu32), ("MJ", "Mira Jansen", 0x8FB3C9FFu32), ("SO", "Sven Olsen", 0xC98F8FFFu32), ("LT", "Lea Tamm", 0x9DBE9BFFu32), ("RB", "Rob Berg", 0xB7A3D0FFu32), ("EN", "Eva Nord", 0xE0AE5AFFu32), ("DV", "Dan Vik", 0x8F9198FFu32)]
+
+pub struct Trip {
+    pub clocks: Vec<ovel.glance.Countdown>
+    pub strips: Vec<ovel.glance.DayStrip>
+    pub picks: Vec<ovel.glance.PickBars>
+    pub dots: Vec<ovel.glance.DotColumns>
+    pub groups: Vec<ovel.glance.AvatarGroup>
+    pub eyes: Vec<ovel.glance.Eyes>
+    pub waves: Vec<ovel.player.Waveform>
+    pub plays: Vec<ovel.player.PlayButton>
+    pub rounds: Vec<ovel.player.RoundToggle>
+    pub pulses: Vec<ovel.player.PulseLine>
+    pub ways: Vec<ovel.route.Journey>
+    pub maps: Vec<ovel.route.RouteMap>
+    /// The button that a scene has beside its part, and how often it was pressed.
+    pub go: u32
+    pub times: u64
+    /// Where the sound is, in words.
+    pub now: u32
+    /// Seconds since the last value of the pulse, and to the next blink.
+    pub since: f32
+    pub rest: f32
+    /// How far into a beat the heart is, 0 to 1.
+    pub beat: f32
+    /// How much of the route is behind.
+    pub gone: f32
+    pub drives: bool
+}
+
+pub fn no_trip() -> Trip {
+    Trip { clocks: [], strips: [], picks: [], dots: [], groups: [], eyes: [], waves: [], plays: [], rounds: [], pulses: [], ways: [], maps: [], go: NONE, times: 0u64, now: NONE, since: 0.0, rest: 1.4, beat: 0.0, gone: 0.33, drives: false }
+}
+
+// ── What is made up ──────────────────────────────────────────────────────────
+
+/// The streets of a town.
+fn town() -> ovel.route.Plan {
+    let p = ovel.route.Plan { parks: Vec.new<(f32, f32, f32, f32)>(), houses: Vec.new<(f32, f32, f32, f32)>(), water: Vec.new<ovel.route.Stroke>(), streets: Vec.new<ovel.route.Stroke>(), route: [(30.0f32, 420.0f32), (30.0, 338.0), (112.0, 338.0), (112.0, 230.0), (169.6, 194.0), (276.0, 194.0), (276.0, 122.0), (358.0, 122.0), (358.0, 24.0)].to_vec() }
+    for i in 0..9u64 {
+        for k in 0..9u64 {
+            let (x, y) = (-122.0 + 82.0 * i.to_f32(), -76.0 + 72.0 * k.to_f32())
+            let n = roll(i.to_u32() + 5u32, k.to_u32() + 11u32)
+            if n < 0.16 {
+                p.parks.push((x + 7.0, y + 7.0, 68.0, 58.0))
+                continue
+            }
+            for q in 0..4u64 {
+                let (u, v) = ((q % 2u64).to_f32(), (q / 2u64).to_f32())
+                let s = roll((i * 4u64 + q).to_u32(), k.to_u32())
+                if s > 0.25 { p.houses.push((x + 9.0 + 34.0 * u, y + 9.0 + 28.0 * v, 18.0 + 11.0 * s, 14.0 + 9.0 * n)) }
+            }
+        }
+    }
+    let river = Vec.with_capacity<(f32, f32)>(60u64)
+    for i in 0..60u64 {
+        let x = -140.0 + 12.0 * i.to_f32()
+        river.push((x, 268.0 + 16.0 * std.f32.sin(0.021 * x) - 0.09 * x))
+    }
+    p.water.push(ovel.route.Stroke { points: river, width: 17.0 })
+    for i in 0..8u64 {
+        let x = -52.0 + 82.0 * i.to_f32()
+        p.streets.push(ovel.route.Stroke { points: [(x, -120.0f32), (x, 560.0)].to_vec(), width: if i % 3u64 == 2u64 { 5.0 } else { 2.5 } })
+    }
+    for k in 0..9u64 {
+        let y = -94.0 + 72.0 * k.to_f32()
+        p.streets.push(ovel.route.Stroke { points: [(-140.0f32, y), (560.0, y)].to_vec(), width: if k == 4u64 { 5.0 } else { 2.5 } })
+    }
+    p.streets.push(ovel.route.Stroke { points: [(-60.0f32, 330.0f32), (112.0, 230.0), (176.0, 190.0), (420.0, 30.0)].to_vec(), width: 4.0 })
+    p.streets.push(ovel.route.Stroke { points: p.route.clone(), width: 5.0 })
+    p
+}
+
+/// How loud the sound is: a few swells with a rough edge.
+fn sound() -> Vec<f32> {
+    let v = Vec.with_capacity<f32>(240u64)
+    for i in 0..240u64 {
+        let x = i.to_f32() / 240.0
+        let swell = 0.5 + 0.5 * std.f32.sin(x * 21.0 + 2.0 * std.f32.sin(x * 9.0))
+        v.push(std.f32.clamp((0.16 + 0.74 * swell) * (0.45 + 0.55 * roll(i.to_u32(), 3u32)), 0.04, 1.0))
+    }
+    v
+}
+
+fn hump(at: f32, mid: f32, wide: f32, high: f32) -> f32 { high * std.f32.max(1.0 - std.f32.abs(at - mid) / wide, 0.0) }
+
+/// The heart `at` of 0 to 1 into a beat.
+fn heart(at: f32) -> f32 {
+    0.3 + hump(at, 0.16, 0.06, 0.1) - hump(at, 0.27, 0.025, 0.14) + hump(at, 0.32, 0.035, 0.7) - hump(at, 0.38, 0.035, 0.24) + hump(at, 0.6, 0.1, 0.16)
+}
+
+fn minutes(s: f32) -> str {
+    let n = s.to_u64()
+    "${n / 60u64}:${n % 60u64 / 10u64}${n % 10u64}"
+}
+
+/// The hours at the loom on each day of seven weeks.
+fn weeks(more: u32) -> Vec<f32> {
+    let v = Vec.with_capacity<f32>(49u64)
+    for i in 0..49u64 { v.push(0.1 + (0.35 + 0.65 * i.to_f32() / 49.0) * roll(i.to_u32() + 77u32 * more, 9u32)) }
+    v
+}
+
+/// The kilometers of day `d`, two hours each.
+fn walk(d: u64) -> Vec<f32> {
+    let v = Vec.with_capacity<f32>(7u64)
+    for i in 0..7u64 { v.push(KM[(i + 5u64 * d) % 7u64]) }
+    v
+}
+
+fn km(v: f32) -> str {
+    let tenths = (v * 10.0).round().to_u64()
+    "${tenths / 10u64}.${tenths % 10u64} km"
+}
+
+// ── Scenes ───────────────────────────────────────────────────────────────────
+
+/// A scene with one sheet, which has room for a part and what is around it.
+fn on_sheet(name: str) -> Scene {
+    let s = blank_at(name, 240u32, 135u32, 1280.0 / 240.0)
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    s
+}
+
+fn Scene.big(mut s: Scene, words: str, x: f32, y: f32) -> u32 {
+    let theme = s.theme
+    ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_TITLE, words, x, y).node_id
+}
+
+/// Muted words that end at `x`.
+fn Scene.muted_to(mut s: Scene, words: str, x: f32, y: f32) -> u32 {
+    let w = ovel.widgets.text_width(s.h.tree, words)
+    s.muted(words, x - w, y)
+}
+
+/// A button that ends at `x`.
+fn Scene.button_to(mut s: Scene, words: str, x: f32, y: f32) -> u32 {
+    let b = s.button(words, x, y)
+    s.h.tree.move_to(b, x - s.h.tree.w[b.to_u64()], y)
+    b
+}
+
+fn d_countdown() -> Scene {
+    let s = on_sheet("countdown")
+    let theme = s.theme
+    let _ = s.big("Boarding starts in", 20.0, 15.0)
+    s.echo = s.muted("Gate 14, to Bergen", 20.0, 31.0)
+    // sample: countdown
+    let left = ovel.glance.countdown(mut s.h.tree, NONE, 0u16, theme, 5054.0, ["hours", "minutes", "seconds"], 20.0, 51.0, 4.0)
+    // At each frame: left.tick(tree, dt). When it is over: left.take_ended()
+    // end
+    s.alive.trip.go = s.button_to("10 minutes late", 220.0, 17.0)
+    s.alive.trip.clocks.push(left)
+    s.moving = true
+    s
+}
+
+fn d_day_strip() -> Scene {
+    let s = on_sheet("day-strip")
+    let theme = s.theme
+    let _ = s.big("This week", 20.0, 15.0)
+    // sample: day-strip
+    let days = ovel.glance.day_strip(mut s.h.tree, NONE, 0u16, theme, 2026u32, 12u32, 28u32, 7u64, 3u64, 3u64, 16.0, 38.0, 208.0)
+    // The year, month and day of the chosen one: days.date(days.chosen)
+    // end
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 20.0, 83.0, 200.0, 0.5, theme.border, theme.text)
+    s.alive.trip.now = s.heading("Thursday", 20.0, 91.0)
+    s.echo = s.muted(PLANS[3u64], 20.0, 104.0)
+    let cells: Vec<u32> = []
+    for d in days.days { cells.push(d.cell) }
+    s.alive.trip.strips.push(days)
+    for i in 0..cells.len() {
+        let (_, _, dd) = s.alive.trip.strips[0u64].date(i)
+        s.title(cells[i], "${DAYS[i]} ${dd}")
+    }
+    s.click_all(cells)
+    s
+}
+
+fn d_pick_bars() -> Scene {
+    let s = on_sheet("pick-bars")
+    let theme = s.theme
+    let walked = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, km(KM[5u64]), 20.0, 13.0, 2.2, 10u64)
+    let _ = s.muted_to("walked in two hours", 220.0, 22.0)
+    // sample: pick-bars
+    let bars = ovel.glance.pick_bars(mut s.h.tree, NONE, 0u16, theme, HOURS, KM, 5u64, 20.0, 40.0, 200.0, 80.0)
+    // Other values glide in: bars.set_values(values)
+    // end
+    s.alive.talk.morphs.push(walked)
+    s.own_bars(bars)
+    s
+}
+
+/// Take `bars` in, with a name for each.
+fn Scene.own_bars(mut s: Scene, move bars: ovel.glance.PickBars) {
+    let cells: Vec<u32> = []
+    for b in bars.bars { cells.push(b.cell) }
+    for i in 0..cells.len() { s.title(cells[i], "At ${HOURS[i]}: ${km(KM[i])}") }
+    s.click_all(cells)
+    s.alive.trip.picks.push(bars)
+}
+
+fn d_dot_columns() -> Scene {
+    let s = on_sheet("dot-columns")
+    let theme = s.theme
+    let _ = s.big("Seven weeks at the loom", 20.0, 15.0)
+    s.echo = s.muted("This week in red", 20.0, 31.0)
+    // sample: dot-columns
+    let dots = ovel.glance.dot_columns(mut s.h.tree, NONE, 0u16, theme, weeks(0u32), 42u64, 49u64, 20.0, 50.0, 200.0, 70.0, theme.surface)
+    // Other values: dots.set(values). No dot is drawn again for them.
+    // end
+    s.alive.trip.go = s.button_to("Last year", 220.0, 17.0)
+    s.alive.trip.dots.push(dots)
+    s
+}
+
+fn d_avatar_group() -> Scene {
+    let s = near("avatar-group")
+    s.sheet("On the way too", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("Seven people", 26.0, 36.0)
+    s.own_people(26.0, 52.0, 34.0, 4u64)
+    s
+}
+
+fn Scene.own_people(mut s: Scene, x: f32, y: f32, size: f32, most: u64) {
+    let theme = s.theme
+    let people: Vec<str> = []
+    let colors: Vec<u32> = []
+    for p in PEOPLE {
+        people.push(p.0.clone())
+        colors.push(p.2)
+    }
+    // sample: avatar-group
+    let group = ovel.glance.avatar_group(mut s.h.tree, NONE, 0u16, theme, people, colors, most, x, y, size, theme.surface)
+    // The face under the pointer goes up: group.on_hover(node)
+    // end
+    let cells: Vec<u32> = []
+    for p in group.people { cells.push(p.cell) }
+    for i in 0..cells.len() { s.title(cells[i], if i < most { PEOPLE[i].1 } else { "The others" }) }
+    s.click_all(cells)
+    s.alive.trip.groups.push(group)
+}
+
+fn d_eyes() -> Scene {
+    let s = on_sheet("eyes")
+    let _ = s.big("Somebody is watching", 20.0, 15.0)
+    let _ = s.muted("Move over the page", 20.0, 31.0)
+    // sample: eyes
+    let eyes = ovel.glance.eyes(mut s.h.tree, NONE, 0u16, 65.0, 56.0, 51.0, 0xF3F2EFFFu32, 0x16171AFFu32)
+    // eyes.look_at(tree, x, y), eyes.look_ahead() and eyes.blink_once()
+    // end
+    s.cover(8.0, 6.0, 224.0, 123.0, "Two eyes that look at the pointer")
+    s.alive.trip.eyes.push(eyes)
+    s.moving = true
+    s
+}
+
+fn d_waveform() -> Scene {
+    let s = blank("waveform", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    let view = s.h.draw_list.images.add(496u32, 592u32, develop(mountains(COLD, 496u32, 592u32), 496u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 18.0, 16.0, 124.0, 148.0, 6.0)
+    let _ = s.big("Meltwater", 156.0, 22.0)
+    let _ = s.muted("Recorded under the glacier", 156.0, 38.0)
+    // sample: waveform
+    let wave = ovel.player.waveform(mut s.h.tree, NONE, 0u16, theme, sound(), 0.36, 156.0, 62.0, 145.0, 36.0)
+    // While it plays: wave.play_to(tree, place). On a drag: wave.drag_to(tree, x)
+    // end
+    s.own_wave(wave, 156.0, 301.0, 103.0)
+    s.own_player(228.0, 126.0, 34.0, 27.0, 14.0)
+    s
+}
+
+/// Take `wave` in, with its times under it from `x` to `to`.
+fn Scene.own_wave(mut s: Scene, move wave: ovel.player.Waveform, x: f32, to: f32, y: f32) {
+    s.title(wave.node, "The place in the sound")
+    s.alive.trip.waves.push(wave)
+    s.alive.trip.now = s.muted(minutes(0.36 * SOUND_S), x, y)
+    let _ = s.muted_to(minutes(SOUND_S), to, y)
+    s.moving = true
+}
+
+/// A button that plays, its middle at `x`, between two that stay pressed.
+fn Scene.own_player(mut s: Scene, x: f32, y: f32, size: f32, side: f32, gap: f32) {
+    let theme = s.theme
+    let like = ovel.player.round_toggle(mut s.h.tree, NONE, 0u16, theme, ovel.icons.HEART, x - 0.5 * size - gap - side, y + 0.5 * (size - side), side, true)
+    let play = ovel.player.play_button(mut s.h.tree, NONE, 0u16, theme, x - 0.5 * size, y, size, true)
+    let ring = ovel.player.round_toggle(mut s.h.tree, NONE, 0u16, theme, ovel.icons.BELL, x + 0.5 * size + gap, y + 0.5 * (size - side), side, false)
+    s.title(like.node, "Like it")
+    s.title(play.node, "Pause")
+    s.title(ring.node, "Tell me of new ones")
+    s.alive.trip.rounds.push(like)
+    s.alive.trip.rounds.push(ring)
+    s.alive.trip.plays.push(play)
+}
+
+fn d_play_button() -> Scene {
+    let s = near("play-button")
+    let theme = s.theme
+    s.sheet("Meltwater", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("Paused", 26.0, 36.0)
+    // sample: play-button
+    let play = ovel.player.play_button(mut s.h.tree, NONE, 0u16, theme, 118.0, 31.0, 46.0, false)
+    // On a press: play.on_click(node), and then play.on says what to do.
+    // end
+    s.title(play.node, "Play")
+    s.alive.trip.plays.push(play)
+    s
+}
+
+fn d_round_toggle() -> Scene {
+    let s = near("round-toggle")
+    let theme = s.theme
+    s.sheet("Meltwater", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("You like it", 26.0, 36.0)
+    // sample: round-toggle
+    let like = ovel.player.round_toggle(mut s.h.tree, NONE, 0u16, theme, ovel.icons.HEART, 26.0, 54.0, 30.0, true)
+    let ring = ovel.player.round_toggle(mut s.h.tree, NONE, 0u16, theme, ovel.icons.BELL, 64.0, 54.0, 30.0, false)
+    // end
+    let star = ovel.player.round_toggle(mut s.h.tree, NONE, 0u16, theme, ovel.icons.STAR, 102.0, 54.0, 30.0, false)
+    s.title(like.node, "Like it")
+    s.title(ring.node, "Tell me of new ones")
+    s.title(star.node, "Keep it")
+    s.alive.trip.rounds.push(like)
+    s.alive.trip.rounds.push(ring)
+    s.alive.trip.rounds.push(star)
+    s
+}
+
+fn d_pulse_line() -> Scene {
+    let s = on_sheet("pulse-line")
+    let theme = s.theme
+    let beats = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, "67", 20.0, 13.0, 2.2, 6u64)
+    s.echo = s.muted("beats a minute, at rest", 20.0, 36.0)
+    // sample: pulse-line
+    let pulse = ovel.player.pulse_line(mut s.h.tree, NONE, 0u16, theme, 140u64, 0.0, 1.0, 16.0, 54.0, 208.0, 62.0)
+    // For each value that comes: pulse.push(tree, value)
+    // end
+    s.alive.trip.go = s.button_to("Run", 220.0, 17.0)
+    s.alive.talk.morphs.push(beats)
+    s.alive.trip.pulses.push(pulse)
+    for _ in 0..190u64 { s.next_beat() }
+    s.moving = true
+    s
+}
+
+fn d_journey() -> Scene {
+    let s = on_sheet("journey")
+    let theme = s.theme
+    let _ = s.big("To Bergen", 20.0, 15.0)
+    s.echo = s.muted("2 h 5 min to go", 20.0, 31.0)
+    // sample: journey
+    let way = ovel.route.journey(mut s.h.tree, NONE, 0u16, theme, ovel.route.PLANE, 0.25, 18.0, 58.0, 204.0, theme.surface)
+    // Later: way.set(0.5)
+    // end
+    let _ = s.heading("Zurich", 20.0, 94.0)
+    let _ = s.muted("09:40", 20.0, 106.0)
+    let w = ovel.widgets.face_width(s.h.tree, ovel.core.FONT_STRONG, "Bergen")
+    let _ = s.heading("Bergen", 220.0 - w, 94.0)
+    let _ = s.muted_to("12:25", 220.0, 106.0)
+    s.alive.trip.go = s.button_to("Fly on", 220.0, 17.0)
+    s.alive.trip.ways.push(way)
+    s
+}
+
+fn d_route_map() -> Scene {
+    let s = blank("route-map", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    let _ = s.big("To the airport", 20.0, 140.0)
+    s.echo = s.muted("12 min to go", 20.0, 156.0)
+    // sample: route-map
+    // A plan has parks, houses, water, streets and the points of the route.
+    let map = ovel.route.route_map(mut s.h.tree, NONE, 0u16, theme, town(), 0.33, 12.0, 10.0, 296.0, 122.0)
+    // On the way: map.jump(tree, share), or map.set(share) to glide there.
+    // end
+    s.alive.trip.go = s.button_to("Go on", 300.0, 145.0)
+    let go = s.alive.trip.go
+    s.write_button(go, "Stop")
+    s.alive.trip.maps.push(map)
+    s.alive.trip.drives = true
+    s.moving = true
+    s
+}
+
+fn d_trip() -> Scene {
+    let s = blank("trip", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: trip
+    let a = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 116.0, 164.0).body
+    let map = ovel.route.route_map(mut s.h.tree, a, 0u16, theme, town(), 0.33, 11.0, 11.0, 110.0, 94.0)
+    let way = ovel.route.journey(mut s.h.tree, a, 0u16, theme, ovel.route.PLANE, 0.33, 14.0, 124.0, 104.0, theme.surface)
+    let b = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 132.0, 8.0, 180.0, 82.0).body
+    let wave = ovel.player.waveform(mut s.h.tree, b, 0u16, theme, sound(), 0.36, 200.0, 40.0, 103.0, 18.0)
+    let _ = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 132.0, 98.0, 82.0, 74.0)
+    let d = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 222.0, 98.0, 90.0, 74.0).body
+    let left = ovel.glance.countdown(mut s.h.tree, d, 0u16, theme, 5054.0, [], 230.0, 132.0, 1.15)
+    // end
+    let _ = s.big("To the airport", 16.0, 107.0)
+    let _ = s.muted("Zurich", 16.0, 156.0)
+    let _ = s.muted_to("Bergen", 116.0, 156.0)
+    let view = s.h.draw_list.images.add(224u32, 264u32, develop(mountains(COLD, 224u32, 264u32), 224u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 138.0, 16.0, 54.0, 66.0, 5.0)
+    let _ = s.big("Meltwater", 200.0, 14.0)
+    s.own_wave(wave, 200.0, 303.0, 65.0)
+    let play = ovel.player.play_button(mut s.h.tree, NONE, 0u16, theme, 240.0, 62.0, 22.0, true)
+    s.title(play.node, "Pause")
+    s.alive.trip.plays.push(play)
+    let _ = s.heading("On the way too", 140.0, 106.0)
+    s.echo = s.muted("Seven people", 140.0, 118.0)
+    s.own_people(140.0, 138.0, 20.0, 3u64)
+    let _ = s.heading("Boarding", 230.0, 106.0)
+    let _ = s.muted("starts in", 230.0, 116.0)
+    let _ = s.muted("Gate 14", 230.0, 156.0)
+    s.alive.trip.maps.push(map)
+    s.alive.trip.ways.push(way)
+    s.alive.trip.clocks.push(left)
+    s.alive.trip.drives = true
+    s
+}
+
+// ── What it does ─────────────────────────────────────────────────────────────
+
+fn Scene.next_beat(mut s: Scene) {
+    let v = heart(s.alive.trip.beat)
+    s.alive.trip.pulses[0u64].push(mut s.h.tree, v)
+    let at = s.alive.trip.beat + PULSE_S / BEATS_S[s.alive.trip.times % 2u64]
+    s.alive.trip.beat = at - at.floor()
+}
+
+/// The words for the day or the bar that is chosen now.
+fn Scene.tell_choice(mut s: Scene) {
+    for i in 0..s.alive.trip.strips.len() {
+        let k = s.alive.trip.strips[i].chosen
+        let day = s.alive.trip.now
+        s.write(day, DAYS[k])
+        s.say(PLANS[k])
+    }
+    for i in 0..s.alive.trip.picks.len() {
+        let k = s.alive.trip.picks[i].chosen
+        s.alive.talk.morphs[0u64].set(mut s.h.tree, km(KM[k]))
+    }
+    s.moving = true
+}
+
+fn Scene.tell_play(mut s: Scene, i: u64) {
+    let (n, on) = (s.alive.trip.plays[i].node, s.alive.trip.plays[i].on)
+    s.title(n, if on { "Pause" } else { "Play" })
+    if s.alive.trip.waves.is_empty() { s.say(if on { "Playing" } else { "Paused" }) }
+    s.moving = true
+}
+
+fn Scene.tell_round(mut s: Scene, i: u64) {
+    let on = s.alive.trip.rounds[i].on
+    if i == 0u64 { s.say(if on { "You like it" } else { "You do not like it any more" }) }
+    if i == 1u64 { s.say(if on { "You will hear of new ones" } else { "No news of new ones" }) }
+    if i == 2u64 { s.say(if on { "It is kept" } else { "It is not kept" }) }
+    s.moving = true
+}
+
+/// The button beside the part.
+fn Scene.pressed_go(mut s: Scene) {
+    let b = s.alive.trip.go
+    s.alive.trip.times = s.alive.trip.times + 1u64
+    let odd = s.alive.trip.times % 2u64 == 1u64
+    for i in 0..s.alive.trip.clocks.len() {
+        let left = s.alive.trip.clocks[i].left
+        s.alive.trip.clocks[i].set(mut s.h.tree, left + 600.0)
+        s.say("Gate 14, to Bergen, ${s.alive.trip.times}0 minutes late")
+    }
+    for i in 0..s.alive.trip.dots.len() {
+        s.alive.trip.dots[i].set(weeks(if odd { 3u32 } else { 0u32 }))
+        s.write_button(b, if odd { "This year" } else { "Last year" })
+    }
+    for _ in 0..s.alive.trip.pulses.len() {
+        s.alive.talk.morphs[0u64].set(mut s.h.tree, if odd { "134" } else { "67" })
+        s.say(if odd { "beats a minute, on the run" } else { "beats a minute, at rest" })
+        s.write_button(b, if odd { "Rest" } else { "Run" })
+    }
+    for i in 0..s.alive.trip.ways.len() {
+        let at = s.alive.trip.ways[i].value() + 0.25
+        let to: f32 = if at > 1.01 { 0.0 } else { at }
+        s.alive.trip.ways[i].set(to)
+        let left = ((1.0 - to) * 165.0).round().to_u64()
+        s.say(if left == 0u64 { "There" } else { "${left / 60u64} h ${left % 60u64} min to go" })
+        s.write_button(b, if to == 1.0 { "Back" } else { "Fly on" })
+    }
+    for _ in 0..s.alive.trip.maps.len() {
+        s.alive.trip.drives = !odd
+        s.write_button(b, if odd { "Go on" } else { "Stop" })
+    }
+    s.moving = true
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+fn Scene.trip_click(mut s: Scene, n: u32) {
+    if n == NONE { return }
+    for i in 0..s.alive.trip.strips.len() { if s.alive.trip.strips[i].on_click(mut s.h.tree, n) { s.tell_choice() } }
+    for i in 0..s.alive.trip.picks.len() { if s.alive.trip.picks[i].on_click(mut s.h.tree, n) { s.tell_choice() } }
+    for i in 0..s.alive.trip.plays.len() { if s.alive.trip.plays[i].on_click(n) { s.tell_play(i) } }
+    for i in 0..s.alive.trip.rounds.len() { if s.alive.trip.rounds[i].on_click(n) { s.tell_round(i) } }
+    if n == s.alive.trip.go { s.pressed_go() }
+}
+
+fn Scene.trip_key(mut s: Scene, key: u32) -> bool {
+    let f = s.h.input.focused
+    let done = false
+    for i in 0..s.alive.trip.strips.len() { if s.alive.trip.strips[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.alive.trip.picks.len() { if s.alive.trip.picks[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    if done { s.tell_choice() }
+    for i in 0..s.alive.trip.waves.len() { if s.alive.trip.waves[i].on_key(f, key) { done = true } }
+    for i in 0..s.alive.trip.plays.len() {
+        if s.alive.trip.plays[i].on_key(f, key) {
+            s.tell_play(i)
+            done = true
+        }
+    }
+    for i in 0..s.alive.trip.rounds.len() {
+        if s.alive.trip.rounds[i].on_key(f, key) {
+            s.tell_round(i)
+            done = true
+        }
+    }
+    done
+}
+
+/// The pointer is on node `n` now.
+fn Scene.trip_hover(mut s: Scene, n: u32) {
+    for i in 0..s.alive.trip.groups.len() {
+        s.alive.trip.groups[i].on_hover(n)
+        let k = s.alive.trip.groups[i].person_at(n)
+        let all = s.alive.trip.groups[i].people.len()
+        s.say(if k + 1u64 < all { PEOPLE[k].1 } else if k < all { "${PEOPLE.len() - k} more" } else { "Seven people" })
+        s.moving = true
+    }
+}
+
+fn Scene.trip_point(mut s: Scene, x: f32, y: f32) {
+    for i in 0..s.alive.trip.eyes.len() { if x < 0.0 { s.alive.trip.eyes[i].look_ahead() } else { s.alive.trip.eyes[i].look_at(s.h.tree, x, y) } }
+}
+
+/// The place in the sound follows the pointer that holds node `n`.
+fn Scene.trip_seek(mut s: Scene, n: u32) {
+    let x = s.hold_x
+    for i in 0..s.alive.trip.waves.len() {
+        if s.alive.trip.waves[i].node == n {
+            s.alive.trip.waves[i].drag_to(mut s.h.tree, x)
+            s.moving = true
+        }
+    }
+}
+
+fn Scene.is_wave(s: Scene, n: u32) -> bool {
+    for w in s.alive.trip.waves { if w.node == n { return true } }
+    false
+}
+
+fn Scene.trip_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.alive.trip.clocks.len() {
+        if s.alive.trip.clocks[i].tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.trip.clocks[i].take_ended() { s.say("Boarding now") }
+    }
+    for i in 0..s.alive.trip.strips.len() { if s.alive.trip.strips[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.picks.len() { if s.alive.trip.picks[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.dots.len() { if s.alive.trip.dots[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.groups.len() { if s.alive.trip.groups[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.plays.len() { if s.alive.trip.plays[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.rounds.len() { if s.alive.trip.rounds[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.trip.waves.len() {
+        if s.alive.trip.waves[i].tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.trip.plays[0u64].on {
+            if s.alive.trip.waves[i].at.rests() {
+                let to = s.alive.trip.waves[i].at.at + dt / SOUND_S
+                s.alive.trip.waves[i].play_to(mut s.h.tree, if to >= 1.0 { 0.0 } else { to })
+            }
+            moves = true
+        }
+        let at = minutes(s.alive.trip.waves[i].at.at * SOUND_S)
+        let now = s.alive.trip.now
+        s.write(now, at)
+    }
+    if !s.alive.trip.pulses.is_empty() {
+        s.alive.trip.since = s.alive.trip.since + dt
+        while s.alive.trip.since >= PULSE_S {
+            s.alive.trip.since = s.alive.trip.since - PULSE_S
+            s.next_beat()
+        }
+        moves = true
+    }
+    for i in 0..s.alive.trip.eyes.len() {
+        s.alive.trip.rest = s.alive.trip.rest - dt
+        if s.alive.trip.rest <= 0.0 {
+            s.alive.trip.eyes[i].blink_once()
+            s.alive.trip.times = s.alive.trip.times + 1u64
+            s.alive.trip.rest = 1.6 + 2.4 * roll(s.alive.trip.times.to_u32(), 1u32)
+        }
+        let _ = s.alive.trip.eyes[i].tick(mut s.h.tree, dt)
+        moves = true
+    }
+    if s.alive.trip.drives {
+        // The way there takes 45 seconds here, and then begins again.
+        let at = s.alive.trip.gone + dt / 45.0
+        s.alive.trip.gone = at - at.floor()
+        let gone = s.alive.trip.gone
+        for i in 0..s.alive.trip.maps.len() { s.alive.trip.maps[i].jump(mut s.h.tree, gone) }
+        for i in 0..s.alive.trip.ways.len() { s.alive.trip.ways[i].jump(mut s.h.tree, gone) }
+        if s.alive.trip.ways.is_empty() { s.say("${((1.0 - gone) * 18.0).ceil().to_u64()} min to go") }
+        moves = true
+    }
+    for i in 0..s.alive.trip.ways.len() { if s.alive.trip.ways[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

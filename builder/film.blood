@@ -7,6 +7,9 @@ namespace ovel_site
 /// Frames a second, and for cards in depth, where every pixel moves.
 const FPS: u32 = 20u32
 const DEPTH_FPS: u32 = 14u32
+/// A map that moves slowly shows its steps sooner.
+const MAP_FPS: u32 = 30u32
+const MAPS: [str; 2] = ["route-map", "trip"]
 /// The scenes with photographs that move: at fewer frames their films are
 /// not many times larger than the others.
 const PHOTOS: [str; 2] = ["carousel", "opening-card"]
@@ -68,7 +71,7 @@ pub fn film(name: str) -> Option<Film> {
     if players.is_empty() { return .None }
     let .Ok(p) = try { players.pop()? } else { return .None }
     let deep = s.h.tree.zoom == ovel_app.DEPTH_ZOOM
-    let fps = if deep || name == PHOTOS[0u64] || name == PHOTOS[1u64] { DEPTH_FPS } else { FPS }
+    let fps = if deep || name == PHOTOS[0u64] || name == PHOTOS[1u64] { DEPTH_FPS } else if name == MAPS[0u64] || name == MAPS[1u64] { MAP_FPS } else { FPS }
     let (w, h) = (2u32 * ovel_app.SCENE_W, 2u32 * ovel_app.SCENE_H)
     let f = (s.pixels_w() / w).to_i32()
     let small = Vec.filled<u32>((w * h).to_u64(), 0u32)
@@ -187,7 +190,35 @@ fn palette(frames: Vec<Frame>) -> (Vec<u32>, Vec<u8>) {
         if d > 150i32 { bad = bad + count[b].to_u64() }
     }
     if bad * 12u64 > all { return ([], []) }
+    if keyed.len() > 255u64 { spread(keyed, count, mean, mut colors, mut number) }
     (colors, number)
+}
+
+/// How many colors are the most frequent ones. A map that moves would take
+/// all of them, and leave the picture beside it in steps of grey.
+const FREQUENT: u64 = 150u64
+
+/// Give the places after the `FREQUENT` ones to the boxes that are the
+/// furthest from any color, by how often they show.
+fn spread(keyed: [u64], count: [u32], mean: [u32], mut colors: Vec<u32>, mut number: Vec<u8>) {
+    let n = keyed.len()
+    let off = Vec.filled<i32>(n, 1000000i32)
+    let near = Vec.filled<u8>(n, 0u8)
+    for k in 0..255u64 {
+        if k >= FREQUENT {
+            let (worst, most) = (0u64, 0u64)
+            for i in 0..n {
+                let v = off[i].to_u64() * count[keyed[i] & 0xFFFFFu64].to_u64()
+                if v > most { most = v; worst = i }
+            }
+            colors[k] = mean[keyed[worst] & 0xFFFFFu64]
+        }
+        for i in 0..n {
+            let e = far(colors[k], mean[keyed[i] & 0xFFFFFu64])
+            if e < off[i] { off[i] = e; near[i] = (k + 1u64).to_u8() }
+        }
+    }
+    for i in 0..n { number[keyed[i] & 0xFFFFFu64] = near[i] }
 }
 
 /// The color that no scene has: in a film without a palette it is "as it was".
