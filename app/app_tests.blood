@@ -205,3 +205,11 @@ test "the line at the foot has room for what it says" {
     assert s.h.tree.text_str(s.echo) == "Bold, Code"
     assert s.h.tree.w[s.echo.to_u64()] >= ovel.widgets.text_width(s.h.tree, "Bold, Code")
 }
+
+test "a split pane's handle keeps up with a drag of many small steps" {
+    let s = ovel_app.make("split-pane")
+    let handle = s.splits[0u64].handle
+    let from = s.h.tree.x[handle.to_u64()]
+    for _ in 0..80u64 { let _ = s.drag(handle, 0.5, 0.0) }
+    assert std.f32.abs(s.h.tree.x[handle.to_u64()] - from - 40.0) <= 1.0
+}
