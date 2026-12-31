@@ -1206,13 +1206,16 @@ pub fn Scene.animating(s: Scene) -> bool {
 
 /// Milliseconds to the next tick: a roll or a slide takes a quarter of a
 /// second, so it needs every frame, and the rest does with fewer.
-pub fn Scene.pace(s: Scene) -> i64 { if s.moving { 16i64 } else { 40i64 } }
+pub fn Scene.pace(s: Scene) -> i64 {
+    if !s.moving { return 40i64 }
+    if s.h.tree.zoom == DEPTH_ZOOM { 8i64 } else { 16i64 }
+}
 
 /// Seconds that pass from one tick to the next. The page tells no time, so
 /// this is the wait and, for cards in depth, about what a frame of them takes.
 pub fn Scene.beat_s(s: Scene) -> f32 {
     let wait = s.pace().to_f32() / 1000.0
-    if s.h.tree.zoom == DEPTH_ZOOM { wait + 0.018 } else { wait }
+    if s.h.tree.zoom == DEPTH_ZOOM { wait + 0.016 } else { wait }
 }
 
 /// Move the scene on by `dt` seconds. True when something changed.
