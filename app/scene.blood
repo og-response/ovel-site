@@ -1215,7 +1215,7 @@ pub fn Scene.pace(s: Scene) -> i64 {
 /// this is the wait and, for cards in depth, about what a frame of them takes.
 pub fn Scene.beat_s(s: Scene) -> f32 {
     let wait = s.pace().to_f32() / 1000.0
-    if s.h.tree.zoom == DEPTH_ZOOM { wait + 0.016 } else { wait }
+    if s.h.tree.zoom == DEPTH_ZOOM { wait + 0.01 } else { wait }
 }
 
 /// Move the scene on by `dt` seconds. True when something changed.
