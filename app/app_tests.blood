@@ -31,10 +31,24 @@ test "the scenes draw in Inter, and no label is cut" {
     assert cut == ""
 }
 
-test "the code on the text page adds a fallback font" {
-    let .Some(f) = ovel_app.with_fallback(ovel_app.inter(), ovel_app.inter()) else { assert false; return }
-    assert !f.is_bitmap() && f.fallbacks.len() == 1u64
-    assert ovel_app.with_fallback(ovel_app.inter(), []) is .None
+test "the text scene has a glyph for each character, those of its fallback font too" {
+    let s = ovel_app.make("text")
+    let t = s.h.tree
+    let inter = ovel_app.face()
+    let missing = ""
+    let japanese: u64 = 0u64
+    for i in 0..t.len() {
+        if !t.has_text(i.to_u32()) { continue }
+        let b: [u8] = t.text_str(i.to_u32())
+        let at: u64 = 0u64
+        while at < b.len() {
+            let c = ovel.text.decode_at(b, at)
+            if t.fonts[0u64].glyph(c) == 0u32 { missing = "${missing} ${c}" }
+            if inter.glyph(c) == 0u32 { japanese = japanese + 1u64 }
+            at = ovel.text.next_char(b, at)
+        }
+    }
+    assert missing == "" && japanese == 13u64
 }
 
 test "the home scenes build and the feed streams a reply" {
