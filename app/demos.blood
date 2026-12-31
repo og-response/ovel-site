@@ -25,6 +25,7 @@ pub fn demos() -> Vec<Demo> {
         demo("switch", "Switch", "Input", "A track and a knob for a setting that applies at once."),
         demo("radio-group", "Radio group", "Input", "One choice of a few. The arrow keys move the choice."),
         demo("slider", "Slider", "Input", "A value between two ends: drag the thumb or use the arrow keys."),
+        demo("waveform", "Waveform", "Input", "The wave of a sound with the place where it plays. Drag it to be elsewhere; only the bars at that place are written."),
         demo("number-field", "Number field", "Input", "A number with steps, kept between a minimum and a maximum."),
         demo("toggle-group", "Toggle group", "Input", "Choices in one track, any number of them on."),
         demo("rating", "Rating", "Input", "Stars that light up to the pointer. The arrow keys and digits set it too."),
@@ -37,10 +38,13 @@ pub fn demos() -> Vec<Demo> {
         demo("combobox", "Combobox", "Input", "A text field that suggests the options that contain what you type."),
         demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
+        demo("day-strip", "Day strip", "Input", "The days of a week in a row, by a real calendar. A pill slides to the chosen one."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
         demo("work-button", "Work button", "Input", "A button that shows how its work goes: an arc while it runs, then a check mark or a cross."),
         demo("hold-button", "Hold button", "Input", "For what can not be undone: hold it until it is full, or press Enter twice."),
         demo("raised-button", "Raised button", "Input", "It stands out of the page like a key, goes down on the side that is pressed and springs back."),
+        demo("play-button", "Play button", "Input", "A round button that plays and pauses. Its triangle turns into two bars."),
+        demo("round-toggle", "Round toggle", "Input", "A round button with an icon that stays pressed. The icon hops when it changes."),
         demo("drum", "Drum", "Input", "A drum with options, for an hour or a size. It always stops at a whole one."),
         demo("prompt-box", "Prompt box", "Input", "Where one writes to an assistant. It grows with its lines, holds files, and two lights run round it while the assistant works."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
@@ -65,6 +69,7 @@ pub fn demos() -> Vec<Demo> {
         demo("pointer-effects", "Pointer effects", "Overlay", "A trail behind the pointer, a ring that goes round what can be pressed, and sparks at a click. None of them takes a press."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
+        demo("avatar-group", "Avatar group", "Display", "A few people as faces that lie over each other, and how many more there are. The one under the pointer goes up."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
         demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
         demo("glass", "Frosted glass", "Display", "A pane that blurs what is behind it. The blur is made again only when something behind the pane changes."),
@@ -87,6 +92,8 @@ pub fn demos() -> Vec<Demo> {
         demo("decode-text", "Decode text", "Display", "A line whose letters run through others until each is found."),
         demo("morph-text", "Morph text", "Display", "A line that turns into another. The letters that both have glide to their new places."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
+        demo("countdown", "Countdown", "Display", "The time that is left. Only the digits that change roll, and between two seconds nothing is written."),
+        demo("eyes", "Eyes", "Display", "Two eyes that look at the pointer and blink."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in eight themes."),
         demo("busy-card", "Busy card", "Display", "A light runs round the card while something is on its way, such as an answer or a build."),
         demo("thinking-steps", "Thinking steps", "Display", "What an assistant does before it answers, step by step. At the end the list folds up under its title."),
@@ -104,6 +111,11 @@ pub fn demos() -> Vec<Demo> {
         demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
         demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
         demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
+        demo("pick-bars", "Bars to pick", "Data", "A few bars with names, of which one is picked. Other values glide in."),
+        demo("dot-columns", "Dot columns", "Data", "Weeks as columns of dots. The dots are drawn once, and a change only covers more or less of them."),
+        demo("pulse-line", "Pulse line", "Data", "A line that is written on all the time, as beside a bed in a hospital. What is old fades before its head."),
+        demo("journey", "Journey", "Data", "A way as a bow with a mark that leans as it goes. What is ahead is dashes."),
+        demo("route-map", "Route map", "Data", "A small map that follows a route. On the way the whole map moves as one layer, however large it is."),
         demo("chat", "Chat", "Data", "Messages that stay at the newest one, or where you read. Answers come word by word."),
         demo("code-editor", "Code editor", "Data", "A field for code: colors, line numbers, indents, pairs of brackets and undo. Only the lines in view have nodes."),
         demo("diff", "Diff", "Data", "What changed between two texts, down to the words. Lines far from a change fold into a row that opens."),
@@ -113,6 +125,7 @@ pub fn demos() -> Vec<Demo> {
         demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
         demo("assistant", "Assistant", "Data", "A question, the steps, an answer that comes in word by word, and the box for the next question, in one scene."),
         demo("dashboard", "Dashboard", "Data", "Cards that show one thing at a glance: a ring, a dial to turn, a counter, a small chart and levels. New values glide in."),
+        demo("trip", "On the way", "Data", "A map, a journey, a sound, the people and the time that is left, in one scene."),
     ]
 }
 
@@ -218,6 +231,19 @@ fn build(slug: str) -> Scene {
     if slug == "morph-text" { return d_morph_text() }
     if slug == "pointer-effects" { return d_pointer_effects() }
     if slug == "assistant" { return d_assistant() }
+    if slug == "countdown" { return d_countdown() }
+    if slug == "day-strip" { return d_day_strip() }
+    if slug == "pick-bars" { return d_pick_bars() }
+    if slug == "dot-columns" { return d_dot_columns() }
+    if slug == "avatar-group" { return d_avatar_group() }
+    if slug == "eyes" { return d_eyes() }
+    if slug == "waveform" { return d_waveform() }
+    if slug == "play-button" { return d_play_button() }
+    if slug == "round-toggle" { return d_round_toggle() }
+    if slug == "pulse-line" { return d_pulse_line() }
+    if slug == "journey" { return d_journey() }
+    if slug == "route-map" { return d_route_map() }
+    if slug == "trip" { return d_trip() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }

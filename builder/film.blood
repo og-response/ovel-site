@@ -187,7 +187,35 @@ fn palette(frames: Vec<Frame>) -> (Vec<u32>, Vec<u8>) {
         if d > 150i32 { bad = bad + count[b].to_u64() }
     }
     if bad * 12u64 > all { return ([], []) }
+    if keyed.len() > 255u64 { spread(keyed, count, mean, mut colors, mut number) }
     (colors, number)
+}
+
+/// How many colors are the most frequent ones. A map that moves would take
+/// all of them, and leave the picture beside it in steps of grey.
+const FREQUENT: u64 = 150u64
+
+/// Give the places after the `FREQUENT` ones to the boxes that are the
+/// furthest from any color, by how often they show.
+fn spread(keyed: [u64], count: [u32], mean: [u32], mut colors: Vec<u32>, mut number: Vec<u8>) {
+    let n = keyed.len()
+    let off = Vec.filled<i32>(n, 1000000i32)
+    let near = Vec.filled<u8>(n, 0u8)
+    for k in 0..255u64 {
+        if k >= FREQUENT {
+            let (worst, most) = (0u64, 0u64)
+            for i in 0..n {
+                let v = off[i].to_u64() * count[keyed[i] & 0xFFFFFu64].to_u64()
+                if v > most { most = v; worst = i }
+            }
+            colors[k] = mean[keyed[worst] & 0xFFFFFu64]
+        }
+        for i in 0..n {
+            let e = far(colors[k], mean[keyed[i] & 0xFFFFFu64])
+            if e < off[i] { off[i] = e; near[i] = (k + 1u64).to_u8() }
+        }
+    }
+    for i in 0..n { number[keyed[i] & 0xFFFFFu64] = near[i] }
 }
 
 /// The color that no scene has: in a film without a palette it is "as it was".

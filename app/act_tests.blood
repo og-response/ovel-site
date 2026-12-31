@@ -147,3 +147,38 @@ test "the buttons of the moving background go through all twelve and round" {
     let _ = s.tick(0.05)
     assert s.h.tree.shown(s.alive.skies[1u64].node) && !s.h.tree.shown(s.alive.skies[0u64].node)
 }
+
+test "a day, a bar and the button beside a part say what they are for" {
+    let s = make("day-strip")
+    let sat = s.alive.trip.strips[0u64].days[5u64].cell
+    s.click(sat)
+    std.test.assert_eq("plan", s.h.tree.text_str(s.echo), "Walk to the glacier")
+    assert s.focus(sat) && s.key(ovel.input.KEY_RIGHT, 0u8)
+    std.test.assert_eq("day", s.h.tree.text_str(s.alive.trip.now), "Sunday")
+    let c = make("countdown")
+    let go = c.alive.trip.go
+    c.click(go)
+    assert c.alive.trip.clocks[0u64].left > 5600.0
+    let j = make("journey")
+    let on = j.alive.trip.go
+    for _ in 0..3u64 { j.click(on) }
+    std.test.assert_eq("way", j.h.tree.text_str(j.echo), "There")
+}
+
+test "the sound goes on while it plays, and a drag takes it elsewhere" {
+    let s = make("waveform")
+    let (wave, play) = (s.alive.trip.waves[0u64].node, s.alive.trip.plays[0u64].node)
+    let from = s.alive.trip.waves[0u64].value()
+    run_for(mut s, 1.0)
+    let at = s.alive.trip.waves[0u64].value()
+    assert at > from
+    s.click(play)
+    run_for(mut s, 1.0)
+    std.test.assert_eq("paused", s.alive.trip.waves[0u64].value(), at)
+    s.press_plane(wave, 0.5, 0.5)
+    let _ = s.drag(wave, 0.25 * s.h.tree.w[wave.to_u64()], 0.0)
+    s.release(wave)
+    assert std.f32.abs(s.alive.trip.waves[0u64].value() - 0.75) < 0.01
+    let _ = s.tick(0.02)
+    std.test.assert_eq("time", s.h.tree.text_str(s.alive.trip.now), "2:46")
+}
