@@ -4,12 +4,12 @@
 # Needs blood, wasm-ld from LLVM, and git. It fetches two things at pinned
 # revs: the blood-web runtime files (keep WEB equal to the rev of blood-web
 # in */package.blood) and Ovel (keep OVEL equal to the rev of ovel in
-# */package.blood): its README gives the compare and guide pages, and the
+# */package.blood): its docs give the guide and compare pages, and the
 # home page counts its tests.
 set -e
 cd "$(dirname "$0")"
 WEB=84b98590412bd3a321cf437b4eb7f6838eec04ff
-OVEL=6b35a5ceb21732c53fda090738b46e3b67c78caf
+OVEL=eec4875f0f7229d14dd3cbfa05711a34ea02cc27
 fetch() {
   if [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" != "$3" ]; then
     rm -rf "$1"

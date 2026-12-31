@@ -1,6 +1,6 @@
 /// Builds the site into dist. Run from the repository root after build.sh
 /// has built the island and fetched the blood-web runtime and Ovel, whose
-/// README gives the compare and guide pages and whose tests are counted.
+/// docs give the guide and compare pages and whose tests are counted.
 namespace ovel_site
 
 const OUT: str = "dist"
@@ -73,10 +73,10 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let fast = site.add_asset("ovel-fast.mp4", "film/web/ovel-fast.mp4")?
     let fast_poster = site.add_asset("ovel-fast.jpg", "film/web/fast.jpg")?
     let src = "${std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/alive.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/helper.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/trip.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/room.blood")?)}"
-    // Ovel's README, at the rev the packages pin: the compare and guide pages
-    // are its sections, so the site and the README cannot disagree.
-    // Its line about this site is left out: the guide has a section of its own.
-    let readme = without_site(std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/README.md")?))
+    // Ovel's own docs, at the rev the packages pin, give the guide and compare
+    // pages, so the site and the repository cannot disagree.
+    let how = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/docs/guide.md")?)
+    let numbers = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/docs/benchmarks.md")?)
 
     let demos = ovel_app.demos()
     let stills: Vec<str> = []
@@ -112,23 +112,17 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         wasm_kb: (std.sys.Fs.read(WASM)?.len() + 512u64) / 1024u64,
     }
 
-    site.add_html("/", home(c, readme))
+    site.add_html("/", home(c, numbers))
     site.add_html("/components/", index(c))
     for i in 0..c.demos.len() {
         site.add_html("/components/${c.demos[i].slug}/", component(c, i))
     }
-    site.add_html("/compare/", compare(c, readme))
-    site.add_html("/guide/", guide(c, readme))
+    site.add_html("/compare/", compare(c, numbers))
+    site.add_html("/guide/", guide(c, how))
     site.add_html("/404.html", missing(c), web_build.PageOptions { in_sitemap: false })
-    site.add_raw("llms.txt", llms(c, readme))
+    site.add_raw("llms.txt", llms(c, how, numbers))
     let report = site.build()?
     std.sys.Stdio.write_out(report.format_table())?
-}
-
-fn without_site(readme: str) -> str {
-    let out = ""
-    for l in readme.split("\n") { if !l.starts_with("- **Site**") { out = "${out}${l}\n" } }
-    out
 }
 
 /// The `test` blocks in the `.blood` files under `dir`, hidden folders left out.
