@@ -1,0 +1,12 @@
+/// Draws the film about speed: every frame of it is a frame of Ovel, on the CPU.
+Package {
+    name: "ovel_fast"
+    src: "."
+    entry: "ovel_fast.main"
+    caps: [.Fs, .Env]
+    test_caps: []
+    deps: [
+        Dep { name: "ovel_app", caps: [] }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "6b35a5ceb21732c53fda090738b46e3b67c78caf" } }
+    ]
+}
