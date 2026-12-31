@@ -78,7 +78,7 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Live
         v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
-        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "cards", "dock", "effects", "chart", "color"], ["live-settings", "live-feed", "live-cards", "live-dock", "live-effects", "live-chart", "live-color"])))
+        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "cards", "dock", "code", "effects", "chart", "color"], ["live-settings", "live-feed", "live-cards", "live-dock", "live-code", "live-effects", "live-chart", "live-color"])))
         v.html(web.Html.trusted(panel_open("live", "live-settings", true)))
         live(mut v, c, "settings")
         v.html(web.Html.trusted("<p class='cap'>every control in one scene. a click on the checkbox writes a few instances and repaints its box alone.</p></div>"))
@@ -91,6 +91,9 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(panel_open("live", "live-dock", false)))
         live(mut v, c, "dock")
         v.html(web.Html.trusted("<p class='cap'>drag a tab to a side of another panel, or a gap between two. the line below is what an app saves to put the panels back.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-code", false)))
+        live(mut v, c, "code-editor")
+        v.html(web.Html.trusted("<p class='cap'>type in it. a line is one node with its colors in it, and only the lines in view have nodes. after escape, tab leaves the editor. copy and cut do not work on this page.</p></div>"))
         v.html(web.Html.trusted(panel_open("live", "live-effects", false)))
         live(mut v, c, "effects")
         v.html(web.Html.trusted("<p class='cap'>the right card fades as a group: its children do not show through each other, and the fade rewrites one instance.</p></div>"))
@@ -110,7 +113,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Components
-        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a chat, a dock, cards in depth and letters that move.</p><p>each page runs the part live, with the code that builds it.</p>")))
+        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a chat, a dock, a code editor, a diff, cards in depth and letters that move.</p><p>each page runs the part live, with the code that builds it.</p>")))
         let grid = "<div class='thumbs'>"
         for i in 0..c.demos.len() {
             let d = c.demos[i]

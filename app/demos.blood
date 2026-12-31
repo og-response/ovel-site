@@ -83,6 +83,8 @@ pub fn demos() -> Vec<Demo> {
         demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
         demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
         demo("chat", "Chat", "Data", "Messages that stay at the newest one, or where you read. Answers come word by word."),
+        demo("code-editor", "Code editor", "Data", "A field for code: colors, line numbers, indents, pairs of brackets and undo. Only the lines in view have nodes."),
+        demo("diff", "Diff", "Data", "What changed between two texts, down to the words. Lines far from a change fold into a row that opens."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
         demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
@@ -166,6 +168,8 @@ fn build(slug: str) -> Scene {
     if slug == "dock" { return d_dock() }
     if slug == "sidebar" { return d_sidebar() }
     if slug == "chat" { return d_chat() }
+    if slug == "code-editor" { return d_code_editor() }
+    if slug == "diff" { return d_diff() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -1387,6 +1391,111 @@ fn d_chat() -> Scene {
     s.areas.push(false)
     let send = s.button("Send", 280.0, 158.0)
     s.act(send, ACT_SEND, 0i64)
+    s
+}
+
+const LOOM: str = "/// Weave the frame: only what changed.
+pub fn weave(mut w: Loom, t: Tree) -> u64 {
+    let threads = 0u64
+    for id in t.dirty {
+        let row = t.rows[id]
+        if row.hidden { continue }
+        // A row keeps its place in the cloth.
+        w.shuttle.pass(row, 0xE11D48)
+        threads = threads + 1u64
+    }
+    w.beam.turn(threads)
+    threads
+}
+
+/// The loom has one shuttle,
+/// and it never stops.
+pub struct Loom {
+    shuttle: Shuttle
+    beam: Beam
+    speed: f32
+}
+"
+
+fn d_code_editor() -> Scene {
+    let s = blank("code-editor", SCENE_W, SCENE_H)
+    s.with_code_font()
+    let theme = s.theme
+    let code = LOOM
+    // sample: code-editor
+    let editor = ovel.editor.code_editor(mut s.h.tree, NONE, 0u16, theme, "blood", code, 8.0, 8.0, 304.0, 150.0)
+    // end
+    s.title(editor.view, "Code. Tab indents; after Escape it leaves the field")
+    s.editors.push(move editor)
+    s.echo = s.muted("", 8.0, 163.0)
+    s
+}
+
+const PATTERN_OLD: str = "use std::fs;
+use std::io;
+
+/// Reads the pattern at `path`.
+pub fn pattern(path: &str) -> io::Result<Pattern> {
+    let text = fs::read_to_string(path)?;
+    let rows = text.lines().map(row).collect();
+    Ok(Pattern { rows, repeat: 1 })
+}
+
+fn row(line: &str) -> Row {
+    let mut row = Row::default();
+    for sign in line.chars() {
+        row.push(sign == '#');
+    }
+    row
+}
+
+pub struct Pattern {
+    rows: Vec<Row>,
+    repeat: u32,
+}
+"
+const PATTERN_NEW: str = "use std::fs;
+use std::io;
+
+/// Reads the pattern at `path`, `repeat` times.
+pub fn pattern(path: &str, repeat: u32) -> io::Result<Pattern> {
+    let text = fs::read_to_string(path)?;
+    let rows = text.lines().map(row).collect();
+    Ok(Pattern { rows, repeat })
+}
+
+fn row(line: &str) -> Row {
+    line.chars().map(|sign| sign == '#').collect()
+}
+
+pub struct Pattern {
+    rows: Vec<Row>,
+    repeat: u32,
+    selvage: bool,
+}
+"
+
+fn d_diff() -> Scene {
+    let s = blank("diff", SCENE_W, SCENE_H)
+    s.with_code_font()
+    let theme = s.theme
+    let (before, after) = (PATTERN_OLD, PATTERN_NEW)
+    // sample: diff
+    let one = ovel.diff.diff(mut s.h.tree, NONE, 0u16, theme, "rust", before, after, false, 8.0, 8.0, 304.0, 146.0)
+    one.set_context(mut s.h.tree, 1u64)
+    let two = ovel.diff.diff(mut s.h.tree, NONE, 0u16, theme, "rust", before, after, true, 8.0, 8.0, 304.0, 146.0)
+    // end
+    two.set_context(mut s.h.tree, 1u64)
+    s.h.tree.set_visible(two.view, false)
+    let (gone, new) = one.changed_lines()
+    for v in [one.view, two.view] { s.title(v, "Changes, drag to scroll. ${gone} lines removed, ${new} added") }
+    s.diffs.push(move one)
+    s.diffs.push(move two)
+    let next = s.button("Next change", 8.0, 160.0)
+    s.act(next, ACT_CHANGE, 0i64)
+    let split = s.button("Side by side", 74.0, 160.0)
+    s.act(split, ACT_SPLIT, 0i64)
+    let _ = s.muted("${gone} lines removed, ${new} added", 150.0, 162.0)
     s
 }
 
