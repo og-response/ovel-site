@@ -16,6 +16,13 @@ pub fn readme_section(readme: str, title: str) -> str {
     out
 }
 
+/// `md` with each `###` heading one level down, for a section under an h3.
+fn deeper(md: str) -> str {
+    let out = ""
+    for l in md.split("\n") { out = if l.starts_with("### ") { "${out}#${l}\n" } else { "${out}${l}\n" } }
+    out
+}
+
 /// The README without the sections the compare page shows.
 fn guide_text(readme: str) -> str {
     let lines = readme.split("\n")
@@ -98,7 +105,7 @@ pub fn compare(c: Ctx, readme: str) -> str {
     let ui_heap_vals: Vec<Vec<f64>> = []
     if ui_heap.len() > 1u64 { ui_heap_vals.push([cell_num(ui_heap[1u64][2u64]), cell_num(ui_heap[1u64][3u64])]) }
     charts_ui = "${charts_ui}${bar_chart("ui-heap", "memory to the first frame", "heap bytes from creating the window to the end of its first frame. less is better.", ["ovel", "pkg/ui"], ["window"], ui_heap_vals, "KB", "less")}"
-    let model = md.to_html(readme_section(readme, "Ovel vs a model of full rebuild"))
+    let model = md.to_html(deeper(readme_section(readme, "Ovel vs a model of full rebuild")))
     web.page(head(c, "Compare: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/compare/")))
         v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>measured on one pc against <mark>organza</mark>, a retained gpu framework in rust, and against blood's own pkg/ui; compared in kind with bamboui, egui and dear imgui.</p><nav class='jump' aria-label='Sections'><a href='#organza'>organza</a><a href='#pkg-ui'>pkg/ui</a><a href='#kind'>in kind</a><a href='#bamboui'>bamboui</a><a href='#numbers'>every number</a></nav></header>"))
@@ -106,7 +113,7 @@ pub fn compare(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<section id='pkg-ui'><h2>ovel vs blood pkg/ui</h2>${charts_ui}</section>"))
         v.html(web.Html.trusted("<section id='kind'><h2>in kind</h2>${OTHERS}<p class='cap'>how each framework works, from its source and docs; only ovel, organza and pkg/ui were run here.</p></section>"))
         v.html(web.Html.trusted("<section id='bamboui'><h2>ovel and bamboui</h2>${md.to_html(bam_md)}</section>"))
-        v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs organza</h3>${md.to_html(org_md)}<h3>ovel vs blood pkg/ui</h3>${md.to_html(ui_md)}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
+        v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs organza</h3>${md.to_html(deeper(org_md))}<h3>ovel vs blood pkg/ui</h3>${md.to_html(deeper(ui_md))}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
         v.html(web.Html.trusted(foot(c)))
     }
 }
