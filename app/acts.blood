@@ -111,6 +111,15 @@ pub fn script(name: str) -> Vec<str> {
         "journey" => "click Fly on|wait 1|click Fly on|wait 1|click Fly on|wait 1.2|away",
         "route-map" => "wait 4.4|click Stop|wait 0.6|click Go on|wait 1.4|away",
         "trip" => "wait 1|to Mira|wait 0.4|to Sven|wait 0.4|at 238 49|drag 282 49|wait 0.6|click Pause|wait 0.6|click Play|wait 0.8|away",
+        "time-field" => "tap 96 43|type 0915|wait 0.6|tap 160 61|tap 160 61|wait 0.6|away",
+        "shortcut-field" => "click Search|wait 0.9|key ctrl+shift+f|wait 1|click No shortcut for New|wait 0.9|away",
+        "multi-select" => "click Add|wait 0.4|type mi|wait 0.4|key Enter|wait 0.4|click Rob|wait 0.6|key Escape|click Remove Sven|wait 0.8|away",
+        "toolbar" => "click Lock|wait 0.6|click Star|wait 0.6|click New|wait 0.6|click Star|wait 0.4|away",
+        "status-bar" => "click Note|type  The kettle took eleven minutes.|wait 0.8|away",
+        "description-list" => "click Move on|wait 1.1|click Move on|wait 1|away",
+        "panes" => "click Packing|wait 0.6|click Trail|wait 0.4|to The line|drag 136 60|wait 0.6|drag 70 60|wait 0.6|away",
+        "app-window" => "click Trail|wait 0.7|click Lock|wait 0.5|click Bread|wait 0.4|to The line|drag 160 90|wait 0.6|away",
+        "settings-page" => "click Restore|wait 0.5|click Search|type silence|wait 1.3|key Escape|wait 0.6|click Look|wait 0.8|away",
         _ => "",
     }
     if steps.is_empty() { return [] }

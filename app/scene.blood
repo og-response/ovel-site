@@ -58,6 +58,9 @@ pub const T_PAN: u8 = 13u8
 pub const T_SLIDE: u8 = 14u8
 /// A button that goes down where it is pressed.
 pub const T_KEY: u8 = 15u8
+/// A field for a time: the page's own field takes what is typed, and a press
+/// asks where it was.
+pub const T_TIME: u8 = 16u8
 
 @derive(Copy)
 pub struct Action {
@@ -449,7 +452,8 @@ pub fn Scene.after_input(mut s: Scene) {
     let f = s.h.input.focused
     // A field shows by its caret and its edge that it has the focus.
     let k = s.kind_of(f)
-    let bare = s.quiet || s.is_covered() || k == T_TEXT || k == T_AREA || k == T_CODE
+    let bare = s.quiet || s.is_covered() || k == T_TEXT || k == T_AREA || k == T_CODE || k == T_TIME
+    s.room_focus(f)
     for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if bare { NONE } else { f }) }
     for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
@@ -967,6 +971,10 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     let f = s.h.input.focused
     let done = false
     s.aimed = false
+    if s.room_chord(key, mods) {
+        s.after_input()
+        return true
+    }
     if s.chats.len() > 0u64 && key == ovel.input.KEY_ENTER && f == s.inputs[0u64].box_id {
         s.send()
         s.after_input()
@@ -1136,6 +1144,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
 pub fn Scene.text(mut s: Scene, n: u32, typed: str) -> bool {
     s.h.input.focus(n)
     if s.editors.len() > 0u64 && s.editors[0u64].view == n { return s.code_text(n, typed) }
+    if s.is_tag_field(n) { return s.tag_text(n, typed) }
     // A code reads "407-131" in the page's field; only its digits count.
     let is_code = s.codes.len() > 0u64
     let value = if is_code { digits_of(typed) } else { typed.clone() }
@@ -1208,6 +1217,7 @@ fn Scene.content_of(s: Scene, n: u32) -> str {
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].field.content() } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return grouped_code(s.codes[i].code()) } }
     if s.is_ask(n) { return s.alive.talk.asks[0u64].words() }
+    if s.is_room_field(n) { return s.room_content(n) }
     ""
 }
 
@@ -1220,6 +1230,7 @@ fn Scene.key_to(mut s: Scene, n: u32, key: u32) -> bool {
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
     if s.is_ask(n) { return s.talk_key(key) }
+    if s.is_room_field(n) { return s.room_key(key) }
     false
 }
 
@@ -1229,6 +1240,7 @@ fn Scene.type_to(mut s: Scene, n: u32, text: str) -> bool {
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_text(mut s.h.tree, n, text) } }
+    if s.is_room_field(n) { return s.room_text(n, text) }
     if s.is_ask(n) {
         s.moving = true
         return s.alive.talk.asks[0u64].on_text(mut s.h.tree, n, text)
@@ -1338,7 +1350,8 @@ pub fn Scene.let_go(mut s: Scene, n: u32) {
 /// The place at (`fx`, `fy`) of node `n`, in units.
 fn Scene.spot(s: Scene, n: u32, fx: f32, fy: f32) -> (f32, f32) {
     let k = n.to_u64()
-    (s.h.tree.x[k] + fx * s.h.tree.w[k], s.h.tree.y[k] + fy * s.h.tree.h[k])
+    let (mx, my) = s.moved_by(n)
+    (s.h.tree.x[k] - mx + fx * s.h.tree.w[k], s.h.tree.y[k] - my + fy * s.h.tree.h[k])
 }
 
 fn Scene.point_to(mut s: Scene, x: f32, y: f32) {
@@ -1704,16 +1717,18 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
         if t.w[i] <= 0.0 || t.h[i] <= 0.0 { continue }
         if s.trees.len() > 0u64 && contains(s.trees[0u64].chevrons, id) && !folds(s.trees[0u64], id) { continue }
         let kind = s.kind_of(id)
-        let value = if kind == T_TEXT || kind == T_AREA || kind == T_CODE { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
+        let value = if kind == T_TEXT || kind == T_AREA || kind == T_CODE || kind == T_TIME { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else if s.awaits_keys(id) { "waits" } else { "" }
         // A finger needs more than a gap or a small cross.
-        let pad = if s.docks.len() > 0u64 && tab_or_gap(s.docks[0u64], id) != T_GRAB { 2.0 } else { 0.0 }
+        let pad = if s.docks.len() > 0u64 && tab_or_gap(s.docks[0u64], id) != T_GRAB { 2.0 } else if s.is_cross(id) { 2.5 } else { 0.0 }
         // A folded sidebar cuts its rows.
         let w = if s.sides.len() > 0u64 && s.sides[0u64].index_of(id) < s.places_of.len() { std.f32.min(t.w[i], s.sides[0u64].width_now() - 8.0) } else { t.w[i] }
+        let (mx, my) = s.moved_by(id)
+        let w = std.f32.min(w, s.cut_at(id) - t.x[i] + mx)
         out.push(Target {
             node: id
             kind
-            x: t.x[i] - pad
-            y: t.y[i] - pad
+            x: t.x[i] - mx - pad
+            y: t.y[i] - my - pad
             w: w + 2.0 * pad
             h: t.h[i] + 2.0 * pad
             label: label_of(s, id)
@@ -1778,7 +1793,7 @@ pub fn Scene.is_code(s: Scene, n: u32) -> bool {
 /// A press on node `n` gives it the page's focus, for the keys.
 pub fn Scene.wants_focus(s: Scene, n: u32) -> bool {
     let k = s.kind_of(n)
-    s.is_code(n) || k == T_PAN || k == T_SLIDE
+    s.is_code(n) || k == T_PAN || k == T_SLIDE || k == T_TIME
 }
 
 /// What node `n` of a dock is to the page: a tab, a gap, or a mere button.

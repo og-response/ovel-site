@@ -1,12 +1,12 @@
 namespace ovel_app
 
-/// What is wrong with the scripts of one part of the scenes in four: a part
+/// What is wrong with the scripts of one part of the scenes in eight: a part
 /// they do not find, a picture that stays the same, or no end.
 fn wrong_scripts(part: u64) -> str {
     let bad = ""
     let all = demos()
     for i in 0..all.len() {
-        if i % 4u64 != part { continue }
+        if i % 8u64 != part { continue }
         let d = all[i]
         let s = make(d.slug)
         let hand = player(d.slug, s.width().to_f32(), s.height().to_f32())
@@ -28,21 +28,37 @@ fn wrong_scripts(part: u64) -> str {
     bad
 }
 
-// In four parts: together they take more than a slow machine has for one test.
-test "every script finds its parts, changes the picture and ends: first quarter" {
+// In eight parts: together they take more than a slow machine has for one test.
+test "every script finds its parts, changes the picture and ends: first eighth" {
     std.test.assert_eq("scripts", wrong_scripts(0u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: second quarter" {
+test "every script finds its parts, changes the picture and ends: second eighth" {
     std.test.assert_eq("scripts", wrong_scripts(1u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: third quarter" {
+test "every script finds its parts, changes the picture and ends: third eighth" {
     std.test.assert_eq("scripts", wrong_scripts(2u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: fourth quarter" {
+test "every script finds its parts, changes the picture and ends: fourth eighth" {
     std.test.assert_eq("scripts", wrong_scripts(3u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: fifth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(4u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: sixth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(5u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: seventh eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(6u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: eighth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(7u64), "")
 }
 
 test "only the parts that stand still have no script" {
@@ -181,4 +197,71 @@ test "the sound goes on while it plays, and a drag takes it elsewhere" {
     assert std.f32.abs(s.alive.trip.waves[0u64].value() - 0.75) < 0.01
     let _ = s.tick(0.02)
     std.test.assert_eq("time", s.h.tree.text_str(s.alive.trip.now), "2:46")
+}
+
+test "a time takes digits from the page's field, and its arrows step the part it is at" {
+    let s = make("time-field")
+    let f = s.alive.room.times[0u64].node
+    s.press_plane(f, 0.1, 0.5)
+    s.click(f)
+    let was = s.content_of(f)
+    s.text(f, "${was}0")
+    s.text(f, "${s.content_of(f)}9")
+    s.text(f, "${s.content_of(f)}1")
+    s.text(f, "${s.content_of(f)}5")
+    std.test.assert_eq("typed", s.alive.room.times[0u64].value, 76500i32)
+    std.test.assert_eq("told", s.h.tree.text_str(s.echo), "9 h 45 min without a sound")
+    let g = s.alive.room.times[1u64].node
+    s.press_plane(g, 0.97, 0.2)
+    std.test.assert_eq("stepped", s.alive.room.times[1u64].value, 28800i32)
+}
+
+test "a shortcut is the next keys after a press, and the cross ends it" {
+    let s = make("shortcut-field")
+    let f = s.alive.room.keys[1u64].node
+    s.click(f)
+    assert s.awaits_keys(f)
+    let _ = s.key(107u32, ovel.input.MOD_CTRL | ovel.input.MOD_SHIFT)
+    assert !s.awaits_keys(f) && s.alive.room.keys[1u64].key == 107u32
+    std.test.assert_eq("told", s.h.tree.text_str(s.echo), "Search has new keys")
+    s.click(s.alive.room.keys[0u64].cross)
+    assert s.alive.room.keys[0u64].key == 0u32
+}
+
+test "tags go in by typing and out by their crosses and Backspace" {
+    let s = make("multi-select")
+    let n = s.alive.room.many[0u64].field.box_id
+    s.click(n)
+    s.text(n, "mi${GUARD}")
+    let _ = s.key(ovel.input.KEY_ENTER, 0u8)
+    std.test.assert_eq("in", s.h.tree.text_str(s.echo), "4 people")
+    s.click(s.alive.room.many[0u64].tags[0u64].cross)
+    std.test.assert_eq("out", s.h.tree.text_str(s.echo), "3 people")
+    // The page's field loses its guard: that is a Backspace.
+    let held = s.content_of(n)
+    s.text(n, held[0u64..held.len() - GUARD.len()].clone())
+    std.test.assert_eq("last out", s.h.tree.text_str(s.echo), "2 people")
+}
+
+test "the panes of a window move, and the bar under them counts the words" {
+    let s = make("app-window")
+    s.click(s.alive.room.notes[2u64])
+    std.test.assert_eq("open", s.h.tree.text_str(s.alive.room.title), "Trail closures")
+    std.test.assert_eq("words", s.h.tree.text_str(s.alive.room.feet[0u64].left[1u64]), "19 words")
+    let grip = s.alive.room.panes[0u64].grip
+    let was = s.alive.room.panes[0u64].size
+    s.press_plane(grip, 0.5, 0.5)
+    let _ = s.drag(grip, 40.0, 0.0)
+    s.release(grip)
+    assert std.f32.abs(s.alive.room.panes[0u64].size - was - 40.0) <= 1.0
+}
+
+test "a search in the settings shows what fits of all pages" {
+    let s = make("settings-page")
+    let n = s.alive.room.pages[0u64].search.box_id
+    s.click(n)
+    s.text(n, "silence")
+    assert s.h.tree.shown(s.alive.room.times[0u64].node) && !s.h.tree.shown(s.switches[0u64].track)
+    let _ = s.key(ovel.input.KEY_ESCAPE, 0u8)
+    assert s.h.tree.shown(s.switches[0u64].track)
 }

@@ -36,7 +36,10 @@ pub fn demos() -> Vec<Demo> {
         demo("color-panel", "Color panel", "Input", "An area for saturation and brightness, a strip of hues and a field for the code."),
         demo("select", "Select", "Input", "A field that opens a list of options."),
         demo("combobox", "Combobox", "Input", "A text field that suggests the options that contain what you type."),
+        demo("multi-select", "Multi select", "Input", "Several of many options, each shown as a tag. Typing finds options, and the field grows with its tags."),
         demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
+        demo("time-field", "Time field", "Input", "A time of the day. Digits fill the hour and go on to the minute; the arrows step the part one is at."),
+        demo("shortcut-field", "Shortcut field", "Input", "It shows a shortcut as keys. Press it, and the next keys are the new one."),
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
         demo("day-strip", "Day strip", "Input", "The days of a week in a row, by a real calendar. A pill slides to the chosen one."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
@@ -49,6 +52,7 @@ pub fn demos() -> Vec<Demo> {
         demo("prompt-box", "Prompt box", "Input", "Where one writes to an assistant. It grows with its lines, holds files, and two lights run round it while the assistant works."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
         demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
+        demo("toolbar", "Toolbar", "Navigation", "Tools over what they work on, with icons, words or both. The arrow keys go from tool to tool."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
         demo("pager", "Pager", "Navigation", "Pages of a long list, with gaps for the pages between."),
         demo("steps", "Steps", "Navigation", "The steps of a flow: done, current and still to come."),
@@ -77,6 +81,8 @@ pub fn demos() -> Vec<Demo> {
         demo("flip-card", "Flip card", "Display", "A card with two sides. A press, Enter or Space turns it over."),
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
         demo("divider", "Divider", "Display", "A thin line between groups."),
+        demo("description-list", "Description list", "Display", "Names with their values. A long value goes on under itself, and the rows below make room."),
+        demo("status-bar", "Status bar", "Display", "Small quiet words at the foot of a window. When one gets longer, the others move."),
         demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
         demo("icons", "Icons", "Display", "42 icons with smooth edges. They are part of the font, so any label can hold them, or stand alone at any size."),
         demo("meter", "Meter", "Display", "A level in cells that turn amber and red when it runs low."),
@@ -103,6 +109,7 @@ pub fn demos() -> Vec<Demo> {
         demo("before-after", "Before and after", "Display", "Two pictures of one thing with a line between them. Drag it, or use the arrow keys."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
+        demo("panes", "Panes", "Layout", "Two panes for any contents with a grip between them. A drag writes the panes, and nothing that is in them."),
         demo("dock", "Dock", "Layout", "Panels that the user moves by their tabs, side by side or under each other."),
         demo("carousel", "Carousel", "Layout", "Pages side by side. A slide moves one layer and draws no page again."),
         demo("card-flow", "Card flow", "Layout", "Cards in a row, seen in depth. Drag them, press one or use the arrow keys."),
@@ -125,6 +132,8 @@ pub fn demos() -> Vec<Demo> {
         demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
         demo("assistant", "Assistant", "Data", "A question, the steps, an answer that comes in word by word, and the box for the next question, in one scene."),
         demo("dashboard", "Dashboard", "Data", "Cards that show one thing at a glance: a ring, a dial to turn, a counter, a small chart and levels. New values glide in."),
+        demo("settings-page", "Settings page", "Data", "Settings in groups, with their places at the left and a search over all of them."),
+        demo("app-window", "App window", "Data", "A toolbar, two panes and a status bar around a few notes, in one scene."),
         demo("trip", "On the way", "Data", "A map, a journey, a sound, the people and the time that is left, in one scene."),
     ]
 }
@@ -231,6 +240,15 @@ fn build(slug: str) -> Scene {
     if slug == "morph-text" { return d_morph_text() }
     if slug == "pointer-effects" { return d_pointer_effects() }
     if slug == "assistant" { return d_assistant() }
+    if slug == "time-field" { return d_time_field() }
+    if slug == "shortcut-field" { return d_shortcut_field() }
+    if slug == "multi-select" { return d_multi_select() }
+    if slug == "toolbar" { return d_toolbar() }
+    if slug == "status-bar" { return d_status_bar() }
+    if slug == "description-list" { return d_description_list() }
+    if slug == "panes" { return d_panes() }
+    if slug == "app-window" { return d_app_window() }
+    if slug == "settings-page" { return d_settings_page() }
     if slug == "countdown" { return d_countdown() }
     if slug == "day-strip" { return d_day_strip() }
     if slug == "pick-bars" { return d_pick_bars() }

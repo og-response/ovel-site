@@ -8,7 +8,7 @@
 ///   click NAME, tap X Y  and presses there
 ///   drag X Y             takes hold where it is and lets go there
 ///   type TEXT            types into what has the focus
-///   key NAME             presses a key, "shift+Down" with Shift
+///   key NAME             presses a key, "shift+Down" with Shift, or "ctrl+shift+k"
 ///   wheel UNITS          turns the wheel where the pointer is
 ///   wait SECONDS, away
 namespace ovel_app
@@ -97,10 +97,15 @@ pub fn player(name: str, w: f32, h: f32) -> Vec<Player> {
         }
         else if verb == "type" { ops.push(Op.Type(rest)) }
         else if verb == "key" {
-            let shift = rest.starts_with("shift+")
-            let key = if shift { rest[6u64..rest.len()].clone() } else { rest.clone() }
+            let mods = 0u8
+            let key = rest.clone()
+            for (name, bit) in [("ctrl+", ovel.input.MOD_CTRL), ("alt+", ovel.input.MOD_ALT), ("shift+", ovel.input.MOD_SHIFT)] {
+                if !key.starts_with(name) { continue }
+                mods = mods | bit
+                key = key[name.len()..key.len()].clone()
+            }
             let code = if key == "Up" || key == "Down" || key == "Left" || key == "Right" { key_code("Arrow${key}") } else if key == "Space" { key_code(" ") } else { key_code(key) }
-            ops.push(Op.Key(code, if shift { ovel.input.MOD_SHIFT } else { 0u8 }))
+            ops.push(Op.Key(code, mods))
         }
         else if verb == "hold" {
             ops.push(Op.Name(rest))
@@ -263,7 +268,7 @@ pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
             if first {
                 // A field shows by its caret that it has the keys.
                 let k = s.kind_of(s.h.input.focused)
-                s.quiet = k == T_TEXT || k == T_AREA || k == T_CODE
+                s.quiet = k == T_TEXT || k == T_AREA || k == T_CODE || k == T_TIME
                 let _ = s.key(code, mods)
             }
             ended = p.t >= 0.22
