@@ -7,6 +7,9 @@ namespace ovel_site
 /// Frames a second, and for cards in depth, where every pixel moves.
 const FPS: u32 = 20u32
 const DEPTH_FPS: u32 = 14u32
+/// A map that moves slowly shows its steps sooner.
+const MAP_FPS: u32 = 30u32
+const MAPS: [str; 2] = ["route-map", "trip"]
 /// The scenes with photographs that move: at fewer frames their films are
 /// not many times larger than the others.
 const PHOTOS: [str; 2] = ["carousel", "opening-card"]
@@ -68,7 +71,7 @@ pub fn film(name: str) -> Option<Film> {
     if players.is_empty() { return .None }
     let .Ok(p) = try { players.pop()? } else { return .None }
     let deep = s.h.tree.zoom == ovel_app.DEPTH_ZOOM
-    let fps = if deep || name == PHOTOS[0u64] || name == PHOTOS[1u64] { DEPTH_FPS } else { FPS }
+    let fps = if deep || name == PHOTOS[0u64] || name == PHOTOS[1u64] { DEPTH_FPS } else if name == MAPS[0u64] || name == MAPS[1u64] { MAP_FPS } else { FPS }
     let (w, h) = (2u32 * ovel_app.SCENE_W, 2u32 * ovel_app.SCENE_H)
     let f = (s.pixels_w() / w).to_i32()
     let small = Vec.filled<u32>((w * h).to_u64(), 0u32)
