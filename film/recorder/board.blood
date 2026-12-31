@@ -1,0 +1,389 @@
+/// The app of the film, a list of tasks made of Ovel's widgets. The scene is
+/// the site's own, so a press goes through the same code as a press in the page.
+namespace ovel_recorder
+
+pub const W: f32 = 352.0
+pub const H: f32 = 204.0
+const LIST_X: f32 = 14.0
+const LIST_W: f32 = 172.0
+const LIST_Y: f32 = 62.0
+const ROW_H: f32 = 19.0
+const PITCH: f32 = 22.0
+const PANEL_X: f32 = 217.0
+/// Room between a field's edge and its text.
+const INSET: f32 = 3.5
+const PANEL_W: f32 = 120.0
+const PILL_Y: f32 = 35.0
+const WHITE: u32 = 0xFFFFFFFFu32
+const TEXT_SIZE: f32 = 6.5
+const HEAD_SIZE: f32 = 12.0
+const FRESH: u64 = 4
+
+/// The part of the app a recording shows: its corner in units, pixels a unit, and its size in pixels.
+@derive(Copy)
+pub struct Lens {
+    pub x: f32
+    pub y: f32
+    pub zoom: f32
+    pub width: u32
+    pub height: u32
+}
+
+/// A task: its nodes, `lo` the card and the rest inside it, and its checkbox.
+@derive(Copy)
+struct Row {
+    lo: u32
+    hi: u32
+    due: u32
+    strike: u32
+    strike_w: f32
+    check: u64
+    y: f32
+}
+
+pub struct Board {
+    pub s: ovel_app.Scene
+    pub lens: Lens
+    rows: Vec<Row>
+    selected: u64
+    title: u32
+    pill: u32
+    due: u32
+    today: u32
+    halo: u32
+    scrim: u32
+    pop: u16
+    pop_y: f32
+    listed: f32
+}
+
+/// Crimson's light twin.
+pub fn paper() -> ovel.visual.Theme {
+    ovel.visual.Theme {
+        name_id: 5u8
+        bg: 0xF1F1F4FF
+        surface: 0xFFFFFFFF
+        surface_alt: 0xE9E9EEFF
+        border: 0x0B0B0C14
+        text: 0x17171BFF
+        text_muted: 0x7A7A86FF
+        accent: 0xE5243BFF
+        accent_2: 0xFF8C96FF
+        glass_blur: 18u16
+        glass_tint: 0xFFFFFFCC
+    }
+}
+
+/// Crimson, with its surfaces a step apart.
+pub fn night() -> ovel.visual.Theme {
+    ovel.visual.Theme { bg: 0x121114FFu32, surface: 0x1D1B20FFu32, surface_alt: 0x2B282FFFu32, ..ovel.visual.Theme.crimson() }
+}
+
+fn label(mut s: ovel_app.Scene, parent: u32, text: str, x: f32, y: f32, ink: u32) -> u32 {
+    let id = ovel.widgets.label(mut s.h.tree, parent, 0u16, s.theme, text, x, y).node_id
+    s.h.tree.set_fg(id, ink)
+    id
+}
+
+/// A line that ends at `x`.
+fn label_right(mut s: ovel_app.Scene, parent: u32, text: str, x: f32, y: f32, ink: u32) -> u32 {
+    let w = ovel.widgets.text_width(s.h.tree, text)
+    label(mut s, parent, text, x - w, y, ink)
+}
+
+/// Change a line that ends at `x`.
+fn write_right(mut t: ovel.core.Tree, id: u32, text: str, x: f32) {
+    let k = id.to_u64()
+    let w = ovel.widgets.text_width(t, text)
+    let _ = t.set_rect(id, x - w, t.y[k], w, t.h[k])
+    t.set_text(id, text)
+}
+
+/// A field's text `INSET` from its edge, with a thin caret clear of the letter before it.
+fn settle(mut t: ovel.core.Tree, text: u32, caret: u32, empty: bool) {
+    let (i, k) = (text.to_u64(), caret.to_u64())
+    let _ = t.set_rect(text, t.x[i] + INSET, t.y[i], t.w[i], t.h[i])
+    let _ = t.set_rect(caret, t.x[k] + INSET + (if empty { 0.0 } else { 0.75 }), t.y[k], 0.75, t.h[k])
+}
+
+/// A line in the second font, big and bold.
+fn heading(mut s: ovel_app.Scene, parent: u32, text: str, x: f32, y: f32, ink: u32) -> u32 {
+    let h = s.h.tree.fonts[ovel.core.FONT_MONO].box_h(1u64)
+    let id = s.h.tree.add_node(parent, ovel.core.KIND_TEXT, 0u16, x, y, 150.0, h, 0u32, ink)
+    s.h.tree.set_mono(id, true)
+    s.h.tree.set_text(id, text)
+    id
+}
+
+fn panel(mut s: ovel_app.Scene, parent: u32, x: f32, y: f32, w: f32, h: f32, color: u32) -> u32 {
+    s.h.tree.add_node(parent, ovel.core.KIND_BOX, 0u16, x, y, w, h, color, s.theme.text)
+}
+
+fn row(mut s: ovel_app.Scene, parent: u32, y: f32, name: str, due: str, done: bool) -> Row {
+    let theme = s.theme
+    let lo = panel(mut s, parent, LIST_X, y, LIST_W, ROW_H, theme.surface)
+    s.h.tree.set_radius(lo, 5.0)
+    s.h.tree.set_group(lo, true)
+    let check = s.checks.len()
+    let c = ovel.controls.checkbox(mut s.h.tree, lo, 0u16, theme, name, LIST_X + 7.0, y + 4.0, done)
+    let side = s.h.tree.w[c.box_id.to_u64()]
+    s.h.tree.set_radius(c.box_id, side * 0.5)
+    s.h.tree.set_radius(c.mark, side * 0.5)
+    if done { s.h.tree.set_fg(c.label, theme.text_muted) }
+    s.checks.push(c)
+    let tag = label_right(mut s, lo, due, LIST_X + LIST_W - 7.0, y + 3.5, theme.text_muted)
+    let strike_w = ovel.widgets.text_width(s.h.tree, name) - 4.0
+    let strike = panel(mut s, lo, LIST_X + 26.5, y + 9.75, if done { strike_w } else { 0.0 }, 0.5, theme.text_muted)
+    Row { lo, hi: s.h.tree.len().to_u32(), due: tag, strike, strike_w, check, y }
+}
+
+/// Round a field, and lay the ring that shows its focus around it.
+fn soften(mut t: ovel.core.Tree, field: u32, ring: u32) {
+    let k = field.to_u64()
+    let (x, y, w, h) = (t.x[k], t.y[k], t.w[k], t.h[k])
+    let _ = t.set_rect(ring, x - 0.75, y - 0.75, w + 1.5, h + 1.5)
+    t.set_radius(field, 5.0)
+    t.set_radius(ring, 5.75)
+}
+
+/// The board in `theme`, drawn as `lens` sees it.
+pub fn board(theme: ovel.visual.Theme, lens: Lens, move ui: ovel.font.Font, move bold: ovel.font.Font) -> Board {
+    let s = ovel_app.blank("board", 1u32, 1u32)
+    s.theme = theme
+    let spec = ovel.host.WindowSpec { width: (lens.x * lens.zoom).to_u32() + lens.width, height: (lens.y * lens.zoom).to_u32() + lens.height, clear_rgba: theme.bg, transparent_glass: false }
+    s.h = ovel.host.HeadlessHost.with_capacity(spec, 1024u64)
+    s.h.tree.set_zoom(lens.zoom)
+    s.h.tree.set_fonts(move ui, move bold)
+    let under = s.h.tree.add_layer()
+    let pop = s.h.tree.add_layer()
+    let ink = theme.text
+
+    let desk = panel(mut s, NONE, 0.0, 0.0, 200.0, H, theme.bg)
+    let _ = heading(mut s, desk, "My tasks", LIST_X - 0.5, 12.0, ink)
+    let fresh = row(mut s, desk, LIST_Y - PITCH, TASK, "Today", false)
+    s.h.tree.set_visible(fresh.lo, false)
+    let halo = panel(mut s, desk, LIST_X, 38.0, LIST_W, 0.0, theme.accent)
+    let field = ovel.controls.text_input(mut s.h.tree, desk, 0u16, theme, "Add a task", LIST_X, 38.0, LIST_W)
+    soften(mut s.h.tree, field.box_id, halo)
+    s.inputs.push(field)
+    let rows: Vec<Row> = []
+    let tasks = ["Fix one last bug", "Try the dark theme", "Water the plant", "Make coffee"]
+    for i in 0..FRESH { rows.push(row(mut s, desk, LIST_Y + i.to_f32() * PITCH, tasks[i], "Today", i == 3u64)) }
+    rows.push(fresh)
+
+    let info = panel(mut s, NONE, 200.0, 0.0, W - 200.0, H, theme.surface)
+    let _ = panel(mut s, info, 200.0, 0.0, 0.5, H, theme.border)
+    let title = heading(mut s, info, tasks[0u64], PANEL_X - 0.5, 12.0, ink)
+    let pill = panel(mut s, info, PANEL_X, PILL_Y, 40.0, 14.0, (theme.accent & 0xFFFFFF00u32) | 0x24u32)
+    s.h.tree.set_radius(pill, 7.0)
+    let due = label(mut s, pill, "Today", PANEL_X + 6.0, PILL_Y + 1.0, if theme.name_id == 5u8 { theme.accent } else { 0xFF6B80FFu32 })
+    let c = ovel.pickers.calendar(mut s.h.tree, info, 0u16, theme, PANEL_X + 1.0, 56.0, 2026u32, 12u32, 29u32)
+    s.h.tree.set_text(c.prev, "‹")
+    s.h.tree.set_text(c.next, "›")
+    for id in [c.prev, c.next] { s.h.tree.set_radius(id, 4.0) }
+    for id in c.cells { s.h.tree.set_radius(id, 5.0) }
+    s.calendars.push(c)
+    let g = ovel.pickers.segmented(mut s.h.tree, info, 0u16, theme, ["Low", "Medium", "High"], PANEL_X, 176.0, 1u64)
+    s.h.tree.set_radius(g.track, 5.0)
+    for id in g.segs { s.h.tree.set_radius(id, 4.0) }
+    s.segs.push(g)
+
+    let scrim = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, under, 0.0, 0.0, W, H, 0x0B0B0C66u32, ink)
+    s.h.tree.set_visible(scrim, false)
+    let commands = ["  Dark theme", "  Go to today", "  Add a task", "  Light theme", "  Assign to me", "  Copy the link"]
+    let keys = ["", "T  ", "N  ", "", "I  ", "Ctrl+L  "]
+    let p = ovel.pickers.palette(mut s.h.tree, NONE, pop, theme, commands, keys, 66.0, 40.0, 220.0, 6u64)
+    s.h.tree.set_radius(p.panel, 7.0)
+    let ring = p.panel + 1u32
+    s.h.tree.set_text(ring, "")
+    s.h.tree.set_bg(ring, theme.accent)
+    let parts: [(u32, f32); 3] = [(p.input.box_id, 10.0), (p.input.text_id, 10.0), (p.input.caret, 0.0)]
+    for (id, wider) in parts {
+        let k = id.to_u64()
+        let _ = s.h.tree.set_rect(id, s.h.tree.x[k] - 10.0, s.h.tree.y[k], s.h.tree.w[k] + wider, s.h.tree.h[k])
+    }
+    soften(mut s.h.tree, p.input.box_id, ring)
+    s.h.tree.set_radius(p.popup.frame, 5.0)
+    s.h.tree.set_radius(p.popup.frame + 1u32, 5.0)
+    for id in p.popup.rows { s.h.tree.set_radius(id, 4.0) }
+    s.palettes.push(p)
+    s.h.tree.set_group(s.palettes[0u64].panel, true)
+    s.h.tree.set_visible(s.palettes[0u64].panel, false)
+    s.finish()
+    for id in [s.ring[0u64].top, s.ring[0u64].bottom, s.ring[0u64].left, s.ring[0u64].right] { s.h.tree.set_bg(id, 0u32) }
+
+    let b = Board {
+        s: move s, lens, rows: move rows, selected: 0u64, title, pill, due, today: 29u32
+        halo, scrim, pop, pop_y: 0.0, listed: 6.0
+    }
+    b.show_row(0u64)
+    b.show_due()
+    b.inks()
+    b.focus(b.s.inputs[0u64].box_id)
+    let _ = b.s.h.step_frame(0.0)
+    b
+}
+
+fn Board.show_row(mut b: Board, k: u64) {
+    b.selected = k
+    let warm: u32 = if b.s.theme.name_id == 5u8 { 0xFCE6E9FFu32 } else { 0x35191FFFu32 }
+    for i in 0..b.rows.len() { b.s.h.tree.set_bg(b.rows[i].lo, if i == k { warm } else { b.s.theme.surface }) }
+    b.s.h.tree.set_text(b.title, b.s.h.tree.text_str(b.s.checks[b.rows[k].check].label))
+}
+
+/// The chosen day in words, in the pill and on the task's card.
+fn Board.show_due(mut b: Board) {
+    let day = b.s.calendars[0u64].day
+    let words = if day == b.today { "Today" } else if day == b.today + 1u32 { "Tomorrow" } else { "Dec ${day}" }
+    let w = ovel.widgets.text_width(b.s.h.tree, words)
+    let _ = b.s.h.tree.set_rect(b.pill, PANEL_X, PILL_Y, w + 12.0, 14.0)
+    let _ = b.s.h.tree.set_rect(b.due, PANEL_X + 6.0, PILL_Y + 1.0, w, b.s.h.tree.h[b.due.to_u64()])
+    b.s.h.tree.set_text(b.due, words)
+    write_right(mut b.s.h.tree, b.rows[b.selected].due, words, LIST_X + LIST_W - 7.0)
+}
+
+/// White on whatever is filled with the accent.
+fn Board.inks(mut b: Board) {
+    let theme = b.s.theme
+    let g = b.s.segs[0u64].selected
+    b.s.h.tree.set_fg(b.s.segs[0u64].segs[g], WHITE)
+    let first = b.s.calendars[0u64].first.to_u64()
+    let day = first + b.s.calendars[0u64].day.to_u64() - 1u64
+    for k in first..first + 31u64 {
+        b.s.h.tree.set_fg(b.s.calendars[0u64].cells[k], if k == day { WHITE } else { theme.text })
+    }
+    let hot = b.s.palettes[0u64].popup.hot
+    for k in 0..b.s.palettes[0u64].popup.rows.len() {
+        b.s.h.tree.set_fg(b.s.palettes[0u64].popup.rows[k], if k == hot { WHITE } else { theme.text })
+        b.s.h.tree.set_fg(b.s.palettes[0u64].hints[k], if k == hot { WHITE } else { theme.text_muted })
+    }
+}
+
+/// The node under a point of the app.
+pub fn Board.hit(b: Board, x: f32, y: f32) -> u32 {
+    ovel.input.hit_test(b.s.h.tree, x, y)
+}
+
+/// A press at a point of the app.
+pub fn Board.press(mut b: Board, x: f32, y: f32) {
+    b.s.click(b.hit(x, y))
+    b.show_due()
+    b.inks()
+}
+
+/// The field holds `text`; the caret is lit or dark.
+pub fn Board.write(mut b: Board, text: str) {
+    if b.s.text(b.s.inputs[0u64].box_id, text) { b.settle_field() }
+}
+
+fn Board.settle_field(mut b: Board) {
+    let empty = b.s.inputs[0u64].ed.text.len() == 0u64
+    settle(mut b.s.h.tree, b.s.inputs[0u64].text_id, b.s.inputs[0u64].caret, empty)
+}
+
+fn Board.settle_question(mut b: Board) {
+    let empty = b.s.palettes[0u64].input.ed.text.len() == 0u64
+    settle(mut b.s.h.tree, b.s.palettes[0u64].input.text_id, b.s.palettes[0u64].input.caret, empty)
+}
+
+/// Focus node `n`. A field that gains or loses the focus lays its text out anew.
+fn Board.focus(mut b: Board, n: u32) {
+    let (field, question) = (b.s.inputs[0u64].focused, b.s.palettes[0u64].input.focused)
+    if !b.s.focus(n) { return }
+    if b.s.inputs[0u64].focused != field { b.settle_field() }
+    if b.s.palettes[0u64].input.focused != question { b.settle_question() }
+}
+
+pub fn Board.caret(mut b: Board, on: bool) { b.s.h.tree.set_visible(b.s.inputs[0u64].caret, on) }
+
+/// The field is left: no caret and no ring.
+pub fn Board.leave(mut b: Board) {
+    b.caret(false)
+    b.s.h.tree.set_visible(b.halo, false)
+}
+
+/// Enter in the field: the task joins the list and is the chosen one.
+pub fn Board.add(mut b: Board) {
+    b.write("")
+    b.s.h.tree.set_visible(b.rows[FRESH].lo, true)
+    b.show_row(FRESH)
+}
+
+/// The list makes room for the new task, `u` of the way.
+pub fn Board.make_room(mut b: Board, u: f32) {
+    for i in 0..b.rows.len() {
+        let y = if i == FRESH { LIST_Y - PITCH + PITCH * u } else { LIST_Y + (i.to_f32() + u) * PITCH }
+        let dy = y - b.rows[i].y
+        for id in b.rows[i].lo..b.rows[i].hi {
+            let k = id.to_u64()
+            b.s.h.tree.move_to(id, b.s.h.tree.x[k], b.s.h.tree.y[k] + dy)
+        }
+        b.rows[i] = Row { y, ..b.rows[i] }
+    }
+    b.s.h.tree.set_opacity(b.rows[FRESH].lo, u)
+}
+
+/// Task `i` is done: ticked, then struck through, `u` of the way.
+pub fn Board.finish_task(mut b: Board, i: u64, u: f32) {
+    let r = b.rows[i]
+    if !b.s.checks[r.check].checked { b.s.checks[r.check].set(mut b.s.h.tree, true) }
+    let _ = b.s.h.tree.set_rect(r.strike, LIST_X + 26.5, r.y + 9.75, r.strike_w * u, 0.5)
+    b.s.h.tree.set_fg(b.s.checks[r.check].label, b.s.theme.text_muted)
+}
+
+/// Midnight has passed: what was tomorrow is today.
+pub fn Board.next_day(mut b: Board) {
+    b.today = b.today + 1u32
+    b.show_due()
+}
+
+/// The command palette comes in as `u` goes from 0 to 1, and leaves on the way back.
+pub fn Board.show_palette(mut b: Board, u: f32) {
+    let on = u > 0.0
+    let p = b.s.palettes[0u64].panel
+    if on && !b.s.h.tree.shown(p) {
+        b.s.h.tree.set_visible(p, true)
+        b.s.h.tree.set_visible(b.scrim, true)
+        b.focus(b.s.palettes[0u64].field())
+    }
+    if !on {
+        b.focus(NONE)
+        b.s.h.tree.set_visible(p, false)
+        b.s.h.tree.set_visible(b.scrim, false)
+    }
+    b.s.h.tree.set_opacity(p, u)
+    b.s.h.tree.set_opacity(b.scrim, u)
+    let y = -7.0 * (1.0 - u)
+    b.s.h.tree.scroll_layer(b.pop, 0.0, y - b.pop_y)
+    b.pop_y = y
+    b.fold()
+    b.s.after_input()
+}
+
+/// The palette's list closes up on the commands that are left.
+fn Board.fold(mut b: Board) {
+    b.listed = b.listed + (b.s.palettes[0u64].count.to_f32() - b.listed) * 0.32
+    let gone = (6.0 - b.listed) * 11.0
+    let frame = b.s.palettes[0u64].popup.frame
+    let sizes: [(u32, f32); 3] = [(b.s.palettes[0u64].panel, 93.0), (frame, 70.0), (frame + 1u32, 68.0)]
+    for (id, h) in sizes {
+        let k = id.to_u64()
+        let _ = b.s.h.tree.set_rect(id, b.s.h.tree.x[k], b.s.h.tree.y[k], b.s.h.tree.w[k], h - gone)
+    }
+}
+
+pub fn Board.ask(mut b: Board, text: str) {
+    if b.s.text(b.s.palettes[0u64].field(), text) { b.settle_question() }
+    b.inks()
+}
+
+/// The middle of a node, in the app's units.
+pub fn Board.middle(b: Board, node: u32) -> (f32, f32) {
+    let i = node.to_u64()
+    (b.s.h.tree.x[i] + b.s.h.tree.w[i] * 0.5, b.s.h.tree.y[i] + b.s.h.tree.h[i] * 0.5)
+}
+
+/// The middle of a day of the month on the calendar.
+pub fn Board.day_at(b: Board, day: u64) -> (f32, f32) {
+    b.middle(b.s.calendars[0u64].cells[b.s.calendars[0u64].first.to_u64() + day - 1u64])
+}

@@ -18,4 +18,19 @@ GitHub Actions builds every push and publishes `main` to https://og-response.git
 - **The font** of the scenes is Inter, the same way Ovel draws any TrueType font. A page has no files to read, so `python fonts/embed.py` cuts `fonts/Inter-Regular.ttf` to the letters listed in it and writes them to `app/inter.blood`. Scenes are laid out in units and drawn at 4 pixels a unit, which the page shows as 2 CSS pixels, so text stays sharp on a dense screen; a still frame is that frame at half size. The logo is Inter too: `python fonts/mark.py` writes its outlines to `builder/mark.blood`.
 - **`builder`** is a Blood program that writes the pages with blood-web's `web_build`. It renders each scene's first frame with Ovel and encodes it to a PNG, which shows until the island starts. It highlights the code on each page, and draws the logo and the 404 in Ovel's 5×7 font as SVG. The compare and guide pages are sections of Ovel's README, so the site and the README cannot disagree.
 - **A new component:** add its builder to `demos()` in `app/demos.blood`, and put the code to show between `// sample: NAME` and `// end`. The builder makes its page, its card and its still.
-- **Pins:** Ovel and blood-web are pinned by commit in both `package.blood` files and in `build.sh`. `build.sh` fetches blood-web's runtime scripts into `.blood-web` and Ovel into `.ovel` at those commits: Ovel's README gives the compare and guide pages, and the home page counts its tests. Keep the three equal. To move to a newer Ovel, change its commit in all three places and run `blood pkg lock`.
+- **Pins:** Ovel and blood-web are pinned by commit in both `package.blood` files and in `build.sh`, and `film/recorder/package.blood` pins the same Ovel. `build.sh` fetches blood-web's runtime scripts into `.blood-web` and Ovel into `.ovel` at those commits: Ovel's README gives the compare and guide pages, and the home page counts its tests. Keep them equal. To move to a newer Ovel, change its commit in all four places and run `blood pkg lock`.
+
+## The film
+
+`film` is a 17 second film of one night with an app made in Ovel. `film/room/path.py` holds its times and its camera; everything else follows that file.
+
+- **`film/recorder`** runs the app without a window and writes its frames as video: the whole monitor, and each close view at a higher zoom.
+- **`film/room`** is the room, made in Blender. GitHub's runners have no GPU, so the room is rendered on a PC with one and kept as `film/room/room.mp4`, with an empty monitor. `comp.py` lays the recorded app on the glass.
+- **`film/ovel_night`** is the cut, the close views, the pointer, the light on the lens and the sound, in [Bloodshot](https://github.com/anomalyco/bloodshot).
+
+`.github/workflows/film.yml` records the app, builds the film, checks every frame and the sound, and leaves `ovel-night.mp4` as an artifact. It runs by hand, or when a pull request touches `film`. After a change to `room.py` or `path.py`, render the room again first:
+
+```sh
+blender -b --factory-startup -P film/room/room.py -- FRAMES all --samples 128
+blender -b --factory-startup -P film/room/plate.py -- FRAMES film/room/room.mp4
+```

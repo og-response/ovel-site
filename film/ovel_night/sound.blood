@@ -1,0 +1,107 @@
+/// The score, a sound for everything the hands do, and the sounds of the room.
+namespace bloodshot.ovel_night
+
+const D5: f64 = 587.33
+const F5: f64 = 739.99
+const A5: f64 = 880.0
+const D6: f64 = 1174.66
+
+/// The evening's four bars, by degree in D major, and their bass line.
+const CHORDS: [i32; 4] = [1, 6, 4, 5]
+const ROOTS: [str; 4] = ["................", "6~~~~~~~6~~~....", "4~~~~~~~4~~~....", "5~~~~~~~5~~~...."]
+
+fn score() -> audio.Score { audio.Score.new(audio.Groove.straight(120.0), audio.Key.major(2u8), bloodshot.ms(END)) }
+
+fn music() -> audio.Buffer {
+    let score = score()
+    let kit = audio.Rack.braun_kit().warm(0.75).bright(0.3)
+    let glass = audio.Rack.glass_fm_pluck().warm(0.9).bright(0.25).room(0.6)
+    let sub = audio.Rack.warm_analog_sub()
+    for i in 0..4u64 {
+        let bar = (i + 1u64).to_u32()
+        let chord = audio.Chord.open_studio(score.key, CHORDS[i], 3)
+        score.pluck_chord_ns(glass, bloodshot.ms(if i == 0u64 { 60 } else { i * 2000u64 }), chord, 0.5, 26.0)
+        if i > 0u64 && i < 3u64 { score.pluck_chord_ns(glass, bloodshot.ms(i * 2000u64 + 1250), chord, 0.3, 30.0) }
+        score.bass(sub, bar, bar, ROOTS[i], "6.......5.......", 1, 0.0)
+    }
+    score.pluck(glass, 2u32, 3u32, "1..5..8.5..3..5.", "3..3..4.3..3..2.", 4)
+    score.drums(kit, .Kick, 2u32, 3u32, "x.......x.......", "5.......4.......")
+    score.drums(kit, .ClosedHat, 2u32, 3u32, "..x...x...x...x.", "..3...3...3...3.")
+    score.drums(kit, .Rim, 2u32, 3u32, "....x.......x...", "....4.......4...")
+    let rise = audio.Rack.tension_riser()
+    score.riser_ns(rise, bloodshot.ms(1050), bloodshot.ms(2250), -17.0)
+    score.riser_ns(rise, bloodshot.ms(6700), bloodshot.ms(DARK), -13.0)
+    score.riser_ns(rise, bloodshot.ms(9500), bloodshot.ms(DAWN), -12.0)
+
+    // The morning: one wide chord, then the way it began.
+    score.pluck_chord_ns(glass, bloodshot.ms(MORNING), audio.Chord.open_studio(score.key, 1, 3), 0.62, 34.0)
+    score.pluck_chord_ns(glass, bloodshot.ms(MORNING + 1000), audio.Chord.open_studio(score.key, 4, 3), 0.36, 44.0)
+    score.pluck_chord_ns(glass, bloodshot.ms(MORNING + 1750), audio.Chord.open_studio(score.key, 1, 4), 0.34, 60.0)
+    score.bass(sub, 8u32, 8u32, "1~~~~~~~~~~~~~~~", "6...............", 1, 0.0)
+    score.bounce_raw(audio.KitBank.empty())
+}
+
+/// Keys and presses, each at the frame it happens.
+fn hands_on(track: Vec<u8>) -> audio.Buffer {
+    let score = score()
+    let desk = audio.Rack.hardware_foley()
+    for f in 1..track.len() / STEP {
+        let at = f * 1000000000u64 / 60u64
+        let (_, _, what) = hands(track, f)
+        if (what & 4u8) != 0u8 {
+            let k = (f * 7u64 % 5u64).to_f32()
+            score.cue_ns(desk, .FoleyThock, at, -8.0 + 0.8 * k, 3.0 - 1.1 * k, -0.25 + 0.12 * k)
+        }
+        if (what & 8u8) != 0u8 { score.cue_ns(desk, .FoleyThock, at, -2.0, -4.0, 0.2) }
+        if (what & 2u8) != 0u8 { score.cue_ns(desk, .FoleySwitch, at, -6.0, 0.0, 0.1) }
+    }
+
+    // The lamp's switch, the clock through the night, and the mugs.
+    score.cue_ns(desk, .FoleySwitch, bloodshot.ms(LAMP - 15), 1.0, -5.0, -0.35)
+    for at in [8500u64, 9000u64] { score.cue_ns(desk, .FoleyTick, bloodshot.ms(at), 2.0, 0.0, 0.15) }
+    let turns: u64 = 36
+    for k in 0..turns {
+        let u = (k.to_f32() + 0.5) / turns.to_f32()
+        let v = 0.5 - std.f32.sin((0.5 - u) * 2.6) * 0.519
+        score.cue_ns(desk, .FoleyTick, bloodshot.ms(9500 + (v * 2150.0).to_u64()), -4.0, 2.0 + 5.0 * u, 0.15)
+    }
+    for k in 0..4u64 { score.cue_ns(desk, .FoleyLock, bloodshot.ms(10000u64 + k * 500u64), -7.0, 2.0 * k.to_f32(), 0.25) }
+    score.bounce_raw(audio.KitBank.empty())
+}
+
+/// The air of the room: the night is quiet and not empty. It comes and goes over half a second.
+fn air() -> audio.Buffer {
+    let track = audio.sfx.Track.new(bloodshot.ms(END), 48000u32)
+    track.add_room_tone(-55.0)
+    let air = track.to_buffer()
+    let frames = air.frames()
+    for i in 0..frames {
+        let k = ui.clamp01(std.num.min(i, frames - 1u64 - i).to_f32() / 24000.0)
+        air.samples[i * 2u64] = air.samples[i * 2u64] * k * k
+        air.samples[i * 2u64 + 1u64] = air.samples[i * 2u64 + 1u64] * k * k
+    }
+    air
+}
+
+pub fn soundtrack(track: Vec<u8>) -> audio.Buffer {
+    let mix = bloodshot.MixGraph.new(bloodshot.ms(END), 48000u32)
+    mix.add_music(music(), 0, 0, bloodshot.ms(END), -9.0)
+    mix.add_music(hands_on(track), 0, 0, bloodshot.ms(END), -8.0)
+    mix.add_music(air(), 0, 0, bloodshot.ms(END), 0.0)
+
+    mix.foley.add_harmonic_tick(ADD.to_f64() / 1000.0 + 0.03, A5, -0.1, -19.0)
+    // "Tomorrow": the same two notes in the evening and at dawn.
+    for at in [DAY, AGAIN] {
+        mix.foley.add_harmonic_tick(at.to_f64() / 1000.0 + 0.04, F5, 0.05, -17.0)
+        mix.foley.add_harmonic_tick(at.to_f64() / 1000.0 + 0.15, A5, 0.15, -17.0)
+    }
+    mix.foley.add_cinema_impact(DARK.to_f64() / 1000.0, 0.8, -10.0)
+    let cups = [D5, F5, A5, D6]
+    for k in 0..4u64 { mix.foley.add_harmonic_tick(10.01 + k.to_f64() * 0.5, cups[k], 0.25, -20.0) }
+    // "Today": the bell of a day that came.
+    mix.foley.add_harmonic_tick(TODAY.to_f64() / 1000.0, D6, 0.0, -14.0)
+    mix.foley.add_harmonic_tick(TODAY.to_f64() / 1000.0 + 0.16, A5, 0.0, -15.0)
+    mix.foley.add_cinema_impact(MORNING.to_f64() / 1000.0, 0.9, -9.0)
+    mix.set_reverb_sends(0.0, 0.24, 0.16)
+    mix.bounce_report().buffer
+}

@@ -1,0 +1,312 @@
+name: film
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["film/**", ".github/workflows/film.yml", ".github/actions/bloodshot/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLOOD_VERSION: "0.0.26"
+  BLOOD_SHA256: "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6"
+  BLOODSHOT_REV: 418971e6810ac8a14150b1bae3357b4b586a9332
+  FILM: ovel_night
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_TOOLCHAIN: "local"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reuse the recording of the same app
+        id: takes
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/ovel_ui
+          key: takes-${{ hashFiles('app/**', 'fonts/**', 'film/recorder/**', 'film/fonts/**', 'film/record.sh', 'film/pictures/wall-*', 'film/room/path.py', 'package.lock') }}
+
+      - name: Install Blood, Clang and FFmpeg
+        if: steps.takes.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends clang lld ffmpeg
+          name="blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/$name" \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$name"
+          printf '%s  %s\n' "$BLOOD_SHA256" "$RUNNER_TEMP/$name" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+          echo "BLOOD_CC=$(command -v clang)" >> "$GITHUB_ENV"
+
+      - name: Record the app
+        if: steps.takes.outputs.cache-hit != 'true'
+        run: |
+          time sh film/record.sh
+          ls -l target/ovel_ui
+          for name in app field panel dawn palette; do
+            ffprobe -v error -count_packets -show_entries stream=width,height,pix_fmt,nb_read_packets -of compact "target/ovel_ui/$name.mp4"
+          done
+
+      - name: Take pictures of the recording
+        if: steps.takes.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p target/look
+          ffmpeg -v error -i target/ovel_ui/app.mp4 -vf "fps=2.5,scale=960:-1:flags=area,tile=5x9" -frames:v 1 target/look/app.png
+          for name in field panel dawn palette; do
+            ffmpeg -v error -i "target/ovel_ui/$name.mp4" -vf "fps=2,scale=960:-1:flags=area,tile=4x4" -frames:v 1 "target/look/$name.png"
+          done
+
+      - name: Upload the pictures
+        if: steps.takes.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: target/look
+
+      - name: Upload the recording
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: takes
+          path: target/ovel_ui
+          compression-level: 0
+          if-no-files-found: error
+
+  room:
+    needs: record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reuse the same room with the same app
+        id: room
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/room
+          key: room-${{ matrix.part }}-${{ hashFiles('app/**', 'fonts/**', 'film/recorder/**', 'film/fonts/**', 'film/record.sh', 'film/pictures/wall-*', 'film/room/path.py', 'film/room/comp.py', 'film/room/room.mp4', 'package.lock') }}
+
+      - name: Install OpenCV and FFmpeg
+        if: steps.room.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-numpy python3-opencv ffmpeg
+
+      - name: Download the recording
+        if: steps.room.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: takes
+          path: target/ovel_ui
+
+      - name: Put the app on the monitor
+        if: steps.room.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p target/room
+          time python3 film/room/comp.py film/room/room.mp4 target/ovel_ui/app.mp4 "target/room/room-${{ matrix.part }}.mp4" "${{ matrix.part }}/6"
+
+      - name: Upload part ${{ matrix.part }} of the room
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-${{ matrix.part }}
+          path: target/room
+          compression-level: 0
+          if-no-files-found: error
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bloodshot and the film
+        uses: ./.github/actions/bloodshot
+        with:
+          rev: ${{ env.BLOODSHOT_REV }}
+
+      - name: Restore the Blood toolchain and build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            bloodshot/.toolchain
+            ${{ runner.temp }}/blood-cache
+          key: bloodshot-${{ env.BLOODSHOT_REV }}-${{ github.run_id }}
+          restore-keys: bloodshot-${{ env.BLOODSHOT_REV }}-
+
+      - name: Set up Bloodshot
+        working-directory: bloodshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/blood-cache" && chmod 700 "$RUNNER_TEMP/blood-cache"
+          echo "BLOOD_CACHE_DIR=$RUNNER_TEMP/blood-cache" >> "$GITHUB_ENV"
+          echo "BLOOD_CC=$(command -v clang-20)" >> "$GITHUB_ENV"
+          export BLOOD_CACHE_DIR="$RUNNER_TEMP/blood-cache" BLOOD_CC="$(command -v clang-20)"
+          ./scripts/bloodshot setup
+
+      - name: Build the film
+        working-directory: bloodshot
+        run: ./scripts/bloodshot build "$FILM"
+
+      - name: Upload the program
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program
+          path: bloodshot/target/${{ env.FILM }}
+
+  check:
+    needs: [build, room]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bloodshot and the film
+        uses: ./.github/actions/bloodshot
+        with:
+          rev: ${{ env.BLOODSHOT_REV }}
+
+      - name: Download the recording and the room
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{takes,room-*}"
+          merge-multiple: true
+          path: bloodshot/target/ovel_ui
+
+      - name: Join the room
+        working-directory: bloodshot/target/ovel_ui
+        run: |
+          for i in 1 2 3 4 5 6; do echo "file 'room-$i.mp4'"; done > room.txt
+          ffmpeg -v error -f concat -safe 0 -i room.txt -c copy room.mp4
+          test "$(ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 room.mp4)" = 570
+
+      - name: Download the program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: bloodshot/target
+
+      - name: Draw stills and mix the sound
+        working-directory: bloodshot
+        run: |
+          chmod +x "target/$FILM"
+          "./target/$FILM" --audio-out target/out/sound.wav
+          "./target/$FILM" --stills target/out/stills --at "$(tr '\n' ',' < ../film/stills.txt | sed 's/,$//')"
+
+      - name: Check every frame and the sound
+        working-directory: bloodshot
+        run: |
+          "./target/$FILM" --lint --json | tee target/out/lint.json
+          jq -e '.clean and .audio_qa.passed' target/out/lint.json
+
+      - name: Upload the stills, the sound and the report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check
+          path: bloodshot/target/out
+
+  render:
+    needs: [build, room]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bloodshot and the film
+        uses: ./.github/actions/bloodshot
+        with:
+          rev: ${{ env.BLOODSHOT_REV }}
+
+      - name: Download the recording and the room
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{takes,room-*}"
+          merge-multiple: true
+          path: bloodshot/target/ovel_ui
+
+      - name: Join the room
+        working-directory: bloodshot/target/ovel_ui
+        run: |
+          for i in 1 2 3 4 5 6; do echo "file 'room-$i.mp4'"; done > room.txt
+          ffmpeg -v error -f concat -safe 0 -i room.txt -c copy room.mp4
+          test "$(ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 room.mp4)" = 570
+
+      - name: Download the program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: bloodshot/target
+
+      - name: Render part ${{ matrix.part }}
+        working-directory: bloodshot
+        run: |
+          chmod +x "target/$FILM"
+          "./target/$FILM" --render "target/out/part-${{ matrix.part }}.mp4" --no-audio --chunk "${{ matrix.part }}/8"
+
+      - name: Upload part ${{ matrix.part }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.part }}
+          path: bloodshot/target/out
+
+  join:
+    needs: [check, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
+      - name: Download the parts and the sound
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{part-*,check}"
+          merge-multiple: true
+
+      - name: Join the parts and add the sound
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do echo "file 'part-$i.mp4'"; done > parts.txt
+          ffmpeg -v error -f concat -safe 0 -i parts.txt -i sound.wav -map 0:v -map 1:a \
+            -c:v copy -c:a aac -b:a 256k -movflags +faststart ovel-night.mp4
+          ffprobe -v error -count_packets -show_entries \
+            stream=codec_name,width,height,pix_fmt,r_frame_rate,nb_read_packets,duration -of compact ovel-night.mp4
+          test "$(ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 ovel-night.mp4)" = 1020
+          ffmpeg -v error -i ovel-night.mp4 -f null -
+
+      - name: Upload the film
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: film
+          path: ovel-night.mp4
+          if-no-files-found: error

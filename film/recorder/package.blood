@@ -1,0 +1,12 @@
+/// Records the app of the film: Ovel's widgets under a scripted pointer and keyboard.
+Package {
+    name: "ovel_recorder"
+    src: "."
+    entry: "ovel_recorder.main"
+    caps: [.Fs, .Stdio, .Env]
+    test_caps: []
+    deps: [
+        Dep { name: "ovel_app", caps: [] }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "28fada177d03065f3f690393e43b3fd9e38aba94" } }
+    ]
+}
