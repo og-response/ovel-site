@@ -1,12 +1,12 @@
 namespace ovel_app
 
-/// What is wrong with the scripts of one part of the scenes in four: a part
+/// What is wrong with the scripts of one part of the scenes in eight: a part
 /// they do not find, a picture that stays the same, or no end.
 fn wrong_scripts(part: u64) -> str {
     let bad = ""
     let all = demos()
     for i in 0..all.len() {
-        if i % 4u64 != part { continue }
+        if i % 8u64 != part { continue }
         let d = all[i]
         let s = make(d.slug)
         let hand = player(d.slug, s.width().to_f32(), s.height().to_f32())
@@ -28,21 +28,37 @@ fn wrong_scripts(part: u64) -> str {
     bad
 }
 
-// In four parts: together they take more than a slow machine has for one test.
-test "every script finds its parts, changes the picture and ends: first quarter" {
+// In eight parts: together they take more than a slow machine has for one test.
+test "every script finds its parts, changes the picture and ends: first eighth" {
     std.test.assert_eq("scripts", wrong_scripts(0u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: second quarter" {
+test "every script finds its parts, changes the picture and ends: second eighth" {
     std.test.assert_eq("scripts", wrong_scripts(1u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: third quarter" {
+test "every script finds its parts, changes the picture and ends: third eighth" {
     std.test.assert_eq("scripts", wrong_scripts(2u64), "")
 }
 
-test "every script finds its parts, changes the picture and ends: fourth quarter" {
+test "every script finds its parts, changes the picture and ends: fourth eighth" {
     std.test.assert_eq("scripts", wrong_scripts(3u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: fifth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(4u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: sixth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(5u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: seventh eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(6u64), "")
+}
+
+test "every script finds its parts, changes the picture and ends: eighth eighth" {
+    std.test.assert_eq("scripts", wrong_scripts(7u64), "")
 }
 
 test "only the parts that stand still have no script" {
