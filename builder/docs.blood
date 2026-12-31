@@ -29,7 +29,7 @@ fn guide_text(readme: str) -> str {
     let out = ""
     let skip = false
     for l in lines {
-        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") || l.contains("Organza") || l.contains("BamboUI") }
+        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") || l.contains("Organza") || l.contains("BamboUI") || l.contains("compare-native") }
         if l.starts_with("# ") { continue }
         if !skip { out = "${out}${l}\n" }
     }
@@ -57,7 +57,7 @@ fn table_values(t: [Vec<str>], cols: [u64], skip: [str]) -> Vec<Vec<f64>> {
 
 fn table_names(t: [Vec<str>], skip: [str]) -> Vec<str> {
     let out: Vec<str> = []
-    for i in 1..t.len() { if !listed(skip, t[i][0u64]) { out.push(t[i][0u64].replace("`", "").clone()) } }
+    for i in 1..t.len() { if !listed(skip, t[i][0u64]) { out.push(t[i][0u64].replace("`", "").replace("**", "").clone()) } }
     out
 }
 
@@ -83,8 +83,23 @@ fn measure_charts(t: [Vec<str>], series: [str], cols: [u64], units: [str], notes
     out
 }
 
+/// The charts of Ovel and the eight libraries of the README's section `lib_md`.
+fn library_charts(lib_md: str) -> str {
+    let gpu = md_table(lib_md, "Until the frame is ready for the GPU")
+    let cpu = md_table(lib_md, "Until the pixels are painted on the CPU")
+    // The others draw a real font, so Ovel's bar is the one with Inter.
+    let skip = ["Ovel, 5×7 font"]
+    let gpu_names = table_names(gpu, skip)
+    let cpu_names = table_names(cpu, skip)
+    let out = rank_chart("lib-color", "one row changes, until the gpu has its data", "one of 1,000 rows gets a new color. ovel changes that row; clay, iced, dear imgui, egui and gpui build the rows in view again. clay, iced and pkg/ui still leave turning text into glyphs to the renderer. less is better.", gpu_names, table_values(gpu, [2u64], skip), "&micro;s")
+    out = "${out}${rank_chart("lib-first", "the first frame, until the gpu has its data", "building the window and loading the font. ovel is only in the middle here: loading the font takes most of its time. iced has read the fonts of the system before its clock starts. less is better.", gpu_names, table_values(gpu, [8u64], skip), "&micro;s")}"
+    out = "${out}${rank_chart("lib-px", "one row changes, until its pixels are painted on the cpu", "the same change, with each library's own software renderer. less is better.", cpu_names, table_values(cpu, [2u64], skip), "&micro;s")}"
+    "${out}${rank_chart("lib-scroll", "a scroll, until its pixels are painted on the cpu", "the feed moves by 2 px, so all of it is painted again. less is better.", cpu_names, table_values(cpu, [6u64], skip), "&micro;s")}"
+}
+
 pub fn compare(c: Ctx, readme: str) -> str {
-    let about = "Ovel measured against Organza and Blood's pkg/ui on the same PC, with charts of frame time, GPU bytes, pixels and memory, and in kind against BamboUI, egui and Dear ImGui."
+    let about = "Ovel measured against egui, iced, GPUI, Masonry, Slint, Dear ImGui, Clay, LVGL, Organza and Blood's pkg/ui, with charts of frame time, GPU bytes, pixels and memory, and in kind against BamboUI."
+    let lib_md = readme_section(readme, "Ovel vs UI libraries in Rust, C and C++ (`compare-native/`)")
     let org_md = readme_section(readme, "Ovel vs Organza (`compare-organza/`)")
     let bam_md = readme_section(readme, "Ovel and BamboUI")
     let ui_md = readme_section(readme, "Ovel vs real `pkg/ui` (`compare/`)")
@@ -108,12 +123,13 @@ pub fn compare(c: Ctx, readme: str) -> str {
     let model = md.to_html(deeper(readme_section(readme, "Ovel vs a model of full rebuild")))
     web.page(head(c, "Compare: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/compare/")))
-        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>measured on one pc against <mark>organza</mark>, a retained gpu framework in rust, and against blood's own pkg/ui; compared in kind with bamboui, egui and dear imgui.</p><nav class='jump' aria-label='Sections'><a href='#organza'>organza</a><a href='#pkg-ui'>pkg/ui</a><a href='#kind'>in kind</a><a href='#bamboui'>bamboui</a><a href='#numbers'>every number</a></nav></header>"))
+        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>compare</p><h1>how ovel measures up</h1><p class='lead'>measured against <mark>eight ui libraries</mark> in rust, c and c++, against organza, a retained gpu framework in rust, and against blood's own pkg/ui; compared in kind with bamboui.</p><nav class='jump' aria-label='Sections'><a href='#libraries'>rust, c, c++</a><a href='#organza'>organza</a><a href='#pkg-ui'>pkg/ui</a><a href='#kind'>in kind</a><a href='#bamboui'>bamboui</a><a href='#numbers'>every number</a></nav></header>"))
+        v.html(web.Html.trusted("<section id='libraries'><h2>ovel vs ui libraries in rust, c and c++</h2><p class='cap'>one feed of 1,000 rows in an 800&times;600 window, written once for each library, all run on one github runner: compare these bars with each other, not with the charts further down. one row changes at a time, which suits ovel; a page where everything changes at once is not measured. all of them fit into a frame at 60 hz, so the gain is cpu time, not smoothness.</p>${library_charts(lib_md)}</section>"))
         v.html(web.Html.trusted("<section id='organza'><h2>ovel vs organza</h2><p class='cap'>organza's own benchmark scenes, built again in ovel: same window, same pages, same timers. intel core i5-10500, intel uhd 630, windows 11.</p>${charts_org}<h3>memory</h3><p class='cap'>less is better in each. bamboui is not run here: its bar is the size of its gpu instance, read from its source.</p>${mem_charts}</section>"))
         v.html(web.Html.trusted("<section id='pkg-ui'><h2>ovel vs blood pkg/ui</h2>${charts_ui}</section>"))
-        v.html(web.Html.trusted("<section id='kind'><h2>in kind</h2>${OTHERS}<p class='cap'>how each framework works, from its source and docs; only ovel, organza and pkg/ui were run here.</p></section>"))
+        v.html(web.Html.trusted("<section id='kind'><h2>in kind</h2>${OTHERS}<p class='cap'>how each framework works, from its source and docs; bamboui is the only one not run here.</p></section>"))
         v.html(web.Html.trusted("<section id='bamboui'><h2>ovel and bamboui</h2>${md.to_html(bam_md)}</section>"))
-        v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs organza</h3>${md.to_html(deeper(org_md))}<h3>ovel vs blood pkg/ui</h3>${md.to_html(deeper(ui_md))}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
+        v.html(web.Html.trusted("<section id='numbers'><h2>every number</h2><h3>ovel vs ui libraries in rust, c and c++</h3>${md.to_html(deeper(lib_md))}<h3>ovel vs organza</h3>${md.to_html(deeper(org_md))}<h3>ovel vs blood pkg/ui</h3>${md.to_html(deeper(ui_md))}<h3>ovel vs a model of full rebuild</h3>${model}</section></main>"))
         v.html(web.Html.trusted(foot(c)))
     }
 }
@@ -138,7 +154,7 @@ pub fn missing(c: Ctx) -> str {
 }
 
 pub fn llms(c: Ctx, readme: str) -> str {
-    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](${c.url("/components/")}): every part, live, with the code that builds it\n- [Compare](${c.url("/compare/")}): Ovel measured against Organza and pkg/ui, and next to BamboUI, egui and Dear ImGui\n- [Guide](${c.url("/guide/")}): what each part does, how to build and test\n- [Source](${REPO})\n- [Site source](${SITE_REPO})\n\n## Components\n\n"
+    let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](${c.url("/components/")}): every part, live, with the code that builds it\n- [Compare](${c.url("/compare/")}): Ovel measured against egui, iced, GPUI, Masonry, Slint, Dear ImGui, Clay, LVGL, Organza and pkg/ui, and next to BamboUI\n- [Guide](${c.url("/guide/")}): what each part does, how to build and test\n- [Source](${REPO})\n- [Site source](${SITE_REPO})\n\n## Components\n\n"
     for d in c.demos { out = "${out}- [${d.title}](${c.url("/components/${d.slug}/")}): ${d.blurb}\n" }
     "${out}\n${readme}"
 }
