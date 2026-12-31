@@ -1,0 +1,6 @@
+test "tabs and copy buttons carry the mark blood-web looks for" {
+    let mark = " data-bw-tap=\""
+    assert ovel_site.tab_bar("g", ["a", "b"], ["g-a", "g-b"]).contains(mark)
+    assert ovel_site.command("blood test").contains(mark)
+    assert ovel_site.code_block("let a = 1").contains(mark)
+}

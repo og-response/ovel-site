@@ -22,6 +22,7 @@ pub const ACT_CHART: u8 = 12u8
 pub const ACT_RING: u8 = 13u8
 pub const ACT_ROLL: u8 = 14u8
 pub const ACT_GRADIENT: u8 = 15u8
+pub const ACT_REVEAL: u8 = 16u8
 
 /// How the page lays a node over the canvas.
 pub const T_BUTTON: u8 = 0u8
@@ -32,6 +33,8 @@ pub const T_SCROLL: u8 = 4u8
 pub const T_DRAG: u8 = 5u8
 /// A drag target that needs to know where in it the press was.
 pub const T_PLANE: u8 = 6u8
+/// A place that follows the pointer over it, with nothing to press.
+pub const T_TRACK: u8 = 7u8
 
 @derive(Copy)
 pub struct Action {
@@ -111,7 +114,7 @@ pub struct Scene {
     pub pickers: Vec<ovel.color.ColorPanel>
     /// A node in the color of the first color panel, or NONE.
     pub tint: u32
-    /// Where the drag of a color panel's area is, in units.
+    /// Where the pointer is in a plane or a track, in units.
     pub hold_x: f32
     pub hold_y: f32
     pub ratings: Vec<ovel.inputs.Rating>
@@ -125,7 +128,18 @@ pub struct Scene {
     /// The name the hover card is about, or NONE.
     pub card_name: u32
     pub gradients: Vec<u32>
-    /// A number, a carousel or a card may be on its way.
+    /// Cards in depth, their names, and whether the last press was on them.
+    pub decks: Vec<ovel.cards.Cards>
+    pub deck_names: Vec<str>
+    pub aimed: bool
+    pub tilts: Vec<ovel.cards.TiltCard>
+    pub flips: Vec<ovel.cards.FlipCard>
+    pub lenses: Vec<ovel.effects.LensText>
+    /// A clear node over each lens text, which has no node for its whole line.
+    pub lens_boxes: Vec<u32>
+    pub reveals: Vec<ovel.effects.RevealText>
+    pub reveal_boxes: Vec<u32>
+    /// A number, a carousel, a card or a letter may be on its way.
     pub moving: bool
     /// What a screen reader calls nodes whose own text does not say it.
     pub titled: Vec<u32>
@@ -155,26 +169,34 @@ pub struct Scene {
 /// Pixels a scene unit takes. The page shows a unit as two CSS pixels, so a
 /// dense screen has a pixel for each of them.
 pub const ZOOM: f32 = 4.0
+/// The same for the scenes with cards in depth. Ovel lays each pixel of a
+/// turned card on the page by itself, and here the processor does that, not
+/// a video card: with a quarter of the pixels the cards turn smoothly.
+pub const DEPTH_ZOOM: f32 = 2.0
 /// Inter's size in units: 13 CSS pixels on the page.
 const TEXT_SIZE: f32 = 6.5
 
 /// The font of the scenes.
-pub fn face() -> ovel.font.Font {
-    match ovel.font.Font.from_ttf(inter(), TEXT_SIZE * ZOOM) {
+pub fn face() -> ovel.font.Font { face_at(ZOOM) }
+
+fn face_at(zoom: f32) -> ovel.font.Font {
+    match ovel.font.Font.from_ttf(inter(), TEXT_SIZE * zoom) {
         .Some(f) => f,
         .None => ovel.font.Font.bitmap(),
     }
 }
 
 /// An empty scene `w` by `h` units.
-pub fn blank(name: str, w: u32, h: u32) -> Scene {
+pub fn blank(name: str, w: u32, h: u32) -> Scene { blank_at(name, w, h, ZOOM) }
+
+fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
     let theme = ovel.visual.Theme.crimson()
     let spec = ovel.host.WindowSpec {
-        width: (w.to_f32() * ZOOM).to_u32(), height: (h.to_f32() * ZOOM).to_u32(), clear_rgba: theme.bg, transparent_glass: false
+        width: (w.to_f32() * zoom).to_u32(), height: (h.to_f32() * zoom).to_u32(), clear_rgba: theme.bg, transparent_glass: false
     }
     let host = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
-    host.tree.set_zoom(ZOOM)
-    host.tree.set_fonts(face(), ovel.font.Font.bitmap())
+    host.tree.set_zoom(zoom)
+    host.tree.set_fonts(face_at(zoom), ovel.font.Font.bitmap())
     Scene {
         name: name.clone()
         h: move host
@@ -239,6 +261,15 @@ pub fn blank(name: str, w: u32, h: u32) -> Scene {
         cards: []
         card_name: NONE
         gradients: []
+        decks: []
+        deck_names: []
+        aimed: false
+        tilts: []
+        flips: []
+        lenses: []
+        lens_boxes: []
+        reveals: []
+        reveal_boxes: []
         moving: false
         titled: []
         titles: []
@@ -258,8 +289,8 @@ pub fn blank(name: str, w: u32, h: u32) -> Scene {
 }
 
 /// The scene's size in units.
-pub fn Scene.width(s: Scene) -> u32 { (s.h.spec.width.to_f32() / ZOOM).to_u32() }
-pub fn Scene.height(s: Scene) -> u32 { (s.h.spec.height.to_f32() / ZOOM).to_u32() }
+pub fn Scene.width(s: Scene) -> u32 { (s.h.spec.width.to_f32() / s.h.tree.zoom).to_u32() }
+pub fn Scene.height(s: Scene) -> u32 { (s.h.spec.height.to_f32() / s.h.tree.zoom).to_u32() }
 /// Its size in pixels.
 pub fn Scene.pixels_w(s: Scene) -> u32 { s.h.spec.width }
 pub fn Scene.pixels_h(s: Scene) -> u32 { s.h.spec.height }
@@ -433,11 +464,39 @@ pub fn Scene.click(mut s: Scene, n: u32) {
             s.h.input.focus(s.card_name)
         }
     }
+    for i in 0..s.flips.len() {
+        if s.flips[i].on_click(s.h.tree, n) { s.turned() }
+    }
+    for i in 0..s.decks.len() {
+        if n != s.decks[i].view || !s.aimed { continue }
+        // The page has one element over all the cards. The card pressed is
+        // the one Ovel finds there, where the eye sees it.
+        s.aimed = false
+        let hit = ovel.input.hit_test(s.h.tree, s.hold_x, s.hold_y)
+        if s.decks[i].on_click(s.h.tree, hit) { s.say_card() }
+    }
     for k in 0..s.actions.len() {
         let a = s.actions[k]
         if a.node == n { s.run(a) }
     }
     s.after_input()
+}
+
+/// The flip card shows its other side soon: name it by that one.
+pub fn Scene.turned(mut s: Scene) {
+    let c = s.flips[0u64]
+    let word = label_of(s, if c.turned { c.back } else { c.front })
+    s.title(c.node, "Card, ${word}. Press to turn")
+    s.moving = true
+}
+
+/// Say which card is in front, or on its way there.
+pub fn Scene.say_card(mut s: Scene) {
+    let (at, view) = (s.decks[0u64].chosen, s.decks[0u64].view)
+    let text = "${s.deck_names[at]}, card ${at + 1u64} of ${s.deck_names.len()}"
+    s.title(view, "Cards, drag to turn. In front: ${text}")
+    s.say(text)
+    s.moving = true
 }
 
 fn Scene.say_rating(mut s: Scene) {
@@ -554,6 +613,9 @@ fn Scene.run(mut s: Scene, a: Action) {
             let (from, to) = (s.h.tree.bg[k], s.h.tree.fg[k])
             s.h.tree.set_gradient(n, to, from)
         }
+    } else if a.op == ACT_REVEAL {
+        for i in 0..s.reveals.len() { s.reveals[i].play() }
+        s.moving = true
     }
 }
 
@@ -562,6 +624,7 @@ fn Scene.run(mut s: Scene, a: Action) {
 pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     let f = s.h.input.focused
     let done = false
+    s.aimed = false
     for i in 0..s.checks.len() { if s.checks[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.switches.len() { if s.switches[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.radios.len() { if s.radios[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
@@ -646,6 +709,18 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
         if s.slides[i].on_key(mut s.h.tree, f, key) {
             done = true
             s.moving = true
+        }
+    }
+    for i in 0..s.flips.len() {
+        if s.flips[i].on_key(f, key) {
+            done = true
+            s.turned()
+        }
+    }
+    for i in 0..s.decks.len() {
+        if s.decks[i].on_key(f, key) {
+            done = true
+            s.say_card()
         }
     }
     if key == ovel.input.KEY_ESCAPE {
@@ -771,6 +846,14 @@ pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
     }
     s.show_place(n)
     for i in 0..s.ratings.len() { s.ratings[i].hover(mut s.h.tree, n) }
+    if s.kind_of(n) != T_TRACK { s.point_away() }
+    for i in 0..s.reveals.len() {
+        // A title that is still coming is left to come.
+        if n != NONE && s.reveal_boxes[i] == n && s.reveals[i].is_under(s.h.tree, s.reveals[i].text.x, s.reveals[i].text.top) {
+            s.reveals[i].play()
+            s.moving = true
+        }
+    }
     for i in 0..s.cards.len() {
         s.cards[i].hover(n, s.card_name)
         s.moving = true
@@ -778,11 +861,45 @@ pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
     true
 }
 
-/// A press in the color panel's area `n`, at (`fx`, `fy`) of it, 0 to 1.
-pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
+/// The pointer is in node `n`, at (`fx`, `fy`) of it, 0 to 1.
+pub fn Scene.point(mut s: Scene, n: u32, fx: f32, fy: f32) -> bool {
+    let first = s.hover(n)
+    let (x, y) = s.spot(n, fx, fy)
+    if !first && x == s.hold_x && y == s.hold_y { return false }
+    s.point_to(x, y)
+    true
+}
+
+/// The place at (`fx`, `fy`) of node `n`, in units.
+fn Scene.spot(s: Scene, n: u32, fx: f32, fy: f32) -> (f32, f32) {
     let k = n.to_u64()
-    s.hold_x = s.h.tree.x[k] + fx * s.h.tree.w[k]
-    s.hold_y = s.h.tree.y[k] + fy * s.h.tree.h[k]
+    (s.h.tree.x[k] + fx * s.h.tree.w[k], s.h.tree.y[k] + fy * s.h.tree.h[k])
+}
+
+fn Scene.point_to(mut s: Scene, x: f32, y: f32) {
+    s.hold_x = x
+    s.hold_y = y
+    // Ovel takes a pointer in pixels of the tree's own units: scenes do not scroll.
+    for i in 0..s.tilts.len() { let _ = s.tilts[i].on_move(s.h.tree, x, y) }
+    for i in 0..s.lenses.len() { s.lenses[i].on_move(s.h.tree, x, y) }
+    s.moving = true
+}
+
+/// The pointer is on no track: cards lie flat again and letters shrink.
+fn Scene.point_away(mut s: Scene) {
+    if s.tilts.len() > 0u64 || s.lenses.len() > 0u64 { s.point_to(-1000.0, -1000.0) }
+}
+
+/// A press in plane or track `n`, at (`fx`, `fy`) of it, 0 to 1.
+pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
+    if s.kind_of(n) == T_TRACK {
+        let _ = s.point(n, fx, fy)
+        return
+    }
+    let (x, y) = s.spot(n, fx, fy)
+    s.hold_x = x
+    s.hold_y = y
+    s.aimed = true
     for i in 0..s.pickers.len() { let _ = s.pickers[i].on_press(mut s.h.tree, n, s.hold_x, s.hold_y) }
     s.after_input()
 }
@@ -794,6 +911,19 @@ pub fn Scene.release(mut s: Scene, n: u32) {
             s.slides[i].drop(mut s.h.tree)
             s.moving = true
         }
+    }
+    for i in 0..s.decks.len() {
+        if s.decks[i].view == n && s.slid != 0.0 {
+            let was = s.decks[i].chosen
+            s.decks[i].drop()
+            s.moving = true
+            if s.decks[i].chosen != was { s.say_card() }
+        }
+    }
+    // A finger that let go is nowhere. A mouse is back with its next move.
+    if s.kind_of(n) == T_TRACK {
+        s.h.input.hovered = NONE
+        s.point_away()
     }
     s.slid = 0.0
 }
@@ -830,6 +960,17 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
             done = true
         }
     }
+    for i in 0..s.decks.len() {
+        if s.decks[i].view == n {
+            s.slid = s.slid + dx
+            s.decks[i].drag(mut s.h.tree, s.slid)
+            done = true
+        }
+    }
+    if s.kind_of(n) == T_TRACK {
+        s.point_to(s.hold_x + dx, s.hold_y + dy)
+        done = true
+    }
     for i in 0..s.pickers.len() {
         if s.pickers[i].area == n {
             s.hold_x = s.hold_x + dx
@@ -858,6 +999,13 @@ pub fn Scene.animating(s: Scene) -> bool {
 /// second, so it needs every frame, and the rest does with fewer.
 pub fn Scene.pace(s: Scene) -> i64 { if s.moving { 16i64 } else { 40i64 } }
 
+/// Seconds that pass from one tick to the next. The page tells no time, so
+/// this is the wait and, for cards in depth, about what a frame of them takes.
+pub fn Scene.beat_s(s: Scene) -> f32 {
+    let wait = s.pace().to_f32() / 1000.0
+    if s.h.tree.zoom == DEPTH_ZOOM { wait + 0.018 } else { wait }
+}
+
 /// Move the scene on by `dt` seconds. True when something changed.
 pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
     let done = false
@@ -866,6 +1014,11 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
         for i in 0..s.rolls.len() { if s.rolls[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.slides.len() { if s.slides[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.cards.len() { if s.cards[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.decks.len() { if s.decks[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.tilts.len() { if s.tilts[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.flips.len() { if s.flips[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.lenses.len() { if s.lenses[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.reveals.len() { if s.reveals[i].tick(mut s.h.tree, dt) { s.moving = true } }
         done = true
     }
     s.beat = s.beat - dt
@@ -983,6 +1136,9 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
         if s.pickers[i].area == n { return T_PLANE }
     }
     for i in 0..s.slides.len() { if s.slides[i].view == n { return T_SCROLL } }
+    for i in 0..s.decks.len() { if s.decks[i].view == n { return T_PLANE } }
+    for i in 0..s.tilts.len() { if s.tilts[i].node == n { return T_TRACK } }
+    if contains(s.lens_boxes, n) { return T_TRACK }
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
     for i in 0..s.lists.len() { if s.lists[i].view.node_id == n { return T_SCROLL } }
     for i in 0..s.scrolls.len() { if s.scrolls[i].view == n { return T_SCROLL } }

@@ -55,6 +55,8 @@ pub fn demos() -> Vec<Demo> {
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
         demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
+        demo("tilt-card", "Tilt card", "Display", "A card that leans to the pointer and catches the light."),
+        demo("flip-card", "Flip card", "Display", "A card with two sides. A press, Enter or Space turns it over."),
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
         demo("divider", "Divider", "Display", "A thin line between groups."),
         demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
@@ -65,11 +67,16 @@ pub fn demos() -> Vec<Demo> {
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
         demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box."),
         demo("gradient-text", "Gradient text", "Display", "Letters that run from one color to another."),
+        demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
+        demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
         demo("carousel", "Carousel", "Layout", "Pages side by side. A slide moves one layer and draws no page again."),
+        demo("card-flow", "Card flow", "Layout", "Cards in a row, seen in depth. Drag them, press one or use the arrow keys."),
+        demo("card-ring", "Card ring", "Layout", "Cards on a ring that goes round without an end."),
+        demo("card-pile", "Card pile", "Layout", "Cards one on another. The top one goes under the rest."),
         demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
         demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
         demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
@@ -146,6 +153,13 @@ fn build(slug: str) -> Scene {
     if slug == "carousel" { return d_carousel() }
     if slug == "hover-card" { return d_hover_card() }
     if slug == "gradient-text" { return d_gradient_text() }
+    if slug == "tilt-card" { return d_tilt_card() }
+    if slug == "flip-card" { return d_flip_card() }
+    if slug == "card-flow" { return d_card_flow() }
+    if slug == "card-ring" { return d_card_ring() }
+    if slug == "card-pile" { return d_card_pile() }
+    if slug == "lens-text" { return d_lens_text() }
+    if slug == "reveal-text" { return d_reveal_text() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -1094,6 +1108,171 @@ fn d_gradient_text() -> Scene {
     s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page as it is", 16.0, 64.0, theme.ok, 0x3D7BE5FFu32).node_id)
     let next = s.button("Turn the colors", 16.0, 92.0)
     s.act(next, ACT_GRADIENT, 0i64)
+    s
+}
+
+// ── Cards in depth, and letters ──────────────────────────────────────────────
+
+fn d_tilt_card() -> Scene {
+    let s = blank_at("tilt-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: tilt-card
+    let card = ovel.cards.tilt_card(mut s.h.tree, NONE, 0u16, theme, 65.0, 30.0, 190.0, 110.0, 0x3451E0FFu32, 0x6D4BD8FFu32)
+    let name = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "Weaving mill", 79.0, 42.0)
+    let title = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "One day at the loom", 79.0, 104.0)
+    let date = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "14 January, 10:00", 79.0, 119.0)
+    // end
+    for id in [name.node_id, date.node_id] { s.h.tree.set_fg(id, 0xFFFFFFB0u32) }
+    s.h.tree.set_fg(title.node_id, 0xFFFFFFFFu32)
+    s.title(card.node, "One day at the loom, 14 January, 10:00")
+    s.clicks.push(card.node)
+    s.tilts.push(card)
+    let _ = s.muted("Move the pointer over the card.", 16.0, 160.0)
+    s
+}
+
+fn d_flip_card() -> Scene {
+    let s = blank_at("flip-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: flip-card
+    let card = ovel.cards.flip_card(mut s.h.tree, NONE, 0u16, theme, 80.0, 36.0, 160.0, 96.0, (0xF5B02EFFu32, 0x3451E0FFu32))
+    let word = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "la trame", 92.0, 96.0)
+    let same = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "the weft", 92.0, 96.0)
+    // end
+    let hint = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "What is it in English?", 92.0, 112.0)
+    let kind = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "noun, feminine", 92.0, 112.0)
+    s.h.tree.set_fg(word.node_id, 0x241800FFu32)
+    s.h.tree.set_fg(hint.node_id, 0x241800C0u32)
+    s.h.tree.set_fg(same.node_id, 0xFFFFFFFFu32)
+    s.h.tree.set_fg(kind.node_id, 0xFFFFFFC0u32)
+    s.title(card.front, "la trame")
+    s.title(card.back, "the weft, noun, feminine")
+    s.flips.push(card)
+    s.turned()
+    let _ = s.muted("Press the card to turn it.", 16.0, 160.0)
+    s
+}
+
+/// The names and colors of the cards.
+const CLOTHS: [(str, u32, u32); 8] = [
+    ("Coral", 0xF2555AFFu32, 0xF5A524FFu32),
+    ("Harbour", 0x1B6CA8FFu32, 0x38BDF8FFu32),
+    ("Moss", 0x2F6B3CFFu32, 0x8FC267FFu32),
+    ("Night", 0x312E81FFu32, 0x7C3AEDFFu32),
+    ("Honey", 0xB45309FFu32, 0xFBBF24FFu32),
+    ("Beet", 0x831843FFu32, 0xDB2777FFu32),
+    ("Slate", 0x334155FFu32, 0x64748BFFu32),
+    ("Lagoon", 0x0F766EFFu32, 0x2DD4BFFFu32),
+]
+
+/// Threads across card `id` of `c`, the `i`th.
+fn Scene.threads(mut s: Scene, c: ovel.cards.Cards, id: u32, i: u64) {
+    for k in 0..5u64 {
+        let line = s.h.tree.add_node(id, ovel.core.KIND_LINE, c.layer, 0.0, 0.0, 0.0, 0.0, 0xFFFFFF30u32, s.theme.text)
+        let y = c.y + 14.0 + k.to_f32() * 9.0
+        let lean = 4.0 * (i % 5u64).to_f32() - 8.0
+        s.h.tree.set_line(line, c.x + 8.0, y + lean, c.x + c.w - 8.0, y - lean, 2.0)
+    }
+}
+
+/// The scene shows `cards`, the first of `CLOTHS`.
+fn Scene.deck(mut s: Scene, move cards: ovel.cards.Cards) {
+    for i in 0..cards.cards.len() { s.deck_names.push(CLOTHS[i].0.clone()) }
+    s.decks.push(move cards)
+    s.echo_at("", 160.0)
+    s.say_card()
+}
+
+fn d_card_flow() -> Scene {
+    let s = blank_at("card-flow", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-flow
+    let row = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.FLOW, 0.0, 12.0, 320.0, 136.0, 84.0, 108.0)
+    for i in 0..7u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = row.add(mut s.h.tree, theme, from, to)
+        s.threads(row, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, row.layer, theme, name, row.x + 8.0, row.y + row.h - 20.0)
+    }
+    row.go_to(3u64)
+    // end
+    while row.tick(mut s.h.tree, 0.05) {}
+    s.deck(move row)
+    s
+}
+
+fn d_card_ring() -> Scene {
+    let s = blank_at("card-ring", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-ring
+    let ring = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.RING, 0.0, 8.0, 320.0, 144.0, 72.0, 96.0)
+    for i in 0..8u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = ring.add(mut s.h.tree, theme, from, to)
+        s.threads(ring, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, ring.layer, theme, name, ring.x + 8.0, ring.y + ring.h - 20.0)
+    }
+    // end
+    s.deck(move ring)
+    s
+}
+
+fn d_card_pile() -> Scene {
+    let s = blank_at("card-pile", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-pile
+    let pile = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.PILE, 40.0, 8.0, 240.0, 144.0, 92.0, 116.0)
+    for i in 0..6u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = pile.add(mut s.h.tree, theme, from, to)
+        s.threads(pile, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, pile.layer, theme, name, pile.x + 8.0, pile.y + pile.h - 20.0)
+    }
+    // end
+    s.deck(move pile)
+    s
+}
+
+/// A clear node over a title of loose letters, for the page's element.
+fn Scene.over_letters(mut s: Scene, l: ovel.effects.Letters, text: str) -> u32 {
+    let id = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, l.x, l.top, l.w, l.line, 0u32, 0u32)
+    s.title(id, text)
+    s.clicks.push(id)
+    id
+}
+
+fn d_lens_text() -> Scene {
+    let s = blank("lens-text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: lens-text
+    let lens = ovel.effects.lens_text(mut s.h.tree, NONE, 0u16, theme, "Point at the letters", 24.0, 60.0, 4.0)
+    // end
+    let id = s.over_letters(lens.text, "Point at the letters")
+    s.lens_boxes.push(id)
+    s.lenses.push(move lens)
+    let _ = s.muted("Each letter is one instance, and only those that move are written again.", 16.0, 160.0)
+    s
+}
+
+fn d_reveal_text() -> Scene {
+    let s = blank("reveal-text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: reveal-text
+    let rise = ovel.effects.reveal_text(mut s.h.tree, NONE, 0u16, theme, "Good morning", ovel.effects.Reveal.Rise, 16.0, 20.0, 4.0)
+    let pop = ovel.effects.reveal_text(mut s.h.tree, NONE, 0u16, theme, "One by one", ovel.effects.Reveal.Pop, 16.0, 74.0, 4.0)
+    rise.play()
+    pop.play()
+    // end
+    rise.finish(mut s.h.tree)
+    pop.finish(mut s.h.tree)
+    let a = s.over_letters(rise.text, "Good morning")
+    let b = s.over_letters(pop.text, "One by one")
+    s.reveal_boxes.push(a)
+    s.reveal_boxes.push(b)
+    s.reveals.push(move rise)
+    s.reveals.push(move pop)
+    let again = s.button("Play again", 16.0, 156.0)
+    s.act(again, ACT_REVEAL, 0i64)
     s
 }
 

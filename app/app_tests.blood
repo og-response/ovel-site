@@ -213,3 +213,101 @@ test "a split pane's handle keeps up with a drag of many small steps" {
     for _ in 0..80u64 { let _ = s.drag(handle, 0.5, 0.0) }
     assert std.f32.abs(s.h.tree.x[handle.to_u64()] - from - 40.0) <= 1.0
 }
+
+fn settle(mut s: ovel_app.Scene) {
+    let left: u64 = 400u64
+    while s.animating() && left > 0u64 {
+        let _ = s.tick(0.016)
+        left = left - 1u64
+    }
+    assert left > 0u64
+    let _ = s.step()
+}
+
+test "cards turn by a drag, an arrow and a press where a card is seen" {
+    for slug in ["card-flow", "card-ring", "card-pile"] {
+        let s = ovel_app.make(slug)
+        settle(mut s)
+        let view = s.decks[0u64].view
+        let from = s.decks[0u64].chosen
+        assert s.drag(view, -40.0, 0.0)
+        s.release(view)
+        settle(mut s)
+        assert s.decks[0u64].chosen == from + 1u64
+        assert s.focus(view) && s.key(ovel.input.KEY_LEFT, 0u8)
+        settle(mut s)
+        assert s.decks[0u64].chosen == from
+        // Enter on the focused cards is no press at the place of an old one.
+        s.press_plane(view, 0.95, 0.5)
+        let _ = s.key(ovel.input.KEY_ENTER, 0u8)
+        assert s.decks[0u64].chosen == from
+    }
+    let s = ovel_app.make("card-flow")
+    settle(mut s)
+    let view = s.decks[0u64].view
+    s.press_plane(view, 0.69, 0.5)
+    s.release(view)
+    s.click(view)
+    assert s.decks[0u64].chosen == 4u64
+    assert s.h.tree.text_str(s.echo) == "Honey, card 5 of 7"
+    settle(mut s)
+    // The card in front stays there when it is pressed.
+    s.press_plane(view, 0.5, 0.5)
+    s.click(view)
+    assert s.decks[0u64].chosen == 4u64
+}
+
+test "the tilt card and the letters follow the pointer and come to rest without it" {
+    let s = ovel_app.make("tilt-card")
+    let n = s.tilts[0u64].node
+    assert s.point(n, 0.9, 0.1)
+    assert !s.point(n, 0.9, 0.1)
+    settle(mut s)
+    assert s.tilts[0u64].across.value > 0.7 && s.tilts[0u64].down.value < -0.7
+    assert s.hover(ovel_app.NONE)
+    settle(mut s)
+    assert s.tilts[0u64].lift.value == 0.0
+    // A finger: down, along, up.
+    s.press_plane(n, 0.1, 0.5)
+    assert s.drag(n, 100.0, 0.0)
+    settle(mut s)
+    assert s.tilts[0u64].across.value > 0.1
+    s.release(n)
+    settle(mut s)
+    assert s.tilts[0u64].lift.value == 0.0
+    let l = ovel_app.make("lens-text")
+    let line = l.lens_boxes[0u64]
+    assert l.point(line, 0.5, 0.5)
+    settle(mut l)
+    assert l.lenses[0u64].power.value == 1.0
+    assert l.hover(ovel_app.NONE)
+    settle(mut l)
+    assert l.lenses[0u64].power.value == 0.0
+}
+
+test "the flip card is named by the side that is up" {
+    let s = ovel_app.make("flip-card")
+    let n = s.flips[0u64].node
+    assert ovel_app.label_of(s, n) == "Card, la trame. Press to turn"
+    s.click(n)
+    settle(mut s)
+    assert s.flips[0u64].turned && ovel_app.label_of(s, n) == "Card, the weft, noun, feminine. Press to turn"
+    assert s.key(ovel.input.KEY_SPACE, 0u8)
+    settle(mut s)
+    assert !s.flips[0u64].turned
+}
+
+test "the letters come again under the pointer, but not while they come" {
+    let s = ovel_app.make("reveal-text")
+    settle(mut s)
+    let (first, second) = (s.reveal_boxes[0u64], s.reveal_boxes[1u64])
+    assert s.hover(first) && s.animating()
+    let _ = s.tick(0.016)
+    let at = s.reveals[0u64].time
+    let _ = s.hover(second)
+    let _ = s.hover(first)
+    assert s.reveals[0u64].time == at
+    settle(mut s)
+    s.click(s.actions[0u64].node)
+    assert s.reveals[0u64].time == 0.0 && s.reveals[1u64].time == 0.0
+}
