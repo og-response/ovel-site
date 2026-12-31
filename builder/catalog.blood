@@ -8,7 +8,7 @@ fn count_in(c: Ctx, group: str) -> u64 {
 }
 
 pub fn index(c: Ctx) -> str {
-    let about = "48 Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
+    let about = "${c.demos.len()} Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
     web.page(head(c, "Components: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
         let body = "<main class='wide'><header class='pagehead'><p class='kicker'>components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>each one is an ovel scene. open a page to press it, type in it or drag it; the still below is its first frame, drawn by ovel when the site was built.</p><nav class='jump' aria-label='Groups'>"

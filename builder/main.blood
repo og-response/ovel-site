@@ -47,7 +47,8 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
     // Ovel's README, at the rev the packages pin: the compare and guide pages
     // are its sections, so the site and the README cannot disagree.
-    let readme = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/README.md")?)
+    // Its line about this site is left out: the guide has a section of its own.
+    let readme = without_site(std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/README.md")?))
 
     let demos = ovel_app.demos()
     let stills: Vec<str> = []
@@ -87,6 +88,12 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     site.add_raw("llms.txt", llms(c, readme))
     let report = site.build()?
     std.sys.Stdio.write_out(report.format_table())?
+}
+
+fn without_site(readme: str) -> str {
+    let out = ""
+    for l in readme.split("\n") { if !l.starts_with("- **Site**") { out = "${out}${l}\n" } }
+    out
 }
 
 /// The `test` blocks in the `.blood` files under `dir`, hidden folders left out.
