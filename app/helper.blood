@@ -10,6 +10,9 @@ const FINDS: [(str, str); 3] = [("Looking through the samples", "212 cloths, 9 o
 /// Seconds a step takes, and letters of the answer that come in one.
 const STEP_S: f32 = 1.1
 const LETTERS_S: f32 = 70.0
+/// A longer answer comes in faster.
+const PAPER_S: f32 = 95.0
+const RECIPE: str = "## Madder red\n\nFor **500 g** of wool. The bath must *never* boil: above 70° the red turns brown.\n\n1. Soak the wool overnight\n2. Add the madder and warm it slowly\n3. Let it rest for an hour\n\n| Shade | Madder | Time |\n|---|---:|---:|\n| Rose | 100 g | 20 min |\n| Brick | 250 g | 1 h |\n| Deep red | 500 g | 2 h |\n\n> Hard water gives the best red.\n\n```blood\nfn madder(wool: f32) -> f32 {\n    // As much as the wool weighs.\n    wool * 1.0\n}\n```\n\nRinse it in ~~warm~~ cold water with a little `vinegar`."
 const MOODS: [str; 4] = ["Ready", "Listening", "Thinking", "Speaking"]
 const SAVING: [str; 3] = ["Save changes", "Saving changes", "Changes saved"]
 const GREETINGS: [str; 3] = ["Welcome back, Ada", "The loom is ready", "Thread found: 40 m"]
@@ -20,6 +23,8 @@ pub struct Talk {
     pub clip: u32
     pub thoughts: Vec<ovel.assistant.ThinkingSteps>
     pub answers: Vec<ovel.living.StreamText>
+    /// An answer in Markdown. It is in the scene's scroll area.
+    pub papers: Vec<ovel.markdown.MarkdownView>
     /// Begins anew, in the scenes without a box to write in.
     pub again: u32
     pub balls: Vec<ovel.backdrop.VoiceBall>
@@ -56,7 +61,7 @@ pub struct Talk {
 
 pub fn no_talk() -> Talk {
     Talk {
-        asks: [], clip: NONE, thoughts: [], answers: [], again: NONE, balls: [], moods: [], morphs: [], decodes: [], lights: [], trails: [], rings: [], sparks: [], to: (-1.0, 0.0), pen: (-1.0, 0.0), lens: [], keys: [], covers: [], load: 1.0
+        asks: [], clip: NONE, thoughts: [], answers: [], papers: [], again: NONE, balls: [], moods: [], morphs: [], decodes: [], lights: [], trails: [], rings: [], sparks: [], to: (-1.0, 0.0), pen: (-1.0, 0.0), lens: [], keys: [], covers: [], load: 1.0
         question: NONE, bubble: NONE, since: -1.0, steps: 0u64, took: 0u64, said: 0u64, at: 0u64, time: 0.0
     }
 }
@@ -128,6 +133,56 @@ fn d_stream_text() -> Scene {
     s.alive.talk.answers.push(answer)
     s.alive.talk.again = s.button("Ask again", 18.0, 106.0)
     s
+}
+
+fn d_markdown() -> Scene {
+    let s = blank("markdown", SCENE_W, SCENE_H)
+    s.with_code_font()
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    s.bubble("How do I dye with madder?", 302.0, 13.0)
+    let area = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "", 18.0, 37.0, 290.0, 130.0)
+    s.h.tree.set_bg(area.view, 0u32)
+    let (inner, layer) = (area.view, area.layer)
+    // sample: markdown
+    let answer = ovel.markdown.view(mut s.h.tree, inner, layer, theme, 18.0, 38.0, 276.0)
+    // For each piece that the model sends:
+    answer.append(mut s.h.tree, "## Madder red\n\nFor **500 g** of")
+    // end
+    answer.set(mut s.h.tree, RECIPE)
+    s.title(area.view, "Answer")
+    s.scrolls.push(area)
+    s.alive.talk.papers.push(answer)
+    s.fit_paper()
+    // The bar learns how long the answer is.
+    for by in [1.0f32, -1.0] { let _ = s.scrolls[0u64].scroll_by(mut s.h.tree, by) }
+    s.alive.talk.again = s.button("Ask again", 18.0, 14.0)
+    s
+}
+
+/// The scroll area holds all of the answer.
+fn Scene.fit_paper(mut s: Scene) {
+    let a = s.scrolls[0u64]
+    let (view, rail) = (a.view, a.rail)
+    let h = s.h.tree.h[view.to_u64()]
+    let all = std.f32.max(s.alive.talk.papers[0u64].height() + 4.0, h)
+    s.scrolls[0u64].content_h = all
+    s.h.tree.set_visible(rail, all > h)
+}
+
+/// The answer in Markdown goes on by what came in, and the end stays in view.
+fn Scene.paper_on(mut s: Scene, start: f32, dt: f32) {
+    let b: [u8] = RECIPE
+    let to = std.num.min(((s.alive.talk.since - start) * PAPER_S).to_u64(), b.len())
+    let from = s.alive.talk.said
+    if to > from + 3u64 || (to == b.len() && to > from) {
+        s.alive.talk.papers[0u64].append(mut s.h.tree, b[from..to])
+        s.alive.talk.said = to
+        s.fit_paper()
+    }
+    let left = s.scrolls[0u64].max_scroll(s.h.tree) - s.scrolls[0u64].aim
+    if left > 0.0 { let _ = s.scrolls[0u64].scroll_by(mut s.h.tree, std.f32.min(left, left * 9.0 * dt + 0.1)) }
+    if s.alive.talk.said == b.len() && left < 0.2 { s.end_talk("") }
 }
 
 fn d_voice_ball() -> Scene {
@@ -307,6 +362,12 @@ fn Scene.under_steps(mut s: Scene) {
 fn Scene.begin_talk(mut s: Scene) {
     for i in 0..s.alive.talk.thoughts.len() { s.alive.talk.thoughts[i].begin(mut s.h.tree, "Thinking") }
     for i in 0..s.alive.talk.answers.len() { s.alive.talk.answers[i].clear(mut s.h.tree) }
+    for i in 0..s.alive.talk.papers.len() {
+        s.alive.talk.papers[i].set(mut s.h.tree, "")
+        let up = s.scrolls[0u64].aim
+        let _ = s.scrolls[0u64].scroll_by(mut s.h.tree, -up)
+        s.fit_paper()
+    }
     for i in 0..s.alive.talk.asks.len() { s.alive.talk.asks[i].set_busy(mut s.h.tree, true) }
     s.alive.talk.since = 0.0
     s.alive.talk.took = 0u64
@@ -338,6 +399,10 @@ fn Scene.go_on(mut s: Scene, dt: f32) {
         s.name_steps()
     }
     let start = if s.alive.talk.thoughts.is_empty() { 0.3f32 } else { 0.5 + all.to_f32() * STEP_S }
+    if !s.alive.talk.papers.is_empty() {
+        if s.alive.talk.since >= start { s.paper_on(start, dt) }
+        return
+    }
     if s.alive.talk.answers.is_empty() {
         // Only the box works, or only the steps show.
         if s.alive.talk.since > start + 1.9 { s.end_talk("Thought for") }
@@ -433,7 +498,7 @@ fn Scene.talk_click(mut s: Scene, n: u32) {
     }
     s.alive.talk.at = s.alive.talk.at + 1u64
     let at = s.alive.talk.at
-    if !s.alive.talk.thoughts.is_empty() || !s.alive.talk.answers.is_empty() { s.begin_talk() }
+    if !s.alive.talk.thoughts.is_empty() || !s.alive.talk.answers.is_empty() || !s.alive.talk.papers.is_empty() { s.begin_talk() }
     for i in 0..s.alive.talk.decodes.len() { s.alive.talk.decodes[i].set(mut s.h.tree, GREETINGS[at % 3u64]) }
     if s.alive.talk.moods.is_empty() { for i in 0..s.alive.talk.morphs.len() { s.alive.talk.morphs[i].set(mut s.h.tree, SAVING[at % 3u64]) } }
     for i in 0..s.alive.talk.lights.len() {

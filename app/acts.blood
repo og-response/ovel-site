@@ -88,6 +88,7 @@ pub fn script(name: str) -> Vec<str> {
         "dashboard" => "click 30 d|wait 0.9|click Clean|wait 0.8|at 156 42|drag 188 84|wait 0.2|at 74 128|drag 74 110|wait 0.5|away",
         "prompt-box" => "click Attach a file|wait 0.4|click Ask|type Which red is right for the hall?|wait 0.2|click Send|wait 2.6|away",
         "thinking-steps" => "click Think again|away|wait 4.6|click Show|wait 1.2|away",
+        "markdown" => "wait 0.6|click Ask again|at 160 110|wait 6.6|wheel -90|wait 0.8|away",
         "stream-text" => "click Ask again|away|wait 4",
         "voice-ball" => "wait 1.2|click Think|wait 1.4|click Speak|wait 1.4|click Listen|wait 0.6|away",
         "shimmer" => "wait 2.4|click Pause|wait 0.8|click Go on|wait 0.6|away",
