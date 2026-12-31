@@ -28,7 +28,7 @@ GitHub Actions builds every push and publishes `main` to https://og-response.git
 - **`film/room`** is the room, made in Blender. GitHub's runners have no GPU, so the room is rendered on a PC with one and kept as `film/room/room.mp4`, with an empty monitor. `comp.py` lays the recorded app on the glass.
 - **`film/ovel_night`** is the cut, the close views, the pointer, the light on the lens and the sound, in [Bloodshot](https://github.com/anomalyco/bloodshot).
 
-`.github/workflows/film.yml` records the app, builds the film, checks every frame and the sound, and leaves `ovel-night.mp4` as an artifact. It runs by hand, or when a pull request touches `film`. After a change to `room.py` or `path.py`, render the room again first:
+`.github/workflows/film.yml` records the app, builds the film, checks every frame and the sound, and leaves `ovel-night.mp4` as an artifact. It runs by hand, or when a pull request touches `film`. The home page shows `film/web`, a smaller film and its poster, which the same run leaves as the artifact `web`: after a change to the film, put them there. After a change to `room.py` or `path.py`, render the room again first:
 
 ```sh
 blender -b --factory-startup -P film/room/room.py -- FRAMES all --samples 128

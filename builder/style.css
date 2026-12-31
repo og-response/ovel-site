@@ -33,7 +33,7 @@ body {
 
 a { color: var(--red-2); text-decoration: none; }
 a:hover { color: var(--pink); }
-a:focus-visible, button:focus-visible { outline: 1px solid var(--red-2); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, video:focus-visible { outline: 1px solid var(--red-2); outline-offset: 3px; }
 
 mark {
   background: var(--red);
@@ -134,6 +134,9 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .side h2 { font-size: 22px; margin: 0 0 18px; }
 .side p { margin: 0 0 14px; font-size: 13px; }
 .cap { color: var(--muted); font-size: 13px; margin: 12px 0 0; max-width: 640px; }
+
+/* The film */
+.film { display: block; width: 100%; height: auto; background: var(--bg-2); border: 1px solid var(--line); }
 
 /* A live scene */
 .live { max-width: 640px; }
