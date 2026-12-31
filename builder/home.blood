@@ -4,26 +4,34 @@ namespace ovel_site
 /// The parts whose moving pictures the first page shows; the rest are one link away.
 const SHOWN: [str; 12] = ["command-palette", "island", "chat", "tree", "chart", "code-editor", "dock", "launch-bar", "backdrop", "dashboard", "card-flow", "before-after"]
 
-/// Frame kinds from the README's benchmark against pkg/ui, window variant:
-/// median microseconds per frame.
+/// Frame kinds of the README's benchmark against pkg/ui: the names shown here,
+/// and how the rows of its table start.
 const BENCH_NAMES: [str; 6] = ["Change a row's color", "Change a row's text", "Stream into a row", "Append a row", "Scroll 2 px", "Build + first frame"]
-const BENCH_OVEL: [f32; 6] = [0.3, 0.3, 0.5, 0.2, 0.2, 47.0]
-const BENCH_UI: [f32; 6] = [30.0, 30.0, 31.0, 31.0, 32.0, 157.0]
+const BENCH_ROWS: [str; 6] = ["color", "text", "grow", "append", "scroll", "cold"]
 
-fn num(x: f32) -> str {
+fn num(x: f64) -> str {
     let k = (x * 10.0 + 0.5).to_i64()
     if k % 10i64 == 0i64 { "${k / 10i64}" } else { "${k / 10i64}.${k % 10i64}" }
 }
 
-fn bench_rows() -> str {
+/// The median microseconds a frame of both, with only the rows in view.
+fn bench_rows(ui_md: str) -> str {
+    let t = md_table(ui_md, "Median")
     let out = "<div class='bench' role='table' aria-label='Median microseconds per frame'><div class='bh' role='row'><span role='columnheader'>Frame</span><span role='columnheader'><b>Ovel's</b> time as a share of pkg/ui's</span><span role='columnheader'>Speed</span><span role='columnheader' class='r'>Ovel</span><span role='columnheader' class='r'>pkg/ui</span></div>"
     for i in 0..BENCH_NAMES.len() {
-        let o = BENCH_OVEL[i]
-        let u = BENCH_UI[i]
+        let o: f64 = 0.0
+        let u: f64 = 0.0
+        for row in t {
+            if row[0u64].starts_with(BENCH_ROWS[i]) {
+                o = cell_num(row[3u64])
+                u = cell_num(row[4u64])
+            }
+        }
+        if o <= 0.0 { continue }
         let pct = o / u * 100.0
         let w = if pct < 1.5 { 1.5 } else { pct }
         let times = u / o
-        out = "${out}<div class='br' role='row'><span role='cell'>${BENCH_NAMES[i]}</span><span role='cell' class='bars'><i class='bo' style='width:${num(w)}%'></i><i class='bu'></i></span><span role='cell' class='x'>${num(times)}&times; faster</span><span role='cell' class='r'>${num(o)} &micro;s</span><span role='cell' class='r m'>${num(u)} &micro;s</span></div>"
+        out = "${out}<div class='br' role='row'><span role='cell'>${BENCH_NAMES[i]}</span><span role='cell' class='bars'><i class='bo' style='width:${num(w)}%'></i><i class='bu'></i></span><span role='cell' class='x'>${times_text(times)}&times; faster</span><span role='cell' class='r'>${num(o)} &micro;s</span><span role='cell' class='r m'>${num(u)} &micro;s</span></div>"
     }
     "${out}</div>"
 }
@@ -68,6 +76,9 @@ pub fn home(c: Ctx, readme: str) -> str {
     let vs_organza = if hi > 0.0 { "<p>On Organza's own benchmark scenes, Ovel prepares its median frame in ${times_text(lo)}&times; to ${times_text(hi)}&times; less time.</p>" } else { "" }
     let (lib_lo, lib_hi) = library_range(readme)
     let vs_libraries = if lib_hi > 0.0 { "<p>A frame that changes one row is prepared in ${times_text(lib_lo)}&times; to ${times_text(lib_hi)}&times; less time than in Clay, iced, Dear ImGui, egui, Masonry and GPUI.</p>" } else { "" }
+    let ui_md = readme_section(readme, "Ovel vs real `pkg/ui` (`compare/`)")
+    let heap = md_table(ui_md, "Heap bytes")
+    let (heap_ovel, heap_ui) = if heap.len() > 1u64 { (heap[1u64][2u64].replace("**", ""), heap[1u64][3u64].clone()) } else { ("", "") }
     web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
@@ -115,10 +126,10 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Fast
-        v.html(web.Html.trusted(row_open("fast", "Really fast", "<p><mark>100&times;</mark> faster than Blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>Same window in both, median of 200 frames.</p>${vs_libraries}${vs_organza}<p><a href='${c.url("/compare/")}'>Charts and every number &rarr;</a></p>")))
-        v.html(web.Html.trusted(bench_rows()))
+        v.html(web.Html.trusted(row_open("fast", "Really fast", "<p>About <mark>100&times;</mark> faster than Blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>Same window in both, median of 200 frames.</p>${vs_libraries}${vs_organza}<p><a href='${c.url("/compare/")}'>Charts and every number &rarr;</a></p>")))
+        v.html(web.Html.trusted(bench_rows(ui_md)))
         v.html(web.Html.trusted("<p class='cap'>All of these are times to prepare a frame, until the GPU has its data; drawing it comes on top. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
-        v.html(web.Html.trusted("<div class='stats'><div><b>46 B</b><span>A node</span></div><div><b>89 KB</b><span>To the first frame, vs 20,905 KB</span></div><div><b>0</b><span>Allocations on a warm frame</span></div></div>"))
+        v.html(web.Html.trusted("<div class='stats'><div><b>46 B</b><span>A node</span></div><div><b>${heap_ovel}</b><span>To the first frame, vs ${heap_ui}</span></div><div><b>0</b><span>Allocations on a warm frame</span></div></div>"))
         v.html(web.Html.trusted(row_close()))
 
         // Components
