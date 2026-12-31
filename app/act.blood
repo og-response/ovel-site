@@ -1,0 +1,379 @@
+/// A scene that shows itself: a hand that points, presses, drags and types by
+/// a script, through the same calls that a visitor's events make. The live
+/// scenes play it until the visitor comes, and the builder records it as the
+/// moving pictures of the lists. `script` in acts.blood has the steps.
+///
+/// Steps, one a string:
+///   to NAME, at X Y      the pointer goes to the part called NAME, or there
+///   click NAME, tap X Y  and presses there
+///   drag X Y             takes hold where it is and lets go there
+///   type TEXT            types into what has the focus
+///   key NAME             presses a key, "shift+Down" with Shift
+///   wheel UNITS          turns the wheel where the pointer is
+///   wait SECONDS, away
+namespace ovel_app
+
+enum Op {
+    Name(str)
+    Place(f32, f32)
+    Press
+    Release
+    Type(str)
+    Key(u32, u8)
+    Wheel(f32)
+    Wait(f32)
+    Away
+}
+
+pub struct Player {
+    ops: Vec<Op>
+    at: u64
+    /// How far the current step is, in seconds; negative before it begins.
+    t: f32
+    long: f32
+    /// Where the pointer is, and where its way began and ends, in units.
+    pub x: f32
+    pub y: f32
+    x0: f32
+    y0: f32
+    x1: f32
+    y1: f32
+    /// What it holds, and whether that moved.
+    held: u32
+    kind: u8
+    moved: bool
+    /// Seconds since the last press, for the ring around it.
+    since: f32
+    done_part: f32
+    /// A step named a part that the scene did not have then.
+    pub lost: str
+}
+
+fn number(s: str) -> f32 {
+    let minus = s.starts_with("-")
+    let v: f32 = 0.0
+    let unit: f32 = 0.0
+    let b: [u8] = s
+    for c in b {
+        if c == 46u8 { unit = 1.0; continue }
+        if c < 48u8 || c > 57u8 { continue }
+        if unit == 0.0 {
+            v = v * 10.0 + (c - 48u8).to_f32()
+        } else {
+            unit = unit * 0.1
+            v = v + unit * (c - 48u8).to_f32()
+        }
+    }
+    if minus { -v } else { v }
+}
+
+/// The player of the scene called `name`, or none when that has no script.
+pub fn player(name: str, w: f32, h: f32) -> Vec<Player> {
+    let steps = script(name)
+    if steps.is_empty() { return [] }
+    let ops: Vec<Op> = [Op.Wait(0.5)]
+    for line in steps {
+        let cut = line.find(" ") ?? line.len()
+        let verb = line[0u64..cut]
+        let rest = if cut < line.len() { line[cut + 1u64..line.len()].clone() } else { "" }
+        let two = rest.split(" ")
+        if verb == "to" { ops.push(Op.Name(rest)) }
+        else if verb == "at" { ops.push(Op.Place(number(two[0u64]), number(two[1u64]))) }
+        else if verb == "click" || verb == "tap" {
+            ops.push(if verb == "tap" { Op.Place(number(two[0u64]), number(two[1u64])) } else { Op.Name(rest) })
+            ops.push(Op.Wait(0.12))
+            ops.push(Op.Press)
+            ops.push(Op.Wait(0.09))
+            ops.push(Op.Release)
+            ops.push(Op.Wait(0.2))
+        } else if verb == "drag" {
+            ops.push(Op.Wait(0.1))
+            ops.push(Op.Press)
+            ops.push(Op.Wait(0.15))
+            ops.push(Op.Place(number(two[0u64]), number(two[1u64])))
+            ops.push(Op.Wait(0.15))
+            ops.push(Op.Release)
+            ops.push(Op.Wait(0.2))
+        }
+        else if verb == "type" { ops.push(Op.Type(rest)) }
+        else if verb == "key" {
+            let shift = rest.starts_with("shift+")
+            let key = if shift { rest[6u64..rest.len()].clone() } else { rest.clone() }
+            let code = if key == "Up" || key == "Down" || key == "Left" || key == "Right" { key_code("Arrow${key}") } else if key == "Space" { key_code(" ") } else { key_code(key) }
+            ops.push(Op.Key(code, if shift { ovel.input.MOD_SHIFT } else { 0u8 }))
+        }
+        else if verb == "wheel" { ops.push(Op.Wheel(number(rest))) }
+        else if verb == "away" { ops.push(Op.Away) }
+        else { ops.push(Op.Wait(number(rest))) }
+    }
+    ops.push(Op.Wait(0.9))
+    let (x, y) = (w * 0.8, h * 1.12)
+    [Player { ops: move ops, at: 0u64, t: -1.0, long: 0.0, x, y, x0: x, y0: y, x1: x, y1: y, held: NONE, kind: 0u8, moved: false, since: 9.0, done_part: 0.0, lost: "" }]
+}
+
+/// The part under (`x`, `y`): the last one, as it lies on top.
+fn under(targets: Vec<Target>, x: f32, y: f32) -> Option<u64> {
+    let hit: Option<u64> = .None
+    for i in 0..targets.len() {
+        let t = targets[i]
+        if x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h { hit = .Some(i) }
+    }
+    hit
+}
+
+/// The part called `name`, or else the first whose name begins so.
+fn find_part(targets: Vec<Target>, name: str) -> Option<u64> {
+    for i in 0..targets.len() { if targets[i].label == name { return .Some(i) } }
+    for i in 0..targets.len() { if targets[i].label.starts_with(name) { return .Some(i) } }
+    .None
+}
+
+fn Player.set_out(mut p: Player, x: f32, y: f32, w: f32) {
+    p.x0 = p.x
+    p.y0 = p.y
+    p.x1 = x
+    p.y1 = y
+    let far = std.f32.max(std.f32.abs(x - p.x), std.f32.abs(y - p.y))
+    p.long = 0.28 + 0.9 * far / w
+}
+
+/// The pointer comes to (`x`, `y`): what is held goes along, and what lies
+/// there learns of it.
+fn Player.move_to(mut p: Player, mut s: Scene, x: f32, y: f32) {
+    let (dx, dy) = (x - p.x, y - p.y)
+    p.x = x
+    p.y = y
+    if p.held != NONE {
+        if dx == 0.0 && dy == 0.0 { return }
+        p.moved = true
+        if p.kind == T_RANGE { p.slide(mut s) } else if p.kind != T_BUTTON { let _ = s.drag(p.held, dx, dy) }
+        return
+    }
+    let targets = s.targets()
+    match under(targets, x, y) {
+        .Some(i) => {
+            let t = targets[i]
+            if t.kind == T_TRACK { let _ = s.point(t.node, (x - t.x) / t.w, (y - t.y) / t.h) } else { let _ = s.hover(t.node) }
+        },
+        .None => { let _ = s.hover(NONE) },
+    }
+}
+
+/// The held slider takes the place of the pointer.
+fn Player.slide(p: Player, mut s: Scene) {
+    let k = p.held.to_u64()
+    let at = std.f32.min(std.f32.max((p.x - s.h.tree.x[k]) / s.h.tree.w[k], 0.0), 1.0)
+    let _ = s.range(p.held, (at * 1000.0).to_u32())
+}
+
+fn Player.press(mut p: Player, mut s: Scene) {
+    p.since = 0.0
+    p.moved = false
+    s.quiet = true
+    let targets = s.targets()
+    let .Some(i) = under(targets, p.x, p.y) else { return }
+    let t = targets[i]
+    p.held = t.node
+    p.kind = t.kind
+    if t.kind == T_RANGE { p.slide(mut s) }
+    else if t.has_grid() { s.press_plane(t.node, (p.x - t.x) / t.w, (p.y - t.y) / t.h) }
+    else if t.drags() { s.grab(t.node) }
+    else if t.kind == T_TEXT || t.kind == T_AREA { let _ = s.focus(t.node) }
+}
+
+fn Player.release(mut p: Player, mut s: Scene) {
+    let n = p.held
+    p.held = NONE
+    if n == NONE { return }
+    let plain = p.kind == T_BUTTON
+    if !plain && p.kind != T_RANGE && p.kind != T_TEXT && p.kind != T_AREA { s.release(n) }
+    if plain || (!p.moved && p.kind != T_RANGE && p.kind != T_TEXT && p.kind != T_AREA) { s.click(n) }
+}
+
+/// The visitor takes over: nothing stays held.
+pub fn Player.leave(mut p: Player, mut s: Scene) {
+    if p.held != NONE && p.kind != T_BUTTON { s.let_go(p.held) }
+    p.held = NONE
+    s.quiet = false
+    let _ = s.hover(NONE)
+    let _ = s.focus(NONE)
+}
+
+/// The number of bytes in the character that starts at `at` of `b`.
+fn char_len(b: [u8], at: u64) -> u64 {
+    let n: u64 = 1u64
+    while at + n < b.len() && (b[at + n] & 0xC0u8) == 0x80u8 { n = n + 1u64 }
+    n
+}
+
+const PER_KEY: f32 = 0.075
+
+/// Go on for `dt` seconds. False once the script is at its end.
+pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
+    p.since = p.since + dt
+    if p.at >= p.ops.len() { return false }
+    let first = p.t < 0.0
+    if first {
+        p.t = 0.0
+        p.done_part = 0.0
+    } else {
+        p.t = p.t + dt
+    }
+    let w = s.width().to_f32()
+    let ended = true
+    match p.ops[p.at] {
+        .Name(name) => {
+            if first {
+                let targets = s.targets()
+                match find_part(targets, name) {
+                    .Some(i) => {
+                        let t = targets[i]
+                        // The arrow hangs down from its tip: a little lower than
+                        // the middle, it leaves the words free.
+                        p.set_out(t.x + std.f32.min(t.w * 0.5, 40.0), t.y + t.h * 0.62, w)
+                    },
+                    .None => {
+                        p.lost = name.clone()
+                        p.set_out(p.x, p.y, w)
+                    },
+                }
+            }
+            ended = p.glide(mut s)
+        },
+        .Place(x, y) => {
+            if first { p.set_out(x, y, w) }
+            ended = p.glide(mut s)
+        },
+        .Away => {
+            if first { p.set_out(w * 0.8, s.height().to_f32() * 1.12, w) }
+            ended = p.glide(mut s)
+        },
+        .Press => p.press(mut s),
+        .Release => p.release(mut s),
+        .Wait(long) => { ended = p.t >= long },
+        .Key(code, mods) => {
+            if first {
+                // A field shows by its caret that it has the keys.
+                let k = s.kind_of(s.h.input.focused)
+                s.quiet = k == T_TEXT || k == T_AREA || k == T_CODE
+                let _ = s.key(code, mods)
+            }
+            ended = p.t >= 0.22
+        },
+        .Type(text) => {
+            let b: [u8] = text
+            let from = p.done_part.to_u64()
+            if from < b.len() && p.t >= PER_KEY {
+                let n = char_len(b, from)
+                let f = s.h.input.focused
+                let _ = s.text(f, "${s.content_of(f)}${text[from..from + n]}")
+                p.done_part = (from + n).to_f32()
+                p.t = 0.0
+            }
+            ended = p.done_part.to_u64() >= b.len()
+        },
+        .Wheel(all) => {
+            let long = 0.4 + std.f32.abs(all) / 300.0
+            let k = ease(std.f32.min(p.t / long, 1.0))
+            let targets = s.targets()
+            if under(targets, p.x, p.y) is .Some(i) { let _ = s.wheel(targets[i].node, 0.0, all * k - p.done_part) }
+            p.done_part = all * k
+            ended = p.t >= long
+        },
+    }
+    if ended {
+        p.at = p.at + 1u64
+        p.t = -1.0
+    }
+    true
+}
+
+fn ease(k: f32) -> f32 { k * k * (3.0 - 2.0 * k) }
+
+fn Player.glide(mut p: Player, mut s: Scene) -> bool {
+    let k = std.f32.min(p.t / p.long, 1.0)
+    let e = ease(k)
+    p.move_to(mut s, p.x0 + (p.x1 - p.x0) * e, p.y0 + (p.y1 - p.y0) * e)
+    k >= 1.0
+}
+
+// ── The pointer in the picture ───────────────────────────────────────────────
+
+/// The outline of the arrow from its tip, 19 high.
+const ARROW: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 16.4), (3.8, 12.9), (6.3, 18.7), (9.1, 17.5), (6.7, 11.8), (11.7, 11.4)]
+/// How many arrows go into the width of a scene.
+const ARROWS_WIDE: f32 = 27.0
+const RING_S: f32 = 0.4
+
+/// The pixels that the pointer and its ring may take, in a frame `w` by `h`.
+pub fn Player.box_px(p: Player, w: u32, h: u32, zoom: f32) -> ovel.render.Clip {
+    let (x, y) = (p.x * zoom, p.y * zoom)
+    let r = w.to_f32() / ARROWS_WIDE * 1.15
+    ovel.render.Clip {
+        x0: clamp_px(x - r, w), y0: clamp_px(y - r, h), x1: clamp_px(x + r, w), y1: clamp_px(y + r, h),
+    }
+}
+
+fn clamp_px(v: f32, most: u32) -> i32 { std.f32.min(std.f32.max(v, 0.0), most.to_f32()).to_i32() }
+
+/// How far (`x`, `y`) is from the arrow: negative inside.
+fn arrow_far(x: f32, y: f32) -> f32 {
+    let best: f32 = 1000000.0
+    let inside = false
+    let n = ARROW.len()
+    for i in 0..n {
+        let (ax, ay) = ARROW[i]
+        let (bx, by) = ARROW[(i + 1u64) % n]
+        let (ex, ey) = (bx - ax, by - ay)
+        let (px, py) = (x - ax, y - ay)
+        let k = std.f32.min(std.f32.max((px * ex + py * ey) / (ex * ex + ey * ey), 0.0), 1.0)
+        let (qx, qy) = (px - ex * k, py - ey * k)
+        best = std.f32.min(best, qx * qx + qy * qy)
+        if (ay > y) != (by > y) && x < ax + ex * (y - ay) / ey { inside = !inside }
+    }
+    let d = std.f32.sqrt(best)
+    if inside { -d } else { d }
+}
+
+fn unit_clamp(v: f32) -> f32 { std.f32.min(std.f32.max(v, 0.0), 1.0) }
+
+fn blend(mut out: Vec<u8>, at: u64, ink: f32, a: f32) {
+    for c in 0..3u64 {
+        let v = out[at + c].to_f32()
+        out[at + c] = (v + (ink - v) * a + 0.5).to_u8()
+    }
+}
+
+/// Draw the pointer into `out`, the RGBA pixels of `r` of a frame `w` wide.
+pub fn Player.stamp(p: Player, mut out: Vec<u8>, r: ovel.render.Clip, w: u32, h: u32, zoom: f32) {
+    let b = p.box_px(w, h, zoom)
+    let (x0, y0) = (if b.x0 > r.x0 { b.x0 } else { r.x0 }, if b.y0 > r.y0 { b.y0 } else { r.y0 })
+    let (x1, y1) = (if b.x1 < r.x1 { b.x1 } else { r.x1 }, if b.y1 < r.y1 { b.y1 } else { r.y1 })
+    if x0 >= x1 || y0 >= y1 { return }
+    let (px, py) = (p.x * zoom, p.y * zoom)
+    let size = w.to_f32() / ARROWS_WIDE / 19.0
+    let age = p.since / RING_S
+    let ring = w.to_f32() / ARROWS_WIDE * (0.35 + 0.65 * unit_clamp(age))
+    let y = y0
+    while y < y1 {
+        let x = x0
+        while x < x1 {
+            let at = ((y - r.y0) * (r.x1 - r.x0) + (x - r.x0)).to_u64() * 4u64
+            let (dx, dy) = (x.to_f32() + 0.5 - px, y.to_f32() + 0.5 - py)
+            if age < 1.0 {
+                let far = std.f32.sqrt(dx * dx + dy * dy) - ring
+                let line = unit_clamp(1.5 * size + 0.5 - std.f32.abs(far))
+                let a = std.f32.max(line, if far < 0.0 { 0.25 } else { 0.0 }) * (1.0 - age)
+                if a > 0.0 { blend(mut out, at, 255.0, a) }
+            }
+            let d = arrow_far(dx / size, dy / size) * size
+            let edge = unit_clamp(1.4 * size + 0.5 - d)
+            if edge > 0.0 {
+                blend(mut out, at, 12.0, edge)
+                blend(mut out, at, 255.0, unit_clamp(0.5 - d))
+            }
+            x = x + 1i32
+        }
+        y = y + 1i32
+    }
+}

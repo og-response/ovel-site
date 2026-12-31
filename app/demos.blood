@@ -62,7 +62,7 @@ pub fn demos() -> Vec<Demo> {
         demo("divider", "Divider", "Display", "A thin line between groups."),
         demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
         demo("icons", "Icons", "Display", "42 pixel icons in the font. Any label can hold them."),
-        demo("meter", "Meter", "Display", "A level in cells that turn amber and red past their limits."),
+        demo("meter", "Meter", "Display", "A level in cells that turn amber and red when it runs low."),
         demo("progress", "Progress", "Display", "How much of a task is done."),
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
@@ -195,6 +195,15 @@ fn Scene.button(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
     b.node_id
 }
 
+/// A sheet that a small part lies on, with its title.
+fn Scene.sheet(mut s: Scene, title: str, x: f32, y: f32, w: f32, h: f32) {
+    let theme = s.theme
+    let p = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, w, h)
+    s.h.tree.move_to(p.node_id, x, y)
+    s.h.tree.set_radius(p.node_id, 5.0)
+    if !title.is_empty() { let _ = s.label(title, x + 10.0, y + 9.0) }
+}
+
 /// The line at the foot of the scene that says what the last press did.
 fn Scene.echo_at(mut s: Scene, text: str, y: f32) {
     s.echo = s.muted(text, 16.0, y)
@@ -209,191 +218,204 @@ fn icon_text(code: u32) -> str { ovel.icons.text(code) }
 // ── Input ────────────────────────────────────────────────────────────────────
 
 fn d_button() -> Scene {
-    let s = blank("button", SCENE_W, SCENE_H)
+    let s = near("button")
     let theme = s.theme
+    s.sheet("Weekly notes", 16.0, 14.0, 160.0, 80.0)
+    let _ = s.muted("The loom ran for six days and", 26.0, 36.0)
+    let _ = s.muted("only the changed threads moved.", 26.0, 46.0)
     // sample: button
-    let save = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "Save", 48.0, 15.0)
-    s.h.tree.move_to(save.node_id, 16.0, 24.0)
-    let add = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.PLUS)} New", 48.0, 15.0)
-    s.h.tree.move_to(add.node_id, 72.0, 24.0)
-    let del = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.TRASH)} Delete", 60.0, 15.0)
-    s.h.tree.move_to(del.node_id, 128.0, 24.0)
-    s.h.tree.set_bg(del.node_id, theme.danger)
+    let save = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "Save", 40.0, 15.0)
+    s.h.tree.move_to(save.node_id, 26.0, 70.0)
+    let del = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.TRASH)} Delete", 48.0, 15.0)
+    s.h.tree.move_to(del.node_id, 72.0, 70.0)
+    s.h.tree.set_bg(del.node_id, theme.surface_alt)
     // end
-    let _ = s.muted("Press one, or Tab to it and press Enter.", 16.0, 56.0)
-    let wide = s.button("Wide button with a long label", 16.0, 76.0)
-    let _ = wide
-    for b in [save.node_id, add.node_id, del.node_id, wide] { s.act(b, ACT_COUNT, 0i64) }
-    s.echo_at("Saved 0 times", 160.0)
+    for b in [save.node_id, del.node_id] { s.act(b, ACT_COUNT, 0i64) }
+    s.echo = s.muted("Not saved", 126.0, 73.0)
     s
 }
 
 fn d_icon_button() -> Scene {
-    let s = blank("icon-button", SCENE_W, SCENE_H)
+    let s = near("icon-button")
     let theme = s.theme
+    s.sheet("render.blood", 16.0, 14.0, 160.0, 80.0)
+    let _ = s.muted("Changed a minute ago", 26.0, 36.0)
     // sample: icon-button
-    let star = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.STAR, 16.0, 24.0, true)
-    let bell = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.BELL, 36.0, 24.0, true)
-    let gear = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.GEAR, 56.0, 24.0, false)
+    let star = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.STAR, 26.0, 52.0, true)
+    let bell = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.BELL, 46.0, 52.0, true)
+    let gear = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.GEAR, 66.0, 52.0, false)
     // end
-    s.icon_buttons.push(star)
-    s.icon_buttons.push(bell)
-    s.icon_buttons.push(gear)
-    let codes = [ovel.icons.PLAY, ovel.icons.PAUSE, ovel.icons.SEARCH, ovel.icons.FILTER, ovel.icons.COPY, ovel.icons.LINK, ovel.icons.MORE]
-    for k in 0..codes.len() {
-        let b = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, codes[k], 16.0 + k.to_f32() * 20.0, 56.0, k < 2u64)
-        s.icon_buttons.push(b)
-    }
-    let _ = s.muted("Star and bell stay pressed; the gear does not.", 16.0, 88.0)
-    s.echo_at("Press a button", 160.0)
+    for b in [star, bell, gear] { s.icon_buttons.push(b) }
+    let codes = [ovel.icons.COPY, ovel.icons.LINK, ovel.icons.MORE]
+    for k in 0..codes.len() { s.icon_buttons.push(ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, codes[k], 94.0 + k.to_f32() * 20.0, 52.0, false)) }
+    s.echo = s.muted("Star it, or have it ring", 26.0, 76.0)
     s
 }
 
 fn d_checkbox() -> Scene {
-    let s = blank("checkbox", SCENE_W, SCENE_H)
+    let s = near("checkbox")
     let theme = s.theme
+    s.sheet("Editor", 16.0, 8.0, 160.0, 92.0)
     // sample: checkbox
-    let wrap = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Wrap lines", 16.0, 24.0, true)
-    let mini = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Show minimap", 16.0, 44.0, false)
+    let wrap = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Wrap lines", 26.0, 30.0, true)
+    let mini = ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Show minimap", 26.0, 46.0, false)
     // end
     s.checks.push(wrap)
     s.checks.push(mini)
-    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Format on save", 16.0, 64.0, true))
-    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Trim trailing spaces", 16.0, 84.0, false))
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Format on save", 26.0, 62.0, false))
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "Trim trailing spaces", 26.0, 78.0, true))
     s
 }
 
 fn d_switch() -> Scene {
-    let s = blank("switch", SCENE_W, SCENE_H)
+    let s = near("switch")
     let theme = s.theme
+    s.sheet("Notifications", 16.0, 10.0, 160.0, 88.0)
     // sample: switch
-    let dark = ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0, true)
-    let _ = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Dark mode", 50.0, 25.0)
+    let _ = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Build finished", 26.0, 36.0)
+    let build = ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 140.0, 35.0, true)
     // end
-    s.switches.push(dark)
-    let names = ["Sync settings", "Send crash reports", "Reduce motion"]
+    s.switches.push(build)
+    let names = ["New comment", "Weekly report"]
     for k in 0..names.len() {
-        let y = 46.0 + k.to_f32() * 22.0
-        s.switches.push(ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 16.0, y, k == 0u64))
-        let _ = s.label(names[k], 50.0, y + 1.0)
+        let y = 55.0 + k.to_f32() * 20.0
+        let _ = s.label(names[k], 26.0, y + 1.0)
+        s.switches.push(ovel.controls.switch(mut s.h.tree, NONE, 0u16, theme, 140.0, y, false))
     }
+    for i in 0..3u64 { s.title(s.switches[i].track, ["Build finished", "New comment", "Weekly report"][i]) }
     s
 }
 
 fn d_radio() -> Scene {
-    let s = blank("radio-group", SCENE_W, SCENE_H)
+    let s = near("radio-group")
     let theme = s.theme
-    let _ = s.muted("Size", 16.0, 14.0)
+    s.sheet("Text size", 16.0, 8.0, 160.0, 92.0)
     // sample: radio-group
-    let size = ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["Small", "Medium", "Large"], 16.0, 28.0, 1u64)
+    let size = ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["Small", "Medium", "Large"], 26.0, 32.0, 1u64)
     // end
     s.radios.push(size)
-    let _ = s.muted("Line endings", 160.0, 14.0)
-    s.radios.push(ovel.controls.radio_group(mut s.h.tree, NONE, 0u16, theme, ["LF", "CRLF", "Keep as is"], 160.0, 28.0, 0u64))
+    let _ = s.muted("One of the three", 26.0, 84.0)
     s
 }
 
 fn d_slider() -> Scene {
-    let s = blank("slider", SCENE_W, SCENE_H)
+    let s = near("slider")
     let theme = s.theme
-    let _ = s.muted("Zoom", 16.0, 16.0)
+    s.sheet("Sound", 16.0, 14.0, 160.0, 80.0)
+    let _ = s.muted("Volume", 26.0, 36.0)
     // sample: slider
-    let zoom = ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 200.0, 0.4)
+    let volume = ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 26.0, 48.0, 140.0, 0.4)
     // end
-    s.sliders.push(zoom)
-    let _ = s.muted("The bar below follows the slider.", 16.0, 54.0)
-    s.bars.push(ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 16.0, 70.0, 200.0, 0.4))
+    s.sliders.push(volume)
+    let _ = s.muted("Level", 26.0, 66.0)
+    s.bars.push(ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 26.0, 79.0, 140.0, 0.4))
     s
 }
 
 fn d_number() -> Scene {
-    let s = blank("number-field", SCENE_W, SCENE_H)
+    let s = near("number-field")
     let theme = s.theme
-    let _ = s.muted("Copies", 16.0, 16.0)
+    s.sheet("Print", 16.0, 14.0, 160.0, 80.0)
+    let _ = s.label("Copies", 26.0, 41.0)
     // sample: number-field
-    let copies = ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 80.0, 1i64, 1i64, 9i64, 1i64)
+    let copies = ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 96.0, 38.0, 70.0, 1i64, 1i64, 9i64, 1i64)
     // end
     s.numbers.push(copies)
-    let _ = s.muted("Port", 120.0, 16.0)
-    s.numbers.push(ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 120.0, 30.0, 96.0, 8080i64, 1024i64, 65535i64, 10i64))
-    let _ = s.muted("The minus and plus dim at the limits.", 16.0, 60.0)
+    let _ = s.label("Scale, %", 26.0, 65.0)
+    s.numbers.push(ovel.pickers.number_field(mut s.h.tree, NONE, 0u16, theme, 96.0, 62.0, 70.0, 100i64, 10i64, 400i64, 10i64))
     s
 }
 
 fn d_segmented() -> Scene {
-    let s = blank("segmented", SCENE_W, SCENE_H)
+    let s = near("segmented")
     let theme = s.theme
+    s.sheet("Woven this", 16.0, 14.0, 160.0, 80.0)
     // sample: segmented
-    let range = ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["Day", "Week", "Month", "Year"], 16.0, 24.0, 1u64)
+    let range = ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["Day", "Week", "Month"], 26.0, 38.0, 1u64)
     // end
     s.segs.push(range)
-    s.segs.push(ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["List", "Grid"], 16.0, 52.0, 0u64))
-    s.segs.push(ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["Left", "Center", "Right"], 16.0, 80.0, 2u64))
-    for i in 0..s.segs.len() {
-        let ids = s.segs[i].segs.clone()
-        s.click_all(ids)
+    let ids = s.segs[0u64].segs.clone()
+    s.click_all(ids)
+    for (text, x) in [("84 m", 26.0f32), ("512 m", 26.0f32), ("2,140 m", 26.0f32)] {
+        let l = ovel.effects.letters(mut s.h.tree, NONE, 0u16, text, x, 62.0, 2.4, theme.text)
+        let page: Vec<u32> = []
+        for c in l.all { page.push(c.id) }
+        s.pages.push(move page)
     }
+    s.turn_seg()
     s
 }
 
 fn d_text_field() -> Scene {
-    let s = blank("text-field", SCENE_W, SCENE_H)
+    let s = near("text-field")
     let theme = s.theme
-    let _ = s.muted("Name", 16.0, 14.0)
+    s.sheet("Sign up", 16.0, 8.0, 160.0, 92.0)
+    let _ = s.muted("Name", 26.0, 27.0)
     // sample: text-field
-    let name = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Your name", 16.0, 26.0, 180.0)
+    let name = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Your name", 26.0, 38.0, 140.0)
     // end
+    s.title(name.box_id, "Name")
     s.inputs.push(name)
     s.areas.push(false)
-    let _ = s.muted("Email", 16.0, 50.0)
-    s.inputs.push(ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "you@example.com", 16.0, 62.0, 180.0))
+    let _ = s.muted("Email", 26.0, 59.0)
+    let mail = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "you@example.com", 26.0, 70.0, 140.0)
+    s.title(mail.box_id, "Email")
+    s.inputs.push(mail)
     s.areas.push(false)
     s
 }
 
 fn d_text_area() -> Scene {
-    let s = blank("text-area", SCENE_W, SCENE_H)
+    let s = near("text-area")
     let theme = s.theme
+    s.sheet("New comment", 16.0, 8.0, 160.0, 92.0)
     // sample: text-area
-    let note = ovel.controls.text_area(mut s.h.tree, NONE, 0u16, theme, "Write a note", 16.0, 16.0, 220.0, 8u64)
+    let note = ovel.controls.text_area(mut s.h.tree, NONE, 0u16, theme, "Write a comment", 26.0, 28.0, 140.0, 4u64)
     // end
+    s.title(note.box_id, "Comment")
     s.inputs.push(note)
     s.areas.push(true)
+    let send = s.button("Comment", 26.0, 80.0)
+    s.act(send, ACT_COUNT, 0i64)
+    s.echo = s.muted("", 80.0, 83.0)
     s
 }
 
 fn d_select() -> Scene {
-    let s = blank("select", SCENE_W, SCENE_H)
+    let s = near("select")
     let theme = s.theme
-    let _ = s.muted("Fruit", 16.0, 14.0)
-    s.echo_at("Open the field and choose", 160.0)
+    s.sheet("New project", 16.0, 8.0, 160.0, 92.0)
+    let _ = s.muted("Language", 26.0, 27.0)
     // sample: select
-    let fruit = ovel.pickers.select(mut s.h.tree, NONE, 0u16, theme, ["Apple", "Apricot", "Banana", "Cherry", "Grape", "Mango"], 16.0, 26.0, 120.0, 0u64)
+    let lang = ovel.pickers.select(mut s.h.tree, NONE, 0u16, theme, ["Blood", "Rust", "C++", "Zig"], 26.0, 38.0, 140.0, 0u64)
     // end
-    s.click_all(fruit.popup.rows)
-    s.selects.push(fruit)
+    s.click_all(lang.popup.rows)
+    s.selects.push(lang)
     s
 }
 
 fn d_combobox() -> Scene {
-    let s = blank("combobox", SCENE_W, SCENE_H)
+    let s = near("combobox")
     let theme = s.theme
-    let _ = s.muted("Type a fruit: ap, an, er...", 16.0, 14.0)
-    s.echo_at("Nothing taken yet", 160.0)
+    s.sheet("Add to basket", 16.0, 6.0, 160.0, 96.0)
     // sample: combobox
-    let fruit = ovel.pickers.combobox(mut s.h.tree, NONE, 0u16, theme, "Search fruit", ["Apple", "Apricot", "Banana", "Cherry", "Grape", "Mango", "Orange", "Pear"], 16.0, 26.0, 140.0, 6u64)
+    let fruit = ovel.pickers.combobox(mut s.h.tree, NONE, 0u16, theme, "Search fruit", ["Apple", "Apricot", "Banana", "Cherry", "Grape", "Mango", "Orange", "Pear"], 26.0, 26.0, 140.0, 4u64)
     // end
     s.click_all(fruit.popup.rows)
     s.combos.push(fruit)
+    s.echo = s.muted("Nothing in it yet", 26.0, 86.0)
     s
 }
 
 fn d_date_picker() -> Scene {
-    let s = blank("date-picker", SCENE_W, SCENE_H)
+    let s = blank_at("date-picker", 256u32, 144u32, 5.0)
     let theme = s.theme
-    let _ = s.muted("Due date", 16.0, 14.0)
+    s.sheet("", 10.0, 6.0, 236.0, 132.0)
+    let _ = s.label("Cut the blue cloth", 148.0, 18.0)
+    let _ = s.muted("The date is when it", 148.0, 32.0)
+    let _ = s.muted("has to be done.", 148.0, 43.0)
     // sample: date-picker
-    let due = ovel.pickers.date_picker(mut s.h.tree, NONE, 0u16, theme, 16.0, 26.0, 116.0, 2026u32, 12u32, 30u32)
+    let due = ovel.pickers.date_picker(mut s.h.tree, NONE, 0u16, theme, 20.0, 14.0, 90.0, 2026u32, 12u32, 30u32)
     // end
     s.click_all(due.cal.cells)
     s.click_all([due.cal.prev, due.cal.next])
@@ -402,109 +424,142 @@ fn d_date_picker() -> Scene {
 }
 
 fn d_calendar() -> Scene {
-    let s = blank("calendar", SCENE_W, SCENE_H)
+    let s = near("calendar")
     let theme = s.theme
     // sample: calendar
-    let cal = ovel.pickers.calendar(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 2026u32, 12u32, 30u32)
+    let cal = ovel.pickers.calendar(mut s.h.tree, NONE, 0u16, theme, 8.0, 6.0, 2026u32, 12u32, 30u32)
     // end
     s.click_all(cal.cells)
     s.click_all([cal.prev, cal.next])
     s.calendars.push(cal)
-    let _ = s.muted("Arrows move the day.", 148.0, 20.0)
-    let _ = s.muted("Past the edge of the", 148.0, 32.0)
-    let _ = s.muted("month, the page turns.", 148.0, 44.0)
-    s.echo = s.label("2026-12-30", 148.0, 64.0)
+    let _ = s.muted("Chosen", 134.0, 34.0)
+    s.echo = s.label("2026-12-30", 134.0, 46.0)
     s
 }
 
 fn d_key_cap() -> Scene {
-    let s = blank("key-cap", SCENE_W, SCENE_H)
+    let s = near("key-cap")
     let theme = s.theme
+    s.sheet("Shortcuts", 16.0, 8.0, 160.0, 92.0)
+    let _ = s.label("Command palette", 26.0, 36.0)
     // sample: key-cap
-    let ctrl = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "Ctrl", 16.0, 24.0)
-    let k = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "K", 50.0, 24.0)
+    let ctrl = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "Ctrl", 120.0, 33.0)
+    let k = ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "K", 148.0, 33.0)
     // end
     s.caps.push(ctrl)
     s.caps.push(k)
-    let _ = s.muted("opens the command palette", 70.0, 27.0)
-    let keys = ["Shift", "Alt", "Enter", "Esc", "Tab", "Space"]
-    let x = 16.0
-    for name in keys {
-        s.caps.push(ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, name, x, 56.0))
-        x = x + ovel.widgets.text_width(s.h.tree, name) + 10.0
-    }
+    let _ = s.label("Run tests", 26.0, 58.0)
+    s.caps.push(ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "Alt", 120.0, 55.0))
+    s.caps.push(ovel.display.key_cap(mut s.h.tree, NONE, 0u16, theme, "T", 148.0, 55.0))
     for i in 0..s.caps.len() {
         let base = s.caps[i].base
         s.clicks.push(base)
         s.cap_hold.push(0.0)
     }
-    s.echo_at("Press a key cap", 160.0)
+    s.echo = s.muted("Press a key", 26.0, 82.0)
     s
 }
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
 fn d_tabs() -> Scene {
-    let s = blank("tabs", SCENE_W, SCENE_H)
+    let s = near("tabs")
     let theme = s.theme
+    s.sheet("", 8.0, 8.0, 176.0, 92.0)
     // sample: tabs
-    let pages = ovel.controls.tabs(mut s.h.tree, NONE, 0u16, theme, ["Code", "Issues", "Pull requests", "Wiki"], 16.0, 16.0, 0u64)
+    let pages = ovel.controls.tabs(mut s.h.tree, NONE, 0u16, theme, ["Code", "Issues", "Wiki"], 14.0, 12.0, 0u64)
     // end
     s.click_all(pages.tabs)
     s.tabs.push(pages)
-    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 34.0, 288.0)
-    s.echo = s.label("Tab 1 of 4", 16.0, 44.0)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 8.0, 30.0, 176.0)
+    let texts = [["core.blood", "render.blood", "input.blood", "README.md"], ["Text is cut on Windows", "Add a dark cursor", "Scroll jumps at the end", "Faster first frame"], ["How to begin", "How a frame is made", "Fonts", "Questions"]]
+    for k in 0..3u64 {
+        let page: Vec<u32> = []
+        for i in 0..4u64 {
+            let y = 37.0 + i.to_f32() * 15.0
+            let icon = [ovel.icons.FILE, ovel.icons.INFO, ovel.icons.PENCIL][k]
+            page.push(ovel.display.icon(mut s.h.tree, NONE, 0u16, icon, 18.0, y, theme.accent_2))
+            page.push(s.label(texts[k][i], 32.0, y))
+        }
+        s.pages.push(page)
+    }
+    s.turn_page()
     s
 }
 
 fn d_breadcrumb() -> Scene {
-    let s = blank("breadcrumb", SCENE_W, SCENE_H)
+    let s = near("breadcrumb")
     let theme = s.theme
+    s.sheet("", 8.0, 14.0, 176.0, 80.0)
     // sample: breadcrumb
-    let path = ovel.display.breadcrumb(mut s.h.tree, NONE, 0u16, theme, ["Home", "Projects", "Ovel", "src", "render.blood"], 16.0, 24.0)
+    let path = ovel.display.breadcrumb(mut s.h.tree, NONE, 0u16, theme, ["Home", "Ovel", "src", "render.blood"], 16.0, 22.0)
     // end
     s.click_all(path.items)
     s.crumbs.push(path)
-    s.echo_at("Press a level above", 160.0)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 8.0, 38.0, 176.0)
+    let texts = [["Desktop", "Ovel", "Pictures"], ["src", "tests", "README.md"], ["core.blood", "input.blood", "render.blood"], ["pub fn DrawList.sync(mut dl: DrawList)", "    dl.update_views(t)", "    dl.sync_nodes(t)"]]
+    for k in 0..4u64 {
+        let page: Vec<u32> = []
+        for i in 0..3u64 {
+            let y = 46.0 + i.to_f32() * 14.0
+            if k < 3u64 { page.push(ovel.display.icon(mut s.h.tree, NONE, 0u16, if k < 2u64 && i < 2u64 { ovel.icons.FOLDER } else { ovel.icons.FILE }, 18.0, y, theme.accent_2)) }
+            page.push(s.label(texts[k][i], if k < 3u64 { 32.0 } else { 18.0 }, y))
+        }
+        s.pages.push(page)
+    }
+    s.show_page(3u64)
     s
 }
 
 fn d_pager() -> Scene {
-    let s = blank("pager", SCENE_W, SCENE_H)
+    let s = near("pager")
     let theme = s.theme
+    s.sheet("Orders", 8.0, 8.0, 176.0, 92.0)
+    for i in 0..3u64 {
+        let y = 28.0 + i.to_f32() * 14.0
+        s.lines.push(s.label("", 18.0, y))
+        let _ = s.muted(["Paid", "Sent", "Paid"][i], 150.0, y)
+    }
     // sample: pager
-    let pages = ovel.pickers.pager(mut s.h.tree, NONE, 0u16, theme, 24u64, 16.0, 24.0, 0u64)
+    let pages = ovel.pickers.pager(mut s.h.tree, NONE, 0u16, theme, 24u64, 18.0, 78.0, 0u64)
     // end
     s.click_all(pages.slots)
     s.click_all([pages.prev, pages.next])
+    s.title(pages.prev, "Previous page")
+    s.title(pages.next, "Next page")
     s.pagers.push(pages)
-    s.echo_at("Page 1 of 24", 160.0)
+    s.show_orders()
     s
 }
 
 fn d_steps() -> Scene {
-    let s = blank("steps", SCENE_W, SCENE_H)
+    let s = near("steps")
     let theme = s.theme
+    s.sheet("Your order", 8.0, 8.0, 176.0, 92.0)
     // sample: steps
-    let flow = ovel.pickers.steps(mut s.h.tree, NONE, 0u16, theme, ["Cart", "Address", "Payment", "Done"], 16.0, 24.0, 70.0, 1u64)
+    let flow = ovel.pickers.steps(mut s.h.tree, NONE, 0u16, theme, ["Cart", "Address", "Payment", "Done"], 22.0, 30.0, 45.0, 1u64)
     // end
     s.steps.push(flow)
-    let back = s.button("Back", 16.0, 64.0)
-    let next = s.button("Next", 56.0, 64.0)
+    let back = s.button("Back", 18.0, 78.0)
+    let next = s.button("Next", 50.0, 78.0)
+    s.h.tree.set_bg(back, theme.surface_alt)
     s.act(back, ACT_STEP, -1i64)
     s.act(next, ACT_STEP, 1i64)
-    s.echo_at("Step 2 of 4", 160.0)
+    s.echo = s.muted("Step 2 of 4", 128.0, 81.0)
     s
 }
 
 fn d_menu() -> Scene {
-    let s = blank("menu", SCENE_W, SCENE_H)
+    let s = blank_at("menu", 224u32, 126u32, 1280.0 / 224.0)
     let theme = s.theme
-    let open = s.button("${icon_text(ovel.icons.MENU)} Edit", 16.0, 16.0)
-    s.echo_at("Open the menu", 160.0)
+    s.sheet("", 8.0, 6.0, 208.0, 114.0)
+    let open = s.button("${icon_text(ovel.icons.MENU)} Edit", 16.0, 12.0)
+    let _ = s.muted("The weft goes under the warp,", 90.0, 48.0)
+    let _ = s.muted("then over it, all day long.", 90.0, 59.0)
+    s.echo = s.muted("", 90.0, 104.0)
     // sample: menu
     let top = s.h.tree.add_layer()
-    let edit = ovel.pickers.menu(mut s.h.tree, top, theme, ["Undo", "Redo", "-", "Cut", "Copy", "Paste", "-", "Select all"], ["Ctrl+Z", "Ctrl+Y", "", "Ctrl+X", "Ctrl+C", "Ctrl+V", "", "Ctrl+A"], 120.0)
+    let edit = ovel.pickers.menu(mut s.h.tree, top, theme, ["Undo", "Redo", "-", "Cut", "Copy", "Paste"], ["Ctrl+Z", "Ctrl+Y", "", "Ctrl+X", "Ctrl+C", "Ctrl+V"], 100.0)
     // end
     s.click_all(edit.popup.rows)
     s.menus.push(edit)
@@ -513,40 +568,52 @@ fn d_menu() -> Scene {
 }
 
 fn d_palette() -> Scene {
-    let s = blank("command-palette", SCENE_W, SCENE_H)
+    let s = blank_at("command-palette", 240u32, 135u32, 1280.0 / 240.0)
     let theme = s.theme
     // sample: command-palette
-    let cmds = ovel.pickers.palette(mut s.h.tree, NONE, 0u16, theme, ["Open file", "Open recent", "Save all", "Close editor", "Toggle sidebar", "Go to line", "Format document", "Run tests"], ["Ctrl+O", "", "Ctrl+K S", "Ctrl+W", "Ctrl+B", "Ctrl+G", "Shift+Alt+F", ""], 16.0, 12.0, 220.0, 8u64)
+    let cmds = ovel.pickers.palette(mut s.h.tree, NONE, 0u16, theme, ["Open file", "Open recent", "Save all", "Close editor", "Toggle sidebar", "Go to line", "Format document", "Run tests"], ["Ctrl+O", "", "Ctrl+K S", "Ctrl+W", "Ctrl+B", "Ctrl+G", "Shift+Alt+F", ""], 20.0, 8.0, 200.0, 8u64)
     // end
     s.click_all(cmds.popup.rows)
     s.palettes.push(cmds)
-    s.echo_at("Type: op, tog, run...", 166.0)
+    s.echo = s.muted("Type: op, tog, run...", 22.0, 122.0)
     s
 }
 
 fn d_tree() -> Scene {
-    let s = blank("tree", SCENE_W, SCENE_H)
+    let s = blank_at("tree", 240u32, 135u32, 1280.0 / 240.0)
     let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: tree
     let names = ["src", "core.blood", "render.blood", "widgets", "button.blood", "list.blood", "tests", "core_tests.blood", "README.md"]
     let depths = [0u8, 1u8, 1u8, 1u8, 2u8, 2u8, 0u8, 1u8, 0u8]
-    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 16.0, 12.0, 160.0)
+    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 14.0, 12.0, 104.0)
     // end
     s.click_all(tv.rows)
     s.trees.push(tv)
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 124.0, 6.0, 1.0, 123.0, theme.surface_alt, theme.text)
+    s.echo = s.label("src", 134.0, 14.0)
+    let _ = s.muted("What is chosen", 134.0, 26.0)
     s
 }
 
 // ── Overlay ──────────────────────────────────────────────────────────────────
 
 fn d_dialog() -> Scene {
-    let s = blank("dialog", SCENE_W, SCENE_H)
+    let s = near("dialog")
     let theme = s.theme
-    let open = s.button("${icon_text(ovel.icons.TRASH)} Delete file", 16.0, 16.0)
-    s.echo_at("The file is still here", 160.0)
+    s.sheet("Files", 8.0, 8.0, 176.0, 92.0)
+    let files = ["core.blood", "input.blood", "render.blood"]
+    for i in 0..3u64 {
+        let y = 32.0 + i.to_f32() * 14.0
+        let icon = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.FILE, 18.0, y, theme.accent_2)
+        let name = s.label(files[i], 32.0, y)
+        if i == 2u64 { s.doomed = [icon, name] }
+    }
+    let open = s.button("${icon_text(ovel.icons.TRASH)} Delete file", 18.0, 78.0)
+    s.echo = s.muted("3 files", 100.0, 81.0)
     // sample: dialog
     let top = s.h.tree.add_layer()
-    let ask = ovel.surfaces.dialog(mut s.h.tree, top, theme, "Delete render.blood?", "You can not undo this.", "Cancel", "Delete", 320.0, 180.0, 180.0)
+    let ask = ovel.surfaces.dialog(mut s.h.tree, top, theme, "Delete render.blood?", "You can not undo this.", "Cancel", "Delete", 192.0, 108.0, 140.0)
     // end
     s.clicks.push(ask.scrim)
     s.dialogs.push(ask)
@@ -555,12 +622,15 @@ fn d_dialog() -> Scene {
 }
 
 fn d_drawer() -> Scene {
-    let s = blank("drawer", SCENE_W, SCENE_H)
+    let s = near("drawer")
     let theme = s.theme
-    let open = s.button("${icon_text(ovel.icons.MENU)} Open", 16.0, 16.0)
-    s.echo_at("The drawer is shut", 160.0)
+    let open = s.button("${icon_text(ovel.icons.MENU)} Menu", 10.0, 8.0)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 0.0, 29.0, 192.0)
+    s.echo = s.label("Home", 10.0, 38.0)
+    let _ = s.muted("Three looms are at work today.", 10.0, 52.0)
+    let _ = s.muted("The blue cloth is done at four.", 10.0, 63.0)
     // sample: drawer
-    let side = ovel.surfaces.drawer(mut s.h.tree, theme, "Go to", ["Home", "Inbox", "Projects", "Settings"], 320.0, 180.0, 120.0)
+    let side = ovel.surfaces.drawer(mut s.h.tree, theme, "Go to", ["Home", "Inbox", "Projects", "Settings"], 192.0, 108.0, 84.0)
     // end
     s.clicks.push(side.scrim)
     s.click_all(side.items)
@@ -570,13 +640,16 @@ fn d_drawer() -> Scene {
 }
 
 fn d_popover() -> Scene {
-    let s = blank("popover", SCENE_W, SCENE_H)
+    let s = near("popover")
     let theme = s.theme
-    let a = s.button("${icon_text(ovel.icons.INFO)} Details", 16.0, 16.0)
-    let b = s.button("Sharing", 120.0, 100.0)
+    s.sheet("Release 0.1", 8.0, 8.0, 176.0, 92.0)
+    let _ = s.muted("Ready since this morning", 18.0, 30.0)
+    let a = s.button("${icon_text(ovel.icons.INFO)} What is new", 18.0, 44.0)
+    let b = s.button("Share", 82.0, 44.0)
+    s.h.tree.set_bg(b, theme.surface_alt)
     // sample: popover
     let top = s.h.tree.add_layer()
-    let pop = ovel.surfaces.popover(mut s.h.tree, top, theme, "Release 0.1", "Ovel draws every frame from one retained tree.", 150.0)
+    let pop = ovel.surfaces.popover(mut s.h.tree, top, theme, "Release 0.1", "Ovel draws every frame from one kept tree.", 98.0)
     // end
     s.popovers.push(pop)
     s.act(a, ACT_POPOVER, 0i64)
@@ -585,39 +658,44 @@ fn d_popover() -> Scene {
 }
 
 fn d_tooltip() -> Scene {
-    let s = blank("tooltip", SCENE_W, SCENE_H)
+    let s = near("tooltip")
     let theme = s.theme
-    let save = s.button("Save", 16.0, 30.0)
-    let beta = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "beta", 70.0, 33.0).node_id
+    s.sheet("Weekly notes", 16.0, 8.0, 160.0, 92.0)
+    let beta = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "beta", 76.0, 16.0).node_id
+    let _ = s.muted("The loom ran for six days.", 26.0, 36.0)
+    let save = s.button("Save", 26.0, 60.0)
+    let print = s.button("Print", 60.0, 60.0)
+    s.h.tree.set_bg(print, theme.surface_alt)
     // sample: tooltip
     let tip = ovel.controls.tooltip(mut s.h.tree, theme)
     tip.show(mut s.h.tree, save, "Ctrl+S saves too")
     // end
     tip.hide(mut s.h.tree)
     s.tip.push(tip)
-    s.tip_nodes.push(save)
-    s.tip_texts.push("Ctrl+S saves too")
-    s.tip_nodes.push(beta)
-    s.tip_texts.push("This may change")
+    for (id, text) in [(save, "Ctrl+S saves too"), (print, "On both sides"), (beta, "This may change")] {
+        s.tip_nodes.push(id)
+        s.tip_texts.push(text.clone())
+    }
     s.clicks.push(beta)
-    let _ = s.muted("Point at the button or the badge.", 16.0, 70.0)
     s
 }
 
 fn d_toast() -> Scene {
-    let s = blank("toast", SCENE_W, SCENE_H)
+    let s = near("toast")
     let theme = s.theme
-    let names = ["Save", "Warn", "Fail", "Build"]
-    let x = 16.0
+    s.sheet("Weekly notes", 8.0, 8.0, 176.0, 92.0)
+    let _ = s.muted("Press one: the note comes and goes.", 18.0, 30.0)
+    let names = ["Save", "Upload", "Build"]
+    let x = 18.0
     for k in 0..names.len() {
-        let b = s.button(names[k], x, 16.0)
-        s.act(b, ACT_TOAST, k.to_i64())
-        x = x + ovel.widgets.text_width(s.h.tree, names[k]) + 16.0
+        let b = s.button(names[k], x, 42.0)
+        if k > 0u64 { s.h.tree.set_bg(b, theme.surface_alt) }
+        s.act(b, ACT_TOAST, [0i64, 2i64, 3i64][k])
+        x = x + ovel.widgets.text_width(s.h.tree, names[k]) + 14.0
     }
     // sample: toast
     let top = s.h.tree.add_layer()
-    let notes = ovel.surfaces.toaster(mut s.h.tree, top, theme, 140.0, 172.0, 168.0, 3u64)
-    notes.push(mut s.h.tree, "Saved to disk", ovel.display.TONE_OK)
+    let notes = ovel.surfaces.toaster(mut s.h.tree, top, theme, 68.0, 104.0, 120.0, 2u64)
     // end
     s.toasters.push(notes)
     s
@@ -626,209 +704,230 @@ fn d_toast() -> Scene {
 // ── Display ──────────────────────────────────────────────────────────────────
 
 fn d_badge() -> Scene {
-    let s = blank("badge", SCENE_W, SCENE_H)
+    let s = near("badge")
     let theme = s.theme
-    let _ = s.label("Inbox", 16.0, 24.0)
+    s.sheet("Mail", 16.0, 8.0, 160.0, 92.0)
     // sample: badge
-    let count = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "12", 52.0, 22.0)
+    let _ = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Inbox", 42.0, 32.0)
+    let count = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "12", 148.0, 30.0)
     // end
     let _ = count
-    let words = ["new", "beta", "v0.1", "draft", "3 open"]
-    let x = 16.0
-    for w in words {
-        let _ = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, w, x, 50.0)
-        x = x + ovel.widgets.text_width(s.h.tree, w) + 10.0
+    let names = ["Inbox", "Drafts", "Patterns", "Settings"]
+    let icons = [ovel.icons.MAIL, ovel.icons.PENCIL, ovel.icons.IMAGE, ovel.icons.GEAR]
+    for k in 0..4u64 {
+        let y = 32.0 + k.to_f32() * 16.0
+        let _ = ovel.display.icon(mut s.h.tree, NONE, 0u16, icons[k], 26.0, y, theme.text_muted)
+        if k > 0u64 { let _ = s.label(names[k], 42.0, y) }
     }
+    let _ = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "new", 144.0, 62.0)
     s
 }
 
 fn d_avatar() -> Scene {
-    let s = blank("avatar", SCENE_W, SCENE_H)
+    let s = near("avatar")
     let theme = s.theme
+    s.sheet("At the loom", 16.0, 8.0, 160.0, 92.0)
     // sample: avatar
-    let me = ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "OG", 16.0, 24.0, 24.0, theme.accent)
-    me.set_online(mut s.h.tree, true)
+    let ada = ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "AL", 26.0, 28.0, 18.0, theme.accent)
+    ada.set_online(mut s.h.tree, true)
     // end
-    s.avatars.push(me)
-    let people = ["AL", "MK", "JS", "RT"]
-    let colors = [0x3D7BD6FFu32, 0x3DD68CFFu32, 0xF5B83DFFu32, 0x8E6CF0FFu32]
-    for k in 0..people.len() {
-        s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, people[k], 52.0 + k.to_f32() * 30.0, 24.0, 24.0, colors[k]))
-    }
-    for i in 0..s.avatars.len() {
+    s.avatars.push(ada)
+    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "JM", 26.0, 51.0, 18.0, 0x3D7BD6FFu32))
+    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "GH", 26.0, 74.0, 18.0, 0x8E6CF0FFu32))
+    for i in 0..3u64 {
+        let y = 28.0 + i.to_f32() * 23.0
+        let _ = s.label(["Ada Lovelace", "Joseph Marie", "Grace Hopper"][i], 52.0, y)
+        let _ = s.muted(["Weaves the blue cloth", "Cuts the cards", "Mends the warp"][i], 52.0, y + 9.0)
         let tile = s.avatars[i].tile
         s.clicks.push(tile)
     }
-    let _ = s.muted("Press an avatar to toggle its dot.", 16.0, 64.0)
     s
 }
 
 fn d_callout() -> Scene {
-    let s = blank("callout", SCENE_W, SCENE_H)
+    let s = near("callout")
     let theme = s.theme
     // sample: callout
-    let note = ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_INFO, "Heads up", "Builds run on every push to main.", 16.0, 12.0, 220.0)
+    let note = ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_DANGER, "Build failed", "3 tests failed on Windows.", 16.0, 10.0, 160.0)
     // end
     s.callouts.push(note)
-    s.callouts.push(ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_DANGER, "Build failed", "3 tests failed on Windows.", 16.0, 60.0, 220.0))
-    let b = s.button("Next tone", 16.0, 112.0)
+    s.callouts.push(ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_INFO, "Heads up", "Builds run on every push.", 16.0, 46.0, 160.0))
+    let b = s.button("Build again", 16.0, 86.0)
     s.act(b, ACT_TONE, 0i64)
     s
 }
 
 fn d_card() -> Scene {
-    let s = blank("card", SCENE_W, SCENE_H)
+    let s = near("card")
     let theme = s.theme
-    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 170.0, 30.0, 60.0, 60.0, theme.accent, theme.text)
-    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 210.0, 70.0, 60.0, 60.0, theme.accent_2, theme.text)
+    let sky = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 100.0, 10.0, 84.0, 88.0, 0u32, theme.text)
+    s.h.tree.set_gradient(sky, theme.accent, theme.warn)
+    s.h.tree.set_radius(sky, 5.0)
     // sample: card
-    let card = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, 130.0, 110.0)
-    s.h.tree.move_to(card.node_id, 16.0, 16.0)
-    let _ = ovel.widgets.label(mut s.h.tree, card.node_id, 0u16, theme, "Panel", 24.0, 24.0)
-    let glass = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 120.0, 90.0)
-    s.h.tree.move_to(glass.node_id, 160.0, 50.0)
+    let card = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, 82.0, 88.0)
+    s.h.tree.move_to(card.node_id, 8.0, 10.0)
+    let _ = ovel.widgets.label(mut s.h.tree, card.node_id, 0u16, theme, "Delivery", 18.0, 20.0)
+    let glass = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 64.0, 44.0)
+    s.h.tree.move_to(glass.node_id, 110.0, 44.0)
     // end
-    let _ = s.muted("Groups content", 24.0, 40.0)
-    let _ = s.label("Glass", 168.0, 58.0)
+    let _ = s.muted("Ada Lovelace", 18.0, 36.0)
+    let _ = s.muted("12 Loom Street", 18.0, 47.0)
+    s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "At the door", 18.0, 74.0, false))
+    let _ = s.label("Glass", 118.0, 52.0)
+    let _ = s.muted("over a sunset", 118.0, 64.0)
     s
 }
 
 fn d_chip() -> Scene {
-    let s = blank("chip", SCENE_W, SCENE_H)
+    let s = near("chip")
     let theme = s.theme
+    s.sheet("Labels", 8.0, 14.0, 176.0, 80.0)
     // sample: chip
-    let rust = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, "render", 16.0, 24.0, true)
+    let first = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, "render", 18.0, 38.0, true)
     // end
-    s.chips.push(rust)
-    let words = ["layout", "input", "text", "a11y"]
-    let x = 16.0 + rust.width(s.h.tree) + 6.0
-    for w in words {
-        let c = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, w, x, 24.0, true)
-        x = x + c.width(s.h.tree) + 6.0
+    let x = 18.0 + first.width(s.h.tree) + 5.0
+    s.chips.push(first)
+    for w in ["layout", "text", "a11y"] {
+        let c = ovel.display.chip(mut s.h.tree, NONE, 0u16, theme, w, x, 38.0, true)
+        x = x + c.width(s.h.tree) + 5.0
         s.chips.push(c)
     }
     for i in 0..s.chips.len() {
         let close = s.chips[i].close
+        s.title(close, "Remove ${["render", "layout", "text", "a11y"][i]}")
         s.clicks.push(close)
     }
-    let b = s.button("Bring them back", 16.0, 56.0)
+    let b = s.button("Bring them back", 18.0, 66.0)
+    s.h.tree.set_bg(b, theme.surface_alt)
     s.act(b, ACT_CHIPS, 0i64)
     s
 }
 
 fn d_divider() -> Scene {
-    let s = blank("divider", SCENE_W, SCENE_H)
+    let s = near("divider")
     let theme = s.theme
-    let _ = s.label("Account", 16.0, 16.0)
+    s.sheet("Account", 16.0, 10.0, 160.0, 88.0)
     // sample: divider
-    let line = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 30.0, 288.0)
+    let line = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 26.0, 33.0, 140.0)
     // end
     let _ = line
-    let _ = s.muted("Name, email and password", 16.0, 36.0)
-    let _ = s.label("Danger zone", 16.0, 60.0)
-    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 16.0, 74.0, 288.0)
-    let _ = s.muted("Delete the account", 16.0, 80.0)
+    let _ = s.muted("Name, email and password", 26.0, 39.0)
+    let _ = s.label("Danger zone", 26.0, 60.0)
+    let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 26.0, 74.0, 140.0)
+    let _ = s.muted("Delete the account", 26.0, 80.0)
     s
 }
 
 fn d_empty() -> Scene {
-    let s = blank("empty-state", SCENE_W, SCENE_H)
+    let s = near("empty-state")
     let theme = s.theme
+    s.sheet("Projects", 8.0, 6.0, 176.0, 96.0)
     // sample: empty-state
-    let none = ovel.display.empty_state(mut s.h.tree, NONE, 0u16, theme, ovel.icons.FOLDER, "No projects yet", "Make one to start.", "New project", 60.0, 30.0, 200.0)
+    let none = ovel.display.empty_state(mut s.h.tree, NONE, 0u16, theme, ovel.icons.FOLDER, "No projects yet", "Make one to start.", "New project", 18.0, 22.0, 156.0)
     // end
-    s.act(none.action, ACT_COUNT, 0i64)
-    s.echo_at("", 160.0)
+    s.act(none.action, ACT_EMPTY, 0i64)
+    s.pages.push([none.root])
+    let icon = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.FOLDER, 18.0, 32.0, theme.accent_2)
+    let name = s.label("Blue cloth", 32.0, 32.0)
+    let when = s.muted("made just now", 124.0, 32.0)
+    s.pages.push([icon, name, when])
+    s.show_page(0u64)
     s
 }
 
 fn d_icons() -> Scene {
-    let s = blank("icons", SCENE_W, SCENE_H)
+    let s = near("icons")
     let theme = s.theme
     for k in 0..ovel.font.ICON_COUNT.to_u64() {
         let code = ovel.font.ICON_FIRST + k.to_u32()
-        let x = 16.0 + (k % 14u64).to_f32() * 20.0
-        let y = 14.0 + (k / 14u64).to_f32() * 22.0
-        let id = ovel.display.icon(mut s.h.tree, NONE, 0u16, code, x, y, if k % 7u64 == 0u64 { theme.accent } else { theme.text })
+        let x = 12.0 + (k % 11u64).to_f32() * 16.0
+        let y = 10.0 + (k / 11u64).to_f32() * 17.0
+        let id = ovel.display.icon(mut s.h.tree, NONE, 0u16, code, x, y, theme.text)
         s.named.push(id)
         s.names.push(ovel.icons.NAMES[k].clone())
         s.clicks.push(id)
     }
     // sample: icons
-    let bell = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.BELL, 16.0, 90.0, theme.accent)
-    let big = ovel.display.big_glyph(mut s.h.tree, NONE, 0u16, ovel.icons.HEART, 36.0, 84.0, 3.0, theme.danger)
+    let bell = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.BELL, 12.0, 86.0, theme.accent)
+    let big = ovel.display.big_glyph(mut s.h.tree, NONE, 0u16, ovel.icons.HEART, 156.0, 78.0, 3.0, theme.danger)
     // end
     let _ = bell
     let _ = big
-    s.echo_at("Point at an icon to see its name", 160.0)
+    s.echo = s.muted("Point at an icon to see its name", 28.0, 87.0)
     s
 }
 
 fn d_meter() -> Scene {
-    let s = blank("meter", SCENE_W, SCENE_H)
+    let s = near("meter")
     let theme = s.theme
-    let _ = s.muted("Disk", 16.0, 14.0)
+    s.sheet("Battery", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("20% full", 26.0, 36.0)
     // sample: meter
-    let disk = ovel.display.meter(mut s.h.tree, NONE, 0u16, theme, 16.0, 26.0, 160.0, 10u64, 0.6, 0.7, 0.9)
+    let battery = ovel.display.meter(mut s.h.tree, NONE, 0u16, theme, 26.0, 48.0, 140.0, 10u64, 0.2, 0.3, 0.6)
     // end
-    s.meters.push(disk)
-    let down = s.button("${icon_text(ovel.icons.MINUS)} Less", 16.0, 50.0)
-    let up = s.button("${icon_text(ovel.icons.PLUS)} More", 70.0, 50.0)
+    s.meters.push(battery)
+    let down = s.button("${icon_text(ovel.icons.MINUS)} Use", 26.0, 68.0)
+    let up = s.button("${icon_text(ovel.icons.PLUS)} Charge", 62.0, 68.0)
+    s.h.tree.set_bg(down, theme.surface_alt)
     s.act(down, ACT_METER, -1i64)
     s.act(up, ACT_METER, 1i64)
     s
 }
 
 fn d_progress() -> Scene {
-    let s = blank("progress", SCENE_W, SCENE_H)
+    let s = near("progress")
     let theme = s.theme
-    let _ = s.muted("Upload", 16.0, 14.0)
+    s.sheet("Uploading 24 pictures", 16.0, 18.0, 160.0, 72.0)
     // sample: progress
-    let up = ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 16.0, 28.0, 200.0, 0.35)
+    let up = ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 26.0, 44.0, 140.0, 0.0)
     // end
     s.bars.push(up)
-    let _ = s.muted("Drag to set it", 16.0, 48.0)
-    s.sliders.push(ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 62.0, 200.0, 0.35))
+    s.echo = s.muted("0%", 26.0, 54.0)
+    let again = s.button("Again", 26.0, 68.0)
+    s.h.tree.set_bg(again, theme.surface_alt)
+    s.act(again, ACT_FILL, 0i64)
+    s.fill = 0.0
     s
 }
 
 fn d_skeleton() -> Scene {
-    let s = blank("skeleton", SCENE_W, SCENE_H)
+    let s = near("skeleton")
     let theme = s.theme
+    s.sheet("", 16.0, 6.0, 160.0, 96.0)
     // sample: skeleton
-    let loading = ovel.display.skeleton(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 200.0)
+    let loading = ovel.display.skeleton(mut s.h.tree, NONE, 0u16, theme, 26.0, 14.0, 140.0)
     // end
     s.skeletons.push(loading)
-    s.skeletons.push(ovel.display.skeleton(mut s.h.tree, NONE, 0u16, theme, 16.0, 90.0, 200.0))
     s
 }
 
 fn d_spinner() -> Scene {
-    let s = blank("spinner", SCENE_W, SCENE_H)
+    let s = near("spinner")
     let theme = s.theme
+    s.sheet("Search", 16.0, 14.0, 160.0, 80.0)
     // sample: spinner
-    let busy = ovel.display.spinner(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0)
+    let busy = ovel.display.spinner(mut s.h.tree, NONE, 0u16, theme, 26.0, 42.0)
     // end
     s.spinners.push(busy)
-    let _ = s.label("Indexing 1,204 files", 34.0, 25.0)
+    let _ = s.label("Indexing 1,204 files", 44.0, 43.0)
+    let _ = s.muted("You can go on writing.", 26.0, 68.0)
     s
 }
 
 fn d_text() -> Scene {
-    let s = blank("text", SCENE_W, SCENE_H)
-    if with_japanese(TEXT_SIZE * ZOOM) is .Some(f) { s.h.tree.set_fonts(f, ovel.font.Font.bitmap()) }
+    let s = near("text")
+    if with_japanese(TEXT_SIZE * NEAR_ZOOM) is .Some(f) { s.h.tree.set_fonts(f, ovel.font.Font.bitmap()) }
     let theme = s.theme
     // sample: text
-    let title = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree", 16.0, 14.0)
-    let body = ovel.widgets.text_block(mut s.h.tree, NONE, 0u16, theme, "Text wraps to its box. Each glyph is one instance, so a change to one word patches that word's glyphs and nothing else.", 200.0, 60.0)
-    s.h.tree.move_to(body.node_id, 16.0, 30.0)
+    let title = ovel.widgets.label(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree", 12.0, 12.0)
+    let body = ovel.widgets.text_block(mut s.h.tree, NONE, 0u16, theme, "Text wraps to its box. Each glyph is one instance, so a change to one word patches that word and nothing else.", 168.0, 44.0)
+    s.h.tree.move_to(body.node_id, 12.0, 27.0)
     // end
-    let _ = title
+    s.h.tree.set_fg(title.node_id, theme.accent_2)
     // "Characters that Inter lacks are drawn in Noto Sans JP."
-    let _ = s.muted("Inter has no Japanese. A fallback font draws it:", 16.0, 64.0)
-    let _ = s.label("Inter にない文字は、Noto Sans JP で描きます。", 16.0, 76.0)
-    let _ = s.muted("ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz", 16.0, 100.0)
-    let _ = s.muted("0123456789 .,:;!?'\"()[]{}<>+-*/=%&#@$^_|~`\\", 16.0, 112.0)
+    let _ = s.label("Inter にない文字は、Noto Sans JP で描きます。", 12.0, 58.0)
+    let _ = s.muted("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 12.0, 78.0)
+    let _ = s.muted("0123456789 &#@ (){}[] +-*/=", 12.0, 89.0)
     s
 }
 
@@ -850,13 +949,13 @@ fn d_theme() -> Scene {
     for k in 0..4u64 {
         let th = themes[k]
         let x = 8.0 + k.to_f32() * 78.0
-        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 8.0, 72.0, 120.0, th.bg, th.text)
-        let _ = ovel.widgets.label(mut s.h.tree, card, 0u16, th, names[k], x + 6.0, 14.0)
-        s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 6.0, 30.0, k % 2u64 == 0u64))
-        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 50.0, k < 2u64))
+        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 28.0, 72.0, 124.0, th.bg, th.text)
+        let _ = ovel.widgets.label(mut s.h.tree, card, 0u16, th, names[k], x + 6.0, 36.0)
+        s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 6.0, 54.0, k % 2u64 == 0u64))
+        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 74.0, k < 2u64))
         let b = ovel.widgets.button(mut s.h.tree, card, 0u16, th, "Save", 40.0, 15.0)
-        s.h.tree.move_to(b.node_id, x + 6.0, 72.0)
-        let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 6.0, 96.0)
+        s.h.tree.move_to(b.node_id, x + 6.0, 98.0)
+        let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 6.0, 126.0)
     }
     // sample: theme
     let theme = ovel.visual.Theme.crimson()
@@ -869,10 +968,10 @@ fn d_theme() -> Scene {
 // ── Layout and data ──────────────────────────────────────────────────────────
 
 fn d_accordion() -> Scene {
-    let s = blank("accordion", SCENE_W, SCENE_H)
+    let s = near("accordion")
     let theme = s.theme
     // sample: accordion
-    let faq = ovel.surfaces.accordion(mut s.h.tree, NONE, 0u16, theme, ["What is Ovel?", "Does it need a GPU?", "How big is it?"], ["A retained UI framework in Blood.", "No. It draws on the CPU too, and the page here is pure WebAssembly.", "About 10,000 lines with tests."], 16.0, 12.0, 220.0, 0u64)
+    let faq = ovel.surfaces.accordion(mut s.h.tree, NONE, 0u16, theme, ["What is Ovel?", "Does it need a GPU?", "Does it run on the web?"], ["A UI framework in Blood that keeps its tree between frames.", "No. It draws on the CPU too.", "Yes. You look at it right now."], 12.0, 10.0, 168.0, 0u64)
     // end
     s.click_all(faq.heads)
     s.accordions.push(faq)
@@ -880,10 +979,10 @@ fn d_accordion() -> Scene {
 }
 
 fn d_split() -> Scene {
-    let s = blank("split-pane", SCENE_W, SCENE_H)
+    let s = near("split-pane")
     let theme = s.theme
     // sample: split-pane
-    let pane = ovel.surfaces.split_pane(mut s.h.tree, NONE, 0u16, theme, "Files and folders of the project.", "The editor shows the open file here.", 16.0, 12.0, 288.0, 150.0, 0.4)
+    let pane = ovel.surfaces.split_pane(mut s.h.tree, NONE, 0u16, theme, "Files\n\ncore.blood\ninput.blood\nrender.blood", "render.blood\n\nEach node owns a run of instances. A change rewrites its run in place, and only the damaged pixels are painted again.", 8.0, 8.0, 176.0, 92.0, 0.35)
     // end
     s.splits.push(pane)
     s
@@ -901,10 +1000,10 @@ fn d_scroll() -> Scene {
 }
 
 fn d_table() -> Scene {
-    let s = blank("table", SCENE_W, SCENE_H)
+    let s = near("table")
     let theme = s.theme
     // sample: table
-    let files = ovel.surfaces.table(mut s.h.tree, NONE, 0u16, theme, ["File", "Lines", "Tests"], [110.0, 56.0, 56.0], ["core.blood", "620", "14", "render.blood", "1190", "22", "input.blood", "410", "9", "text.blood", "380", "11", "list.blood", "330", "8", "pickers.blood", "1240", "12"], 16.0, 12.0)
+    let files = ovel.surfaces.table(mut s.h.tree, NONE, 0u16, theme, ["File", "Lines", "Tests"], [84.0, 44.0, 44.0], ["core.blood", "620", "14", "render.blood", "1190", "22", "input.blood", "410", "9", "text.blood", "380", "11", "list.blood", "330", "8", "pickers.blood", "1240", "12"], 10.0, 8.0)
     // end
     s.click_all(files.heads)
     s.click_all(files.cells)
@@ -915,7 +1014,7 @@ fn d_table() -> Scene {
 fn d_list() -> Scene {
     let s = blank("virtual-list", SCENE_W, SCENE_H)
     let theme = s.theme
-    for r in 0..10000u64 { s.rows.push("Row ${r + 1u64}") }
+    for r in 0..10000u64 { s.rows.push("${r + 1u64}  ${["Grey", "Blue", "White", "Green", "Red"][r % 5u64]} thread, ${40u64 + r * 7u64 % 60u64} m") }
     // sample: virtual-list
     let rect = ovel.layout.Rect { x: 16.0, y: 12.0, w: 180.0, h: 156.0 }
     let list = ovel.list.virtual_list(mut s.h.tree, NONE, 0u16, theme, rect, ovel.list.ListSpec {}, s.rows)
@@ -991,10 +1090,10 @@ fn d_ring_chart() -> Scene {
     let s = blank("ring-chart", SCENE_W, SCENE_H)
     let theme = s.theme
     // sample: ring-chart
-    let code = ovel.charts.ring_chart(mut s.h.tree, NONE, 0u16, theme, ["Blood", "Rust", "C", "Other"], [58.0, 24.0, 12.0, 6.0], "Code", 16.0, 16.0, 110.0, 220.0)
+    let code = ovel.charts.ring_chart(mut s.h.tree, NONE, 0u16, theme, ["Blood", "Rust", "C", "Other"], [58.0, 24.0, 12.0, 6.0], "Code", 34.0, 12.0, 128.0, 252.0)
     // end
     s.rings.push(move code)
-    let next = s.button("Other shares", 16.0, 148.0)
+    let next = s.button("Other shares", 172.0, 120.0)
     s.act(next, ACT_RING, 0i64)
     s
 }
@@ -1019,63 +1118,64 @@ fn d_color_panel() -> Scene {
 }
 
 fn d_rating() -> Scene {
-    let s = blank("rating", SCENE_W, SCENE_H)
+    let s = near("rating")
     let theme = s.theme
+    s.sheet("How was the cloth?", 16.0, 18.0, 160.0, 72.0)
     // sample: rating
-    let stars = ovel.inputs.rating(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0, 5u64, 4u64)
+    let stars = ovel.inputs.rating(mut s.h.tree, NONE, 0u16, theme, 26.0, 42.0, 5u64, 0u64)
     // end
     s.title(stars.area, "Rating")
     for i in 0..stars.stars.len() { s.title(stars.stars[i], if i == 0u64 { "1 star" } else { "${i + 1u64} stars" }) }
     s.click_all(stars.stars)
     s.ratings.push(move stars)
-    let _ = s.muted("A press on the last lit star clears them all.", 16.0, 48.0)
-    s.echo_at("4 of 5", 160.0)
+    s.echo = s.muted("Not rated yet", 26.0, 68.0)
     s
 }
 
 fn d_toggle_group() -> Scene {
-    let s = blank("toggle-group", SCENE_W, SCENE_H)
+    let s = near("toggle-group")
     let theme = s.theme
+    s.sheet("", 16.0, 18.0, 160.0, 72.0)
     // sample: toggle-group
-    let styles = ovel.inputs.toggle_group(mut s.h.tree, NONE, 0u16, theme, ["Bold", "Italic", "Code"], 16.0, 24.0)
+    let styles = ovel.inputs.toggle_group(mut s.h.tree, NONE, 0u16, theme, ["Bold", "Italic", "Code"], 26.0, 28.0)
     styles.set(mut s.h.tree, 0u64, true)
     // end
     s.toggles.push(move styles)
-    let _ = s.muted("Left and Right move the focus, Space turns a choice.", 16.0, 52.0)
-    s.echo_at("Bold", 160.0)
+    let _ = s.muted("On now", 26.0, 56.0)
+    s.echo = s.label("Bold", 26.0, 68.0)
     s
 }
 
 fn d_code_field() -> Scene {
-    let s = blank("code-field", SCENE_W, SCENE_H)
+    let s = near("code-field")
     let theme = s.theme
-    let _ = s.muted("Code from the message", 16.0, 14.0)
+    s.sheet("Enter the code", 16.0, 14.0, 160.0, 80.0)
+    let _ = s.muted("We sent it to your phone", 26.0, 36.0)
     // sample: code-field
-    let code = ovel.inputs.code_field(mut s.h.tree, NONE, 0u16, theme, "000-000", 16.0, 30.0)
+    let code = ovel.inputs.code_field(mut s.h.tree, NONE, 0u16, theme, "000-000", 26.0, 50.0)
     // end
     s.title(code.area, "One-time code")
-    let _ = code.on_text(mut s.h.tree, code.area, "407")
     s.codes.push(move code)
-    s.echo_at("3 of 6 digits", 160.0)
+    s.echo = s.muted("0 of 6 digits", 26.0, 76.0)
     s
 }
 
 fn d_rolling_number() -> Scene {
-    let s = blank("rolling-number", SCENE_W, SCENE_H)
+    let s = near("rolling-number")
     let theme = s.theme
     s.count = 1024i64
-    let _ = s.muted("Stars", 16.0, 14.0)
+    s.sheet("Stars", 16.0, 18.0, 160.0, 72.0)
     // sample: rolling-number
-    let stars = ovel.motion.rolling_number(mut s.h.tree, NONE, 0u16, theme, "1024", 16.0, 28.0, 8u64)
+    let stars = ovel.motion.rolling_number(mut s.h.tree, NONE, 0u16, theme, "1024", 26.0, 42.0, 8u64)
     // end
     s.rolls.push(move stars)
-    let x = 16.0
+    let x = 26.0
     for (name, by) in [("-250", -250i64), ("-1", -1i64), ("+1", 1i64), ("+250", 250i64)] {
-        let b = s.button(name, x, 52.0)
+        let b = s.button(name, x, 64.0)
+        if by < 0i64 { s.h.tree.set_bg(b, theme.surface_alt) }
         s.act(b, ACT_ROLL, by)
-        x = x + ovel.widgets.text_width(s.h.tree, name) + 14.0
+        x = x + ovel.widgets.text_width(s.h.tree, name) + 13.0
     }
-    let _ = s.muted("Only the digits that change roll.", 16.0, 80.0)
     s
 }
 
@@ -1104,16 +1204,16 @@ fn d_carousel() -> Scene {
 }
 
 fn d_hover_card() -> Scene {
-    let s = blank("hover-card", SCENE_W, SCENE_H)
+    let s = near("hover-card")
     let theme = s.theme
-    let _ = s.muted("Drawn by", 16.0, 24.0)
-    let name = s.label("@ovel", 16.0 + ovel.widgets.text_width(s.h.tree, "Drawn by") + 4.0, 24.0)
+    s.sheet("", 8.0, 8.0, 176.0, 92.0)
+    let name = s.label("@ovel", 18.0, 18.0)
     s.h.tree.set_fg(name, theme.accent_2)
     s.h.tree.set_focusable(name, true)
-    let _ = s.muted("Rest the pointer on the name, or press it.", 16.0, 140.0)
-    s.echo_at("", 160.0)
+    let _ = s.muted("drew this page on Thursday", 40.0, 18.0)
+    s.echo = s.muted("", 18.0, 86.0)
     // sample: hover-card
-    let card = ovel.motion.hover_card(mut s.h.tree, 0u16, theme, "OV", "Ovel", "A UI framework in Blood", "Follow", 170.0)
+    let card = ovel.motion.hover_card(mut s.h.tree, 0u16, theme, "OV", "Ovel", "A UI framework in Blood", "Follow", 136.0)
     card.hover(s.h.input.hovered, name)
     // end
     s.title(card.panel, "Ovel, a UI framework in Blood")
@@ -1124,15 +1224,15 @@ fn d_hover_card() -> Scene {
 }
 
 fn d_gradient_text() -> Scene {
-    let s = blank("gradient-text", SCENE_W, SCENE_H)
+    let s = near("gradient-text")
     let theme = s.theme
     // sample: gradient-text
-    let title = ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree, in two colors", 16.0, 24.0, theme.accent, theme.warn)
+    let title = ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree, in two colors", 14.0, 24.0, theme.accent, theme.warn)
     // end
     s.gradients.push(title.node_id)
-    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "A new pair of colors writes the letters again", 16.0, 44.0, 0x3D7BE5FFu32, 0xD052E0FFu32).node_id)
-    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page as it is", 16.0, 64.0, theme.ok, 0x3D7BE5FFu32).node_id)
-    let next = s.button("Turn the colors", 16.0, 92.0)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "A new pair writes the letters again", 14.0, 40.0, 0x3D7BE5FFu32, 0xD052E0FFu32).node_id)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page", 14.0, 56.0, theme.ok, 0x3D7BE5FFu32).node_id)
+    let next = s.button("Turn the colors", 14.0, 80.0)
     s.act(next, ACT_GRADIENT, 0i64)
     s
 }
@@ -1522,7 +1622,7 @@ fn d_settings() -> Scene {
     s.bars.push(ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, 8.0, 140.0, 150.0, 0.5))
     s.inputs.push(ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Name", 8.0, 152.0, 150.0))
     s.areas.push(false)
-    for r in 0..1000u64 { s.rows.push("Item ${r + 1u64}") }
+    for r in 0..1000u64 { s.rows.push("${r + 1u64}  ${["Warp the grey cloth", "Cut the blue one", "Oil the loom", "Count the thread"][r % 4u64]}") }
     let rect = ovel.layout.Rect { x: 172.0, y: 30.0, w: 140.0, h: 142.0 }
     let list = ovel.list.virtual_list(mut s.h.tree, NONE, 0u16, theme, rect, ovel.list.ListSpec {}, s.rows)
     s.h.tree.set_focusable(list.view.node_id, true)

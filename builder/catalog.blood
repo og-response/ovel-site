@@ -11,15 +11,15 @@ pub fn index(c: Ctx) -> str {
     let about = "${c.demos.len()} Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
     web.page(head(c, "Components: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
-        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>each one is an ovel scene. open a page to press it, type in it or drag it; the still below is its first frame, drawn by ovel when the site was built.</p><nav class='jump' aria-label='Groups'>"
+        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>each picture shows the part in use, drawn by ovel when the site was built. open a page to press it, type in it or drag it yourself.</p><nav class='jump' aria-label='Groups'>"
         for g in GROUPS { body = "${body}<a href='#${g.lower()}'>${g.lower()} <b>${count_in(c, g)}</b></a>" }
-        body = "${body}</nav></header>"
+        body = "${body}</nav>${stop_films()}</header>"
         for g in GROUPS {
             body = "${body}<section class='group' id='${g.lower()}'><h2>${g.lower()}</h2><div class='cards'>"
             for i in 0..c.demos.len() {
                 let d = c.demos[i]
                 if d.group != g { continue }
-                body = "${body}<a class='card' href='${c.url("/components/${d.slug}/")}'><img src='${c.stills[i]}' alt='' width='320' height='180' loading='lazy'><span class='name'>${esc(d.title)}</span><span class='blurb'>${esc(d.blurb)}</span></a>"
+                body = "${body}<a class='card' href='${c.url("/components/${d.slug}/")}'>${picture(c, i)}<span class='name'>${esc(d.title)}</span><span class='blurb'>${esc(d.blurb)}</span></a>"
             }
             body = "${body}</div></section>"
         }
@@ -53,7 +53,7 @@ pub fn component(c: Ctx, i: u64) -> str {
         v.html(web.Html.trusted(top(c, "/components/")))
         v.html(web.Html.trusted("<div class='doc'>${side(c, d.slug)}<main class='article'><p class='kicker'><a href='${c.url("/components/")}'>components</a> / ${d.group.lower()}</p><h1>${esc(d.title.lower())}</h1><p class='lead'>${esc(d.blurb)}</p>"))
         live(mut v, c, d.slug)
-        v.html(web.Html.trusted("<p class='cap'>live: ovel draws this in your browser. tab into it, press, type or drag.</p>"))
+        v.html(web.Html.trusted("<p class='cap'>live: ovel draws this in your browser. the drawn pointer shows how it works; take over with your own, or press, type and tab in it.</p>"))
         if !code.is_empty() {
             v.html(web.Html.trusted("<h2>code</h2>${code_block(code)}"))
         }
