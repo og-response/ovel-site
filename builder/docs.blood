@@ -94,7 +94,7 @@ fn library_charts(lib_md: str) -> str {
     let out = rank_chart("lib-color", "One row changes, until the GPU has its data", "One of 1,000 rows gets a new color. Ovel changes that row; Clay, iced, Dear ImGui, egui and GPUI build the rows in view again. Clay, iced and pkg/ui still leave turning text into glyphs to the renderer. Less is better.", gpu_names, table_values(gpu, [2u64], skip), "&micro;s")
     out = "${out}${rank_chart("lib-first", "The first frame, until the GPU has its data", "Building the window and loading the font. Ovel is only in the middle here: loading the font takes most of its time. Iced has read the fonts of the system before its clock starts. Less is better.", gpu_names, table_values(gpu, [8u64], skip), "&micro;s")}"
     out = "${out}${rank_chart("lib-px", "One row changes, until its pixels are painted on the CPU", "The same change, with each library's own software renderer. Less is better.", cpu_names, table_values(cpu, [2u64], skip), "&micro;s")}"
-    "${out}${rank_chart("lib-scroll", "A scroll, until its pixels are painted on the CPU", "The feed moves by 2 px, so all of it is painted again. Less is better.", cpu_names, table_values(cpu, [6u64], skip), "&micro;s")}"
+    "${out}${rank_chart("lib-scroll", "A scroll, until its pixels are painted on the CPU", "The feed moves by 2 px. Ovel moves the pixels that are there and paints only what came into view. Less is better.", cpu_names, table_values(cpu, [6u64], skip), "&micro;s")}"
 }
 
 /// The names without the sizes, which the section says once: on a phone they
