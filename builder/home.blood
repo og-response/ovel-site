@@ -60,7 +60,7 @@ fn library_range(readme: str) -> (f64, f64) {
 }
 
 pub fn home(c: Ctx, readme: str) -> str {
-    let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. 48 components, each live on this site in WebAssembly."
+    let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. ${c.demos.len()} components, each live on this site in WebAssembly."
     let (lo, hi) = organza_range(readme)
     let vs_organza = if hi > 0.0 { "<p>on organza's own benchmark scenes, ovel's median frame is ${times_text(lo)}&times; to ${times_text(hi)}&times; shorter.</p>" } else { "" }
     let (lib_lo, lib_hi) = library_range(readme)
@@ -68,17 +68,17 @@ pub fn home(c: Ctx, readme: str) -> str {
     web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
-        v.html(web.Html.trusted("<p class='lead'>a <mark>retained</mark> ui framework written in <mark>blood</mark>.<br>it keeps the tree between frames and repaints <mark>only what changed</mark>.<br>48 components. the core has no c code. no gpu needed: <mark>this page runs it</mark> in webassembly.</p>"))
+        v.html(web.Html.trusted("<p class='lead'>a <mark>retained</mark> ui framework written in <mark>blood</mark>.<br>it keeps the tree between frames and repaints <mark>only what changed</mark>.<br>${c.demos.len()} components. the core has no c code. no gpu needed: <mark>this page runs it</mark> in webassembly.</p>"))
         v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; text has kerning but no shaping yet; the gpu host is direct3d 11 on windows only.</p>"))
         v.html(web.Html.trusted(tab_bar("start", ["clone", "test", "site"], ["start-clone", "start-test", "start-site"])))
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>linux needs the x11 headers and xvfb: libx11-dev and xvfb on debian and ubuntu. the window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
-        v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
+        v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the ${c.demos.len()} components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
         // Live
         v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
-        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "effects"], ["live-settings", "live-feed", "live-effects"])))
+        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "effects", "chart", "color"], ["live-settings", "live-feed", "live-effects", "live-chart", "live-color"])))
         v.html(web.Html.trusted(panel_open("live", "live-settings", true)))
         live(mut v, c, "settings")
         v.html(web.Html.trusted("<p class='cap'>every control in one scene. a click on the checkbox writes a few instances and repaints its box alone.</p></div>"))
@@ -88,6 +88,12 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(panel_open("live", "live-effects", false)))
         live(mut v, c, "effects")
         v.html(web.Html.trusted("<p class='cap'>the right card fades as a group: its children do not show through each other, and the fade rewrites one instance.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-chart", false)))
+        live(mut v, c, "chart")
+        v.html(web.Html.trusted("<p class='cap'>bars and a line over one axis. point at a month, or tab to the chart and use the arrow keys, to see its values.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-color", false)))
+        live(mut v, c, "color-panel")
+        v.html(web.Html.trusted("<p class='cap'>drag in the area or along the hues, or type a code and press enter. the star takes the color.</p></div>"))
         v.html(web.Html.trusted(row_close()))
 
         // Fast
@@ -98,7 +104,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Components
-        v.html(web.Html.trusted(row_open("components", "components", "<p>48 parts: inputs, navigation, overlays, display, layout and data.</p><p>each page runs the part live, with the code that builds it.</p>")))
+        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a color panel and parts that move.</p><p>each page runs the part live, with the code that builds it.</p>")))
         let grid = "<div class='thumbs'>"
         for i in 0..c.demos.len() {
             let d = c.demos[i]
@@ -116,7 +122,7 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Blood core
         v.html(web.Html.trusted(row_open("blood", "blood core", "<p>the core, the rasterizer, the font and the widgets are blood. each window host is one native file: c on windows and linux, objective-c on macos.</p>")))
-        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of ${c.wasm_kb} KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of ${c.wasm_kb} KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked. every pull request to ovel runs its tests on linux, macos and windows.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
         v.html(web.Html.trusted("</main>"))
         v.html(web.Html.trusted(foot(c)))

@@ -26,9 +26,13 @@ pub fn demos() -> Vec<Demo> {
         demo("radio-group", "Radio group", "Input", "One choice of a few. The arrow keys move the choice."),
         demo("slider", "Slider", "Input", "A value between two ends: drag the thumb or use the arrow keys."),
         demo("number-field", "Number field", "Input", "A number with steps, kept between a minimum and a maximum."),
+        demo("toggle-group", "Toggle group", "Input", "Choices in one track, any number of them on."),
+        demo("rating", "Rating", "Input", "Stars that light up to the pointer. The arrow keys and digits set it too."),
         demo("segmented", "Segmented", "Input", "A row of joined buttons for one choice of a few."),
         demo("text-field", "Text field", "Input", "One line of text with a caret, a selection, undo and redo."),
         demo("text-area", "Text area", "Input", "Lines of text that wrap inside the box."),
+        demo("code-field", "Code field", "Input", "A cell for each digit of a one-time code. Paste a whole code at once."),
+        demo("color-panel", "Color panel", "Input", "An area for saturation and brightness, a strip of hues and a field for the code."),
         demo("select", "Select", "Input", "A field that opens a list of options."),
         demo("combobox", "Combobox", "Input", "A text field that suggests the options that contain what you type."),
         demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
@@ -45,6 +49,7 @@ pub fn demos() -> Vec<Demo> {
         demo("drawer", "Drawer", "Overlay", "A side panel that slides in by its scroll layer."),
         demo("popover", "Popover", "Overlay", "A small panel that points at the button that opened it."),
         demo("tooltip", "Tooltip", "Overlay", "A short hint that shows while the pointer is over its anchor."),
+        demo("hover-card", "Hover card", "Overlay", "A card about a name that comes when the pointer rests on it."),
         demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
@@ -59,10 +64,15 @@ pub fn demos() -> Vec<Demo> {
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
         demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box."),
+        demo("gradient-text", "Gradient text", "Display", "Letters that run from one color to another."),
+        demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
+        demo("carousel", "Carousel", "Layout", "Pages side by side. A slide moves one layer and draws no page again."),
         demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
+        demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
+        demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
         demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
@@ -126,6 +136,16 @@ fn build(slug: str) -> Scene {
     if slug == "virtual-list" { return d_list() }
     if slug == "virtual-grid" { return d_grid() }
     if slug == "effects" { return d_effects() }
+    if slug == "chart" { return d_chart() }
+    if slug == "ring-chart" { return d_ring_chart() }
+    if slug == "color-panel" { return d_color_panel() }
+    if slug == "rating" { return d_rating() }
+    if slug == "toggle-group" { return d_toggle_group() }
+    if slug == "code-field" { return d_code_field() }
+    if slug == "rolling-number" { return d_rolling_number() }
+    if slug == "carousel" { return d_carousel() }
+    if slug == "hover-card" { return d_hover_card() }
+    if slug == "gradient-text" { return d_gradient_text() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -899,6 +919,181 @@ fn d_effects() -> Scene {
     }
     let _ = s.muted("Opacity", 16.0, 122.0)
     s.sliders.push(ovel.controls.slider(mut s.h.tree, NONE, 0u16, theme, 16.0, 136.0, 236.0, 0.55))
+    s
+}
+
+// ── Charts, color and motion ─────────────────────────────────────────────────
+
+fn d_chart() -> Scene {
+    let s = blank("chart", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: chart
+    let sales = ovel.charts.chart(mut s.h.tree, NONE, 0u16, theme, ["Jan", "Feb", "Mar", "Apr", "May", "Jun"], ["Revenue", "Costs"], [ovel.charts.MARK_BARS, ovel.charts.MARK_LINE], [42.0, 55.0, 48.0, 63.0, 71.0, 66.0, 31.0, 36.0, 40.0, 41.0, 47.0, 52.0], "K", 16.0, 10.0, 288.0, 138.0)
+    // end
+    s.title(sales.area, "Revenue and costs, January to June")
+    // The page has one real element a place: the pointer over it, or a
+    // press on it, shows the values there.
+    let pitch = sales.plot_w / sales.count.to_f32()
+    for i in 0..sales.count {
+        let id = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, sales.plot_x + i.to_f32() * pitch, sales.plot_y, pitch, sales.plot_h, 0u32, theme.text)
+        s.places.push(id)
+        s.clicks.push(id)
+        s.title(id, "")
+    }
+    s.charts.push(move sales)
+    s.name_places()
+    let next = s.button("Other numbers", 16.0, 156.0)
+    s.act(next, ACT_CHART, 0i64)
+    s
+}
+
+fn d_ring_chart() -> Scene {
+    let s = blank("ring-chart", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: ring-chart
+    let code = ovel.charts.ring_chart(mut s.h.tree, NONE, 0u16, theme, ["Blood", "Rust", "C", "Other"], [58.0, 24.0, 12.0, 6.0], "Code", 16.0, 16.0, 110.0, 220.0)
+    // end
+    s.rings.push(move code)
+    let next = s.button("Other shares", 16.0, 148.0)
+    s.act(next, ACT_RING, 0i64)
+    s
+}
+
+fn d_color_panel() -> Scene {
+    let s = blank("color-panel", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: color-panel
+    let ready = [theme.accent, theme.accent_2, theme.warn, theme.ok, 0x3D7BE5FFu32, 0x8B5CF6FFu32]
+    let picker = ovel.color.color_panel(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 200.0, 0x3D7BE5FFu32, ready)
+    // end
+    s.title(picker.area, "Saturation and brightness")
+    s.title(picker.hue, "Hue")
+    s.title(picker.field.box_id, "Color code")
+    for i in 0..ready.len() { s.title(picker.ready[i], ovel.color.hex(ready[i])) }
+    let star = ovel.path.Path.new()
+    star.star(26.0, 28.0, 26.0)
+    s.tint = s.h.tree.add_node(NONE, ovel.core.KIND_PATH, 0u16, 240.0, 40.0, 52.0, 52.0, 0u32, picker.color())
+    s.h.tree.set_path(s.tint, star)
+    s.pickers.push(move picker)
+    s
+}
+
+fn d_rating() -> Scene {
+    let s = blank("rating", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: rating
+    let stars = ovel.inputs.rating(mut s.h.tree, NONE, 0u16, theme, 16.0, 24.0, 5u64, 4u64)
+    // end
+    s.title(stars.area, "Rating")
+    for i in 0..stars.stars.len() { s.title(stars.stars[i], if i == 0u64 { "1 star" } else { "${i + 1u64} stars" }) }
+    s.click_all(stars.stars)
+    s.ratings.push(move stars)
+    let _ = s.muted("A press on the last lit star clears them all.", 16.0, 48.0)
+    s.echo_at("4 of 5", 160.0)
+    s
+}
+
+fn d_toggle_group() -> Scene {
+    let s = blank("toggle-group", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: toggle-group
+    let styles = ovel.inputs.toggle_group(mut s.h.tree, NONE, 0u16, theme, ["Bold", "Italic", "Code"], 16.0, 24.0)
+    styles.set(mut s.h.tree, 0u64, true)
+    // end
+    s.toggles.push(move styles)
+    let _ = s.muted("Left and Right move the focus, Space turns a choice.", 16.0, 52.0)
+    s.echo_at("Bold", 160.0)
+    s
+}
+
+fn d_code_field() -> Scene {
+    let s = blank("code-field", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Code from the message", 16.0, 14.0)
+    // sample: code-field
+    let code = ovel.inputs.code_field(mut s.h.tree, NONE, 0u16, theme, "000-000", 16.0, 30.0)
+    // end
+    s.title(code.area, "One-time code")
+    let _ = code.on_text(mut s.h.tree, code.area, "407")
+    s.codes.push(move code)
+    s.echo_at("3 of 6 digits", 160.0)
+    s
+}
+
+fn d_rolling_number() -> Scene {
+    let s = blank("rolling-number", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.count = 1024i64
+    let _ = s.muted("Stars", 16.0, 14.0)
+    // sample: rolling-number
+    let stars = ovel.motion.rolling_number(mut s.h.tree, NONE, 0u16, theme, "1024", 16.0, 28.0, 8u64)
+    // end
+    s.rolls.push(move stars)
+    let x = 16.0
+    for (name, by) in [("-250", -250i64), ("-1", -1i64), ("+1", 1i64), ("+250", 250i64)] {
+        let b = s.button(name, x, 52.0)
+        s.act(b, ACT_ROLL, by)
+        x = x + ovel.widgets.text_width(s.h.tree, name) + 14.0
+    }
+    let _ = s.muted("Only the digits that change roll.", 16.0, 80.0)
+    s
+}
+
+fn d_carousel() -> Scene {
+    let s = blank("carousel", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let words = ["One tree, every frame", "A slide moves one layer", "No page is drawn again"]
+    let colors = [(theme.accent, theme.warn), (0x3D7BE5FFu32, 0x8B5CF6FFu32), (theme.ok, 0x3D7BE5FFu32)]
+    // sample: carousel
+    let slides = ovel.motion.carousel(mut s.h.tree, NONE, 0u16, theme, 3u64, 40.0, 16.0, 240.0, 124.0)
+    for i in 0..3u64 {
+        let x = slides.page_x(i)
+        let page = s.h.tree.add_node(slides.view, ovel.core.KIND_BOX, slides.layer, x, 16.0, 240.0, 124.0, 0u32, theme.text)
+        s.h.tree.set_gradient(page, colors[i].0, colors[i].1)
+        let _ = ovel.widgets.label(mut s.h.tree, page, slides.layer, theme, words[i], x + 12.0, 120.0)
+    }
+    // end
+    s.title(slides.view, "Pages, drag to turn")
+    s.title(slides.back, "Previous page")
+    s.title(slides.next, "Next page")
+    for i in 0..slides.pips.len() { s.title(slides.pips[i], "Page ${i + 1u64}") }
+    s.click_all(slides.pips)
+    s.click_all([slides.back, slides.next])
+    s.slides.push(move slides)
+    s
+}
+
+fn d_hover_card() -> Scene {
+    let s = blank("hover-card", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = s.muted("Drawn by", 16.0, 24.0)
+    let name = s.label("@ovel", 16.0 + ovel.widgets.text_width(s.h.tree, "Drawn by") + 4.0, 24.0)
+    s.h.tree.set_fg(name, theme.accent_2)
+    s.h.tree.set_focusable(name, true)
+    let _ = s.muted("Rest the pointer on the name, or press it.", 16.0, 140.0)
+    s.echo_at("", 160.0)
+    // sample: hover-card
+    let card = ovel.motion.hover_card(mut s.h.tree, 0u16, theme, "OV", "Ovel", "A UI framework in Blood", "Follow", 170.0)
+    card.hover(s.h.input.hovered, name)
+    // end
+    s.title(card.panel, "Ovel, a UI framework in Blood")
+    s.clicks.push(card.panel)
+    s.card_name = name
+    s.cards.push(move card)
+    s
+}
+
+fn d_gradient_text() -> Scene {
+    let s = blank("gradient-text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: gradient-text
+    let title = ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree, in two colors", 16.0, 24.0, theme.accent, theme.warn)
+    // end
+    s.gradients.push(title.node_id)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "A new pair of colors writes the letters again", 16.0, 44.0, 0x3D7BE5FFu32, 0xD052E0FFu32).node_id)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page as it is", 16.0, 64.0, theme.ok, 0x3D7BE5FFu32).node_id)
+    let next = s.button("Turn the colors", 16.0, 92.0)
+    s.act(next, ACT_GRADIENT, 0i64)
     s
 }
 

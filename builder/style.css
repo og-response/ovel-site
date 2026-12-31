@@ -176,6 +176,7 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .hit.range { -webkit-appearance: none; appearance: none; opacity: 0; }
 .hit.scroll { cursor: grab; touch-action: none; }
 .hit.scroll:active { cursor: grabbing; }
+.hit.plane { cursor: crosshair; touch-action: none; display: grid; grid-template: repeat(8, 1fr) / repeat(24, 1fr); }
 .hit.handle { cursor: ew-resize; touch-action: none; }
 
 /* Benchmark bars */
