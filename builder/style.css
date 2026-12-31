@@ -318,6 +318,7 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .legend .o2 i { background: #6e6e78; }
 .legend .ovel { color: var(--text); }
 .plot { overflow-x: auto; }
+.chart figcaption + .plot { margin-top: 14px; }
 .hbar { display: block; width: 100%; height: auto; font: 12px var(--mono); }
 .hbar.hn { display: none; }
 .hbar .base { stroke: var(--line); stroke-width: 1; }
