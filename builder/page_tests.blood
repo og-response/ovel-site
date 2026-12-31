@@ -16,3 +16,35 @@ test "a chart of many rows has no comma in its size" {
     assert chart.contains("viewBox='0 0 340 2800'") && !chart.contains("height='2,") && chart.contains("1,234 KB")
     for part in chart.split(" y='") { assert !part[0u64..5u64].contains(",") }
 }
+
+/// The box around the pixels that differ from the one in the corner.
+fn ink(rgba: [u8], w: u32, h: u32) -> (u32, u32, u32, u32) {
+    let (x0, y0, x1, y1) = (w, h, 0u32, 0u32)
+    for y in 0..h {
+        for x in 0..w {
+            let at = (y * w + x).to_u64() * 4u64
+            if rgba[at] == rgba[0u64] && rgba[at + 1u64] == rgba[1u64] && rgba[at + 2u64] == rgba[2u64] { continue }
+            x0 = std.num.min(x0, x)
+            y0 = std.num.min(y0, y)
+            x1 = std.num.max(x1, x + 1u32)
+            y1 = std.num.max(y1, y + 1u32)
+        }
+    }
+    (x0, y0, x1, y1)
+}
+
+fn close(a: u32, b: u32) -> bool { a <= b + 2u32 && b <= a + 2u32 }
+
+test "a still picture holds the whole scene, at any size the scene is drawn" {
+    // Seen from near, at the common size, and with cards in depth.
+    for name in ["text", "chart", "card-row"] {
+        let s = ovel_app.make(name)
+        let full = s.rgba(0i32, 0i32, s.pixels_w().to_i32(), s.pixels_h().to_i32())
+        let (w, h, small) = ovel_site.still_pixels(s)
+        assert w == 640u32 && h == 360u32 && small.len() == 640u64 * 360u64 * 4u64
+        let k = s.pixels_w() / w
+        let (x0, y0, x1, y1) = ink(full, s.pixels_w(), s.pixels_h())
+        let (a0, b0, a1, b1) = ink(small, w, h)
+        assert x1 > x0 && close(a0, x0 / k) && close(b0, y0 / k) && close(a1, x1 / k) && close(b1, y1 / k)
+    }
+}

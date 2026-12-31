@@ -7,12 +7,20 @@ const OUT: str = "dist"
 const WASM: str = ".build/ovel.wasm"
 const JS: str = ".blood-web/js"
 
-/// The frame of a scene as a PNG, two pixels a unit.
+/// The frame of a scene as a PNG.
 fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
+    let (w, h, pixels) = still_pixels(s)
+    png(w, h, pixels, s.name)?
+}
+
+/// The whole frame of a scene, at half its size: a page shows a pixel of the
+/// scene as half a CSS pixel. A scene drawn at two pixels a unit is that
+/// small already.
+pub fn still_pixels(s: ovel_app.Scene) -> (u32, u32, Vec<u8>) {
     let full = s.rgba(0i32, 0i32, s.pixels_w().to_i32(), s.pixels_h().to_i32())
-    let (w, h) = (2u32 * s.width(), 2u32 * s.height())
-    if s.pixels_w() == w { return png(w, h, full, s.name)? }
-    // Drawn at four pixels a unit: each pixel is the mean of four.
+    if s.pixels_w() <= 2u32 * s.width() { return (s.pixels_w(), s.pixels_h(), full) }
+    let (w, h) = (s.pixels_w() / 2u32, s.pixels_h() / 2u32)
+    // Each pixel is the mean of four.
     let row = s.pixels_w().to_u64() * 4u64
     let pixels = Vec.with_capacity<u8>((w * h).to_u64() * 4u64)
     for y in 0..h.to_u64() {
@@ -24,7 +32,7 @@ fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
             }
         }
     }
-    png(w, h, pixels, s.name)?
+    (w, h, pixels)
 }
 
 fn png(w: u32, h: u32, move pixels: Vec<u8>, name: str) -> Vec<u8> fails { std.sys.IoError } {
