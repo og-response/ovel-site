@@ -47,6 +47,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let css = site.add_asset("style.css", "builder/style.css")?
     let icon = site.add_asset_bytes("icon.svg", std.bytes.of_str(favicon()))
     let wasm = site.add_asset("ovel.wasm", WASM)?
+    let hands_js = site.add_asset("hands.js", "builder/hands.js")?
     let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
     let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
     // Ovel's README, at the rev the packages pin: the compare and guide pages
@@ -70,7 +71,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     if ovel_tests == 0u64 { fail std.sys.IoError { kind: std.sys.IoKind.NotFound, path: ".ovel/*.blood" } }
     let c = Ctx {
         base: site.base_path.clone(),
-        css, icon, wasm, canvas_js,
+        css, icon, wasm, canvas_js, hands_js,
         logo: mark_svg(LOGO_BOX, LOGO, "Ovel"),
         demos: move demos,
         stills: move stills,

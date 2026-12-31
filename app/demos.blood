@@ -878,7 +878,7 @@ fn d_scroll() -> Scene {
     let s = blank("scroll-area", SCENE_W, SCENE_H)
     let theme = s.theme
     // sample: scroll-area
-    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "Release notes. The renderer now keeps a run for every node, so showing a popup patches it in place. Text glyphs are instances. Damage is a list of rects, and each scroll moves a layer, not its nodes. A drawer slides by its own scroll layer. The virtual grid rebinds only the row that wraps. Tables sort stably. The calendar moves across months with the arrow keys. Toasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one. Drag this area or use the arrow keys.", 16.0, 12.0, 200.0, 150.0)
+    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "Release notes. The renderer now keeps a run for every node, so showing a popup patches it in place. Text glyphs are instances. Damage is a list of rects, and each scroll moves a layer, not its nodes. A drawer slides by its own scroll layer. The virtual grid rebinds only the row that wraps. Tables sort stably. The calendar moves across months with the arrow keys. Toasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one. Drag this area, turn the wheel over it or use the arrow keys.", 16.0, 12.0, 200.0, 90.0)
     // end
     s.scrolls.push(notes)
     s

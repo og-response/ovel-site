@@ -14,6 +14,7 @@ pub struct Ctx {
     pub icon: str
     pub wasm: str
     pub canvas_js: str
+    pub hands_js: str
     pub logo: str
     pub demos: Vec<ovel_app.Demo>
     pub stills: Vec<str>
@@ -40,7 +41,10 @@ pub const GROUPS: [str; 6] = ["Input", "Navigation", "Overlay", "Display", "Layo
 
 pub fn head(c: Ctx, title: str, about: str, live: bool) -> web.Head {
     let more: Vec<web.Tag> = [web.Tag.meta("og:title", title), web.Tag.meta("og:description", about)]
-    if live { more.push(web.Tag.script(c.canvas_js)) }
+    if live {
+        more.push(web.Tag.script(c.canvas_js))
+        more.push(web.Tag.script(c.hands_js))
+    }
     web.Head {
         title: title
         description: about
