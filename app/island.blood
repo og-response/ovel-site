@@ -51,6 +51,8 @@ pub enum Msg {
     Blur
     Over(u32, f32, f32)
     Down(u32, f32, f32)
+    /// A press in cell `k` of the grid over a color panel's area.
+    Pick(u32, u32, f32, f32)
     Up
     /// The browser took the pointer away: the drag ends with no press.
     Cancel
@@ -67,7 +69,11 @@ pub enum Msg {
 const CSS_ZOOM: f32 = 2.0
 /// CSS pixels a press may drift and still be a tap, as a finger does.
 const SLOP: f32 = 8.0
-const TICK_MS: i64 = 40i64
+/// The grid over a color panel's area. The page gives a press in window
+/// coordinates and not where its element is, so the cell says that. A cell is
+/// smaller than the knob, which so always comes under the pointer.
+const PLANE_COLS: u32 = 24u32
+const PLANE_ROWS: u32 = 8u32
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
@@ -137,7 +143,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
             }
         }
-        if s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(TICK_MS), Msg.Tick) }
+        if s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(s.scene.pace()), Msg.Tick) }
     }
 }
 
@@ -152,6 +158,7 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
             v.attr("style", style)
             v.attr("spellcheck", "false")
             v.attr("autocomplete", "off")
+            if t.most > 0u32 { v.attr("maxlength", "${t.most}") }
             v.value(t.value)
             v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Text(node, e.value.clone())) })
             v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
@@ -176,9 +183,9 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
         }
         return
     }
-    let drags = t.kind == T_SCROLL || t.kind == T_DRAG
+    let drags = t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else { "hit" }
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit plane" } else { "hit" }
     v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
@@ -187,6 +194,16 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y)) })
+        if t.kind == T_PLANE {
+            for k in 0..PLANE_COLS * PLANE_ROWS {
+                let cell = "c${k}"
+                v.el("i", key: cell, decorative: true) { v =>
+                    v.on(web.POINTER_DOWN, web.Listen { prevent: true, stop: true }, |e: web.PointerEv| -> Option<Msg> {
+                        if e.button == 0u8 { .Some(Msg.Pick(node, k, e.x, e.y)) } else { .None }
+                    })
+                }
+            }
+        }
         if drags {
             // Only the main button drags: the others open menus of their own.
             v.on(web.POINTER_DOWN, web.Listen { prevent: true }, |e: web.PointerEv| -> Option<Msg> {
@@ -195,6 +212,16 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32) {
             v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Lost(node)) })
         }
     }
+}
+
+/// Node `n` holds the pointer from (`x`, `y`) of the window on.
+fn State.hold(mut s: State, n: u32, x: f32, y: f32) {
+    s.drag = n
+    s.moved = false
+    s.px = x
+    s.py = y
+    s.x0 = x
+    s.y0 = y
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
@@ -228,13 +255,15 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 s.scene.hover(n)
             }
         },
+        .Pick(n, k, x, y) => {
+            s.hold(n, x, y)
+            let fx = ((k % PLANE_COLS).to_f32() + 0.5) / PLANE_COLS.to_f32()
+            let fy = ((k / PLANE_COLS).to_f32() + 0.5) / PLANE_ROWS.to_f32()
+            s.scene.press_plane(n, fx, fy)
+            true
+        },
         .Down(n, x, y) => {
-            s.drag = n
-            s.moved = false
-            s.px = x
-            s.py = y
-            s.x0 = x
-            s.y0 = y
+            s.hold(n, x, y)
             // Draw, to put the layer up. No focus call here: blood-web's
             // focus scrolls the page to the target.
             true
@@ -244,12 +273,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             let pressed = n != NONE && !s.moved
             s.drag = NONE
             s.moved = false
+            if n != NONE { s.scene.release(n) }
             if pressed { s.scene.click(n) }
             // Draw, to take the layer away.
             n != NONE
         },
         .Cancel => {
             let had = s.drag != NONE
+            if had { s.scene.release(s.drag) }
             s.drag = NONE
             s.moved = false
             had
@@ -257,6 +288,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Lost(n) => {
             let had = s.drag == n
             if had {
+                s.scene.release(n)
                 s.drag = NONE
                 s.moved = false
             }
@@ -271,7 +303,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
         .Tick => {
             s.beat = s.beat + 1u32
-            s.scene.tick(TICK_MS.to_f32() / 1000.0)
+            let dt = s.scene.pace().to_f32() / 1000.0
+            s.scene.tick(dt)
         },
     }
     if !changed && !s.scene.animating() {

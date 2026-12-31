@@ -18,6 +18,10 @@ pub const ACT_METER: u8 = 8u8
 pub const ACT_CHIPS: u8 = 9u8
 pub const ACT_STREAM: u8 = 10u8
 pub const ACT_EMPTY: u8 = 11u8
+pub const ACT_CHART: u8 = 12u8
+pub const ACT_RING: u8 = 13u8
+pub const ACT_ROLL: u8 = 14u8
+pub const ACT_GRADIENT: u8 = 15u8
 
 /// How the page lays a node over the canvas.
 pub const T_BUTTON: u8 = 0u8
@@ -26,6 +30,8 @@ pub const T_AREA: u8 = 2u8
 pub const T_RANGE: u8 = 3u8
 pub const T_SCROLL: u8 = 4u8
 pub const T_DRAG: u8 = 5u8
+/// A drag target that needs to know where in it the press was.
+pub const T_PLANE: u8 = 6u8
 
 @derive(Copy)
 pub struct Action {
@@ -46,6 +52,8 @@ pub struct Target {
     pub label: str
     pub value: str
     pub tab: bool
+    /// The most characters a text field takes, or 0 for any number.
+    pub most: u32
 }
 
 pub struct Scene {
@@ -96,6 +104,32 @@ pub struct Scene {
     pub spinners: Vec<ovel.display.Spinner>
     pub avatars: Vec<ovel.display.Avatar>
     pub callouts: Vec<ovel.display.Callout>
+    pub charts: Vec<ovel.charts.Chart>
+    /// A clear node over each place of the first chart.
+    pub places: Vec<u32>
+    pub rings: Vec<ovel.charts.RingChart>
+    pub pickers: Vec<ovel.color.ColorPanel>
+    /// A node in the color of the first color panel, or NONE.
+    pub tint: u32
+    /// Where the drag of a color panel's area is, in units.
+    pub hold_x: f32
+    pub hold_y: f32
+    pub ratings: Vec<ovel.inputs.Rating>
+    pub toggles: Vec<ovel.inputs.ToggleGroup>
+    pub codes: Vec<ovel.inputs.CodeField>
+    pub rolls: Vec<ovel.motion.RollingNumber>
+    pub slides: Vec<ovel.motion.Carousel>
+    /// How far a drag has turned the carousel, in units.
+    pub slid: f32
+    pub cards: Vec<ovel.motion.HoverCard>
+    /// The name the hover card is about, or NONE.
+    pub card_name: u32
+    pub gradients: Vec<u32>
+    /// A number, a carousel or a card may be on its way.
+    pub moving: bool
+    /// What a screen reader calls nodes whose own text does not say it.
+    pub titled: Vec<u32>
+    pub titles: Vec<str>
     pub actions: Vec<Action>
     /// Nodes a press reaches though Tab does not stop at them.
     pub clicks: Vec<u32>
@@ -189,6 +223,25 @@ pub fn blank(name: str, w: u32, h: u32) -> Scene {
         spinners: []
         avatars: []
         callouts: []
+        charts: []
+        places: []
+        rings: []
+        pickers: []
+        tint: NONE
+        hold_x: 0.0
+        hold_y: 0.0
+        ratings: []
+        toggles: []
+        codes: []
+        rolls: []
+        slides: []
+        slid: 0.0
+        cards: []
+        card_name: NONE
+        gradients: []
+        moving: false
+        titled: []
+        titles: []
         actions: []
         clicks: []
         echo: NONE
@@ -222,8 +275,35 @@ pub fn Scene.act(mut s: Scene, node: u32, op: u8, arg: i64) {
     s.actions.push(Action { node, op, arg })
 }
 
+/// Name node `n` for a screen reader.
+pub fn Scene.title(mut s: Scene, n: u32, text: str) {
+    for k in 0..s.titled.len() {
+        if s.titled[k] == n {
+            s.titles[k] = text.clone()
+            return
+        }
+    }
+    s.titled.push(n)
+    s.titles.push(text.clone())
+}
+
+/// Name each place of the chart by the values it shows.
+pub fn Scene.name_places(mut s: Scene) {
+    for i in 0..s.places.len() {
+        let n = s.charts[0u64].count
+        let text = "${s.charts[0u64].names[i]}: revenue ${s.charts[0u64].values[i].to_i64()}K, costs ${s.charts[0u64].values[n + i].to_i64()}K"
+        let id = s.places[i]
+        s.title(id, text)
+    }
+}
+
 pub fn Scene.say(mut s: Scene, text: str) {
-    if s.echo != NONE { s.h.tree.set_text(s.echo, text) }
+    if s.echo == NONE { return }
+    s.h.tree.set_text(s.echo, text)
+    // The label is as wide as its first text: a longer one would be cut.
+    let k = s.echo.to_u64()
+    let w = ovel.widgets.text_width(s.h.tree, text)
+    let _ = s.h.tree.set_rect(s.echo, s.h.tree.x[k], s.h.tree.y[k], w, s.h.tree.h[k])
 }
 
 // ── Input ────────────────────────────────────────────────────────────────────
@@ -235,6 +315,11 @@ pub fn Scene.after_input(mut s: Scene) {
     for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
     for i in 0..s.palettes.len() { s.palettes[i].input.show_focus(mut s.h.tree, f) }
+    for i in 0..s.pickers.len() {
+        s.pickers[i].field.show_focus(mut s.h.tree, f)
+        if s.tint != NONE { s.h.tree.set_fg(s.tint, s.pickers[i].color()) }
+    }
+    for i in 0..s.codes.len() { s.codes[i].show_focus(mut s.h.tree, f) }
     if s.sliders.len() > 0u64 {
         let v = s.sliders[0u64].permille().to_f32() / 1000.0
         for i in 0..s.bars.len() { s.bars[i].set(mut s.h.tree, v) }
@@ -328,11 +413,63 @@ pub fn Scene.click(mut s: Scene, n: u32) {
             s.avatars[i].set_online(mut s.h.tree, on)
         }
     }
+    s.show_place(n)
+    for i in 0..s.pickers.len() {
+        // The area takes its press in `press_plane`, and the hue in `range`.
+        if contains(s.pickers[i].ready, n) { let _ = s.pickers[i].on_press(mut s.h.tree, n, 0.0, 0.0) }
+    }
+    for i in 0..s.ratings.len() { if s.ratings[i].on_click(mut s.h.tree, n) { s.say_rating() } }
+    for i in 0..s.toggles.len() { if s.toggles[i].on_click(mut s.h.tree, n) { s.say_toggles() } }
+    for i in 0..s.slides.len() { if s.slides[i].on_click(mut s.h.tree, n) { s.moving = true } }
+    for i in 0..s.cards.len() {
+        if n == s.card_name {
+            if s.cards[i].open { s.cards[i].hide() } else { s.cards[i].show(mut s.h.tree, n) }
+            s.moving = true
+        } else if n == s.cards[i].action {
+            s.say("Following Ovel")
+            s.cards[i].hide()
+            s.moving = true
+            // The button goes with the card: the focus goes back to the name.
+            s.h.input.focus(s.card_name)
+        }
+    }
     for k in 0..s.actions.len() {
         let a = s.actions[k]
         if a.node == n { s.run(a) }
     }
     s.after_input()
+}
+
+fn Scene.say_rating(mut s: Scene) {
+    let r = s.ratings[0u64].value
+    s.say("${r} of ${s.ratings[0u64].stars.len()}")
+}
+
+fn Scene.say_toggles(mut s: Scene) {
+    let out = ""
+    for i in 0..s.toggles[0u64].items.len() {
+        if !s.toggles[0u64].on[i] { continue }
+        let name = s.h.tree.text_str(s.toggles[0u64].items[i])
+        out = if out.is_empty() { name.clone() } else { "${out}, ${name}" }
+    }
+    s.say(if out.is_empty() { "None" } else { out })
+}
+
+fn Scene.say_code(mut s: Scene) {
+    let n = s.codes[0u64].code().len()
+    let all = s.codes[0u64].cells.len()
+    s.say(if n == all { "All ${all} digits are in" } else { "${n} of ${all} digits" })
+}
+
+/// Show the values of the chart's place under node `n`, or none.
+fn Scene.show_place(mut s: Scene, n: u32) {
+    for i in 0..s.charts.len() {
+        // The arrows' place stays while the pointer is on the chart itself.
+        if n == s.charts[i].area { continue }
+        let at = s.places.len()
+        for k in 0..s.places.len() { if s.places[k] == n { at = k } }
+        s.charts[i].mark(mut s.h.tree, at)
+    }
 }
 
 /// Node `n` runs an action of kind `op` when pressed.
@@ -393,6 +530,30 @@ fn Scene.run(mut s: Scene, a: Action) {
         for i in 0..s.chips.len() { s.chips[i].set_removed(mut s.h.tree, false) }
     } else if a.op == ACT_STREAM {
         s.start_reply()
+    } else if a.op == ACT_CHART {
+        let sets: [[f32; 12]; 3] = [
+            [42.0, 55.0, 48.0, 63.0, 71.0, 66.0, 31.0, 36.0, 40.0, 41.0, 47.0, 52.0],
+            [58.0, 49.0, 77.0, 84.0, 69.0, 96.0, 44.0, 46.0, 51.0, 60.0, 57.0, 63.0],
+            [24.0, 31.0, 28.0, 45.0, 39.0, 52.0, 30.0, 27.0, 33.0, 35.0, 38.0, 36.0],
+        ]
+        s.count = (s.count + 1i64) % 3i64
+        s.charts[0u64].set_values(mut s.h.tree, sets[s.count.to_u64()])
+        s.name_places()
+    } else if a.op == ACT_RING {
+        let sets: [[f32; 4]; 3] = [[58.0, 24.0, 12.0, 6.0], [35.0, 30.0, 20.0, 15.0], [82.0, 9.0, 6.0, 3.0]]
+        s.count = (s.count + 1i64) % 3i64
+        s.rings[0u64].set_amounts(mut s.h.tree, sets[s.count.to_u64()])
+    } else if a.op == ACT_ROLL {
+        let to = s.count + a.arg
+        s.count = if to < 0i64 { 0i64 } else { to }
+        s.rolls[0u64].set(mut s.h.tree, "${s.count}", a.arg > 0i64)
+        s.moving = true
+    } else if a.op == ACT_GRADIENT {
+        for n in s.gradients {
+            let k = n.to_u64()
+            let (from, to) = (s.h.tree.bg[k], s.h.tree.fg[k])
+            s.h.tree.set_gradient(n, to, from)
+        }
     }
 }
 
@@ -466,7 +627,36 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
             }
         }
     }
+    for i in 0..s.charts.len() { if s.charts[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.pickers.len() { if s.pickers[i].on_key(mut s.h.tree, f, key, mods).took() { done = true } }
+    for i in 0..s.ratings.len() {
+        if s.ratings[i].on_key(mut s.h.tree, f, key) {
+            done = true
+            s.say_rating()
+        }
+    }
+    for i in 0..s.toggles.len() {
+        if s.toggles[i].on_key(mut s.h.tree, mut s.h.input, key) {
+            done = true
+            s.say_toggles()
+        }
+    }
+    for i in 0..s.codes.len() { if s.codes[i].on_key(mut s.h.tree, f, key, mods).took() { done = true } }
+    for i in 0..s.slides.len() {
+        if s.slides[i].on_key(mut s.h.tree, f, key) {
+            done = true
+            s.moving = true
+        }
+    }
     if key == ovel.input.KEY_ESCAPE {
+        for i in 0..s.cards.len() {
+            if s.cards[i].open {
+                if f == s.cards[i].action { s.h.input.focus(s.card_name) }
+                s.cards[i].hide()
+                s.moving = true
+                done = true
+            }
+        }
         for i in 0..s.drawers.len() { if s.drawer_aim > 0.0 { s.drawer_aim = 0.0; done = true } }
         for i in 0..s.popovers.len() {
             if s.popovers[i].open {
@@ -486,9 +676,12 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
 
 /// The page's field for node `n` now holds `value`. Ovel's caret stays at
 /// the end, so the change reaches the field as text typed or erased there.
-pub fn Scene.text(mut s: Scene, n: u32, value: str) -> bool {
+pub fn Scene.text(mut s: Scene, n: u32, typed: str) -> bool {
     s.h.input.focus(n)
-    let cur = s.content_of(n)
+    // A code reads "407-131" in the page's field; only its digits count.
+    let is_code = s.codes.len() > 0u64
+    let value = if is_code { digits_of(typed) } else { typed.clone() }
+    let cur = if is_code { s.codes[0u64].code() } else { s.content_of(n) }
     if cur == value { return false }
     let k = common_prefix(cur, value)
     let erase = count_chars(cur[k..cur.len()])
@@ -501,6 +694,7 @@ pub fn Scene.text(mut s: Scene, n: u32, value: str) -> bool {
         first = false
         if p.len() > 0u64 { let _ = s.type_to(n, p) }
     }
+    if s.codes.len() > 0u64 { s.say_code() }
     s.after_input()
     true
 }
@@ -509,6 +703,8 @@ fn Scene.content_of(s: Scene, n: u32) -> str {
     for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].content() } }
     for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].input.content() } }
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].input.content() } }
+    for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].field.content() } }
+    for i in 0..s.codes.len() { if s.codes[i].area == n { return grouped_code(s.codes[i].code()) } }
     ""
 }
 
@@ -518,6 +714,8 @@ fn Scene.key_to(mut s: Scene, n: u32, key: u32) -> bool {
     for i in 0..s.palettes.len() {
         if s.palettes[i].field() == n { return s.palettes[i].on_key(mut s.h.tree, n, key, 0u8) != .Field(ovel.controls.KeyReply.Ignored) }
     }
+    for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
+    for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_key(mut s.h.tree, n, key, 0u8).took() } }
     false
 }
 
@@ -525,6 +723,8 @@ fn Scene.type_to(mut s: Scene, n: u32, text: str) -> bool {
     for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].on_text(mut s.h.tree, n, text) } }
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].on_text(mut s.h.tree, n, text) } }
+    for i in 0..s.pickers.len() { if s.pickers[i].field.box_id == n { return s.pickers[i].on_text(mut s.h.tree, n, text) } }
+    for i in 0..s.codes.len() { if s.codes[i].area == n { return s.codes[i].on_text(mut s.h.tree, n, text) } }
     false
 }
 
@@ -534,6 +734,14 @@ pub fn Scene.range(mut s: Scene, n: u32, permille: u32) -> bool {
     for i in 0..s.sliders.len() {
         if s.sliders[i].owns(n) {
             s.sliders[i].set(mut s.h.tree, permille.to_f32() / 1000.0)
+        }
+    }
+    for i in 0..s.pickers.len() {
+        if s.pickers[i].hue == n {
+            // The strip takes a press where the middle of its knob goes.
+            let (k, knob) = (n.to_u64(), s.h.tree.w[s.pickers[i].hue_knob.to_u64()])
+            let x = s.h.tree.x[k] + 0.5 * knob + permille.to_f32() / 1000.0 * (s.h.tree.w[k] - knob)
+            let _ = s.pickers[i].on_press(mut s.h.tree, n, x, s.h.tree.y[k])
         }
     }
     s.after_input()
@@ -561,7 +769,33 @@ pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
     for k in 0..s.named.len() {
         if s.named[k] == n { s.say(s.names[k]) }
     }
+    s.show_place(n)
+    for i in 0..s.ratings.len() { s.ratings[i].hover(mut s.h.tree, n) }
+    for i in 0..s.cards.len() {
+        s.cards[i].hover(n, s.card_name)
+        s.moving = true
+    }
     true
+}
+
+/// A press in the color panel's area `n`, at (`fx`, `fy`) of it, 0 to 1.
+pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
+    let k = n.to_u64()
+    s.hold_x = s.h.tree.x[k] + fx * s.h.tree.w[k]
+    s.hold_y = s.h.tree.y[k] + fy * s.h.tree.h[k]
+    for i in 0..s.pickers.len() { let _ = s.pickers[i].on_press(mut s.h.tree, n, s.hold_x, s.hold_y) }
+    s.after_input()
+}
+
+/// The drag of node `n` ended.
+pub fn Scene.release(mut s: Scene, n: u32) {
+    for i in 0..s.slides.len() {
+        if s.slides[i].view == n && s.slid != 0.0 {
+            s.slides[i].drop(mut s.h.tree)
+            s.moving = true
+        }
+    }
+    s.slid = 0.0
 }
 
 /// The pointer dragged node `n` by (dx, dy) scene pixels.
@@ -587,6 +821,22 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
             done = true
         }
     }
+    for i in 0..s.slides.len() {
+        if s.slides[i].view == n {
+            s.slid = s.slid + dx
+            s.slides[i].drag(mut s.h.tree, s.slid)
+            done = true
+        }
+    }
+    for i in 0..s.pickers.len() {
+        if s.pickers[i].area == n {
+            s.hold_x = s.hold_x + dx
+            s.hold_y = s.hold_y + dy
+            s.pickers[i].drag_to(mut s.h.tree, s.hold_x, s.hold_y)
+            s.after_input()
+            done = true
+        }
+    }
     done
 }
 
@@ -594,6 +844,7 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
 
 /// Whether the scene moves on its own and wants ticks.
 pub fn Scene.animating(s: Scene) -> bool {
+    if s.moving { return true }
     if s.skeletons.len() > 0u64 || s.spinners.len() > 0u64 { return true }
     for i in 0..s.toasters.len() { if s.toasters[i].showing() > 0u64 { return true } }
     for i in 0..s.drawers.len() { if s.drawers[i].shown != s.drawer_aim { return true } }
@@ -601,9 +852,20 @@ pub fn Scene.animating(s: Scene) -> bool {
     s.reply_at < s.reply.len()
 }
 
+/// Milliseconds to the next tick: a roll or a slide takes a quarter of a
+/// second, so it needs every frame, and the rest does with fewer.
+pub fn Scene.pace(s: Scene) -> i64 { if s.moving { 16i64 } else { 40i64 } }
+
 /// Move the scene on by `dt` seconds. True when something changed.
 pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
     let done = false
+    if s.moving {
+        s.moving = false
+        for i in 0..s.rolls.len() { if s.rolls[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.slides.len() { if s.slides[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.cards.len() { if s.cards[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        done = true
+    }
     s.beat = s.beat - dt
     if s.beat <= 0.0 && (s.skeletons.len() > 0u64 || s.spinners.len() > 0u64) {
         s.beat = 0.09
@@ -699,6 +961,8 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
             label: label_of(s, id)
             value
             tab: focusable
+            // Six digits and the dash between them.
+            most: if s.codes.len() > 0u64 && s.codes[0u64].area == id { 7u32 } else { 0u32 }
         })
     }
     out
@@ -710,6 +974,13 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     }
     for i in 0..s.combos.len() { if s.combos[i].field() == n { return T_TEXT } }
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return T_TEXT } }
+    for i in 0..s.codes.len() { if s.codes[i].area == n { return T_TEXT } }
+    for i in 0..s.pickers.len() {
+        if s.pickers[i].field.box_id == n { return T_TEXT }
+        if s.pickers[i].hue == n { return T_RANGE }
+        if s.pickers[i].area == n { return T_PLANE }
+    }
+    for i in 0..s.slides.len() { if s.slides[i].view == n { return T_SCROLL } }
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
     for i in 0..s.lists.len() { if s.lists[i].view.node_id == n { return T_SCROLL } }
     for i in 0..s.scrolls.len() { if s.scrolls[i].view == n { return T_SCROLL } }
@@ -720,6 +991,7 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
 
 fn Scene.range_of(s: Scene, n: u32) -> str {
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return "${s.sliders[i].permille()}" } }
+    for i in 0..s.pickers.len() { if s.pickers[i].hue == n { return "${(s.pickers[i].at.h * 1000.0 + 0.5).to_u32()}" } }
     "0"
 }
 
@@ -729,6 +1001,7 @@ pub fn label_of(s: Scene, n: u32) -> str {
     let t = s.h.tree
     for k in 0..s.tip_nodes.len() { if s.tip_nodes[k] == n { return s.tip_texts[k].clone() } }
     for k in 0..s.named.len() { if s.named[k] == n { return s.names[k].clone() } }
+    for k in 0..s.titled.len() { if s.titled[k] == n { return s.titles[k].clone() } }
     if t.has_text(n) { return readable(t.text_str(n)) }
     let p = t.parents[n.to_u64()]
     let k = n.to_u64() + 1u64
@@ -781,6 +1054,19 @@ fn common_prefix(a: str, b: str) -> u64 {
     // Back off to a character boundary.
     while i > 0u64 && i < ab.len() && (ab[i] & 0xC0u8) == 0x80u8 { i = i - 1u64 }
     i
+}
+
+fn digits_of(s: str) -> str {
+    let out = ""
+    let b: [u8] = s
+    for c in b { if c >= 48u8 && c <= 57u8 { out.push_byte(c & 127u8) } }
+    out
+}
+
+/// A code as its field shows it: a dash before the fourth digit.
+fn grouped_code(code: str) -> str {
+    if code.len() <= 3u64 { return code.clone() }
+    "${code[0u64..3u64]}-${code[3u64..code.len()]}"
 }
 
 fn count_chars(s: str) -> u64 {

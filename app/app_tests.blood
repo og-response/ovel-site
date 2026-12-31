@@ -128,3 +128,80 @@ test "a virtual grid gives the page one target, its view" {
     }
     assert views == 1u64
 }
+
+test "a place of the chart shows its values, and new numbers name it again" {
+    let s = ovel_app.make("chart")
+    let place = s.places[2u64]
+    assert s.hover(place)
+    assert s.charts[0u64].at == 2u64
+    assert ovel_app.label_of(s, place) == "Mar: revenue 48K, costs 40K"
+    s.click(s.actions[0u64].node)
+    assert ovel_app.label_of(s, place) == "Mar: revenue 77K, costs 51K"
+    assert s.hover(ovel_app.NONE)
+    assert s.charts[0u64].at == s.charts[0u64].count
+    assert s.focus(s.charts[0u64].area)
+    assert s.key(ovel.input.KEY_HOME, 0u8) && s.charts[0u64].at == 0u64
+}
+
+test "the color panel takes a press, a drag, a hue and a typed code" {
+    let s = ovel_app.make("color-panel")
+    let area = s.pickers[0u64].area
+    s.press_plane(area, 1.0, 0.0)
+    assert s.pickers[0u64].at.s == 1.0 && s.pickers[0u64].at.v == 1.0
+    assert s.drag(area, -1000.0, 0.0)
+    assert ovel.color.hex(s.pickers[0u64].color()) == "#ffffff"
+    let _ = s.drag(area, 1000.0, 0.0)
+    let hue = s.pickers[0u64].hue
+    assert s.range(hue, 0u32)
+    assert ovel.color.hex(s.pickers[0u64].color()) == "#ff0000"
+    let field = s.pickers[0u64].field.box_id
+    assert s.text(field, "#3dd68c")
+    assert s.key(ovel.input.KEY_ENTER, 0u8)
+    assert ovel.color.hex(s.pickers[0u64].color()) == "#3dd68c"
+    assert s.h.tree.fg[s.tint.to_u64()] == 0x3DD68CFFu32
+}
+
+test "a pasted code fills the code field, and erasing empties its end" {
+    let s = ovel_app.make("code-field")
+    let n = s.codes[0u64].area
+    assert s.text(n, "918-273")
+    assert s.codes[0u64].is_whole()
+    // Another code pasted over a whole one, as the field shows it.
+    assert s.text(n, "918555")
+    assert s.codes[0u64].code() == "918555"
+    let _ = s.text(n, "91")
+    assert s.codes[0u64].code() == "91"
+    assert s.h.tree.text_str(s.echo) == "2 of 6 digits"
+}
+
+test "the number, the carousel and the hover card come to rest" {
+    let r = ovel_app.make("rolling-number")
+    r.click(r.actions[3u64].node)
+    assert r.animating() && r.count == 1274i64
+    let c = ovel_app.make("carousel")
+    let view = c.slides[0u64].view
+    assert c.drag(view, -90.0, 0.0)
+    c.release(view)
+    assert c.animating() && c.slides[0u64].page == 1u64
+    let h = ovel_app.make("hover-card")
+    assert h.hover(h.card_name)
+    for _ in 0..80u64 {
+        let _ = r.tick(0.016)
+        let _ = c.tick(0.016)
+        let _ = h.tick(0.016)
+    }
+    assert !r.animating() && !c.animating() && !h.animating()
+    assert c.slides[0u64].offset == c.slides[0u64].w
+    assert h.cards[0u64].shown == 1.0
+    assert h.key(ovel.input.KEY_ESCAPE, 0u8)
+    for _ in 0..20u64 { let _ = h.tick(0.016) }
+    assert !h.animating() && h.cards[0u64].shown == 0.0
+}
+
+test "the line at the foot has room for what it says" {
+    let s = ovel_app.make("toggle-group")
+    let last = s.toggles[0u64].items[2u64]
+    s.click(last)
+    assert s.h.tree.text_str(s.echo) == "Bold, Code"
+    assert s.h.tree.w[s.echo.to_u64()] >= ovel.widgets.text_width(s.h.tree, "Bold, Code")
+}
