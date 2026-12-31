@@ -39,6 +39,7 @@ pub fn demos() -> Vec<Demo> {
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
+        demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
         demo("pager", "Pager", "Navigation", "Pages of a long list, with gaps for the pages between."),
         demo("steps", "Steps", "Navigation", "The steps of a flow: done, current and still to come."),
@@ -55,6 +56,8 @@ pub fn demos() -> Vec<Demo> {
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
         demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
+        demo("tilt-card", "Tilt card", "Display", "A card that leans to the pointer and catches the light."),
+        demo("flip-card", "Flip card", "Display", "A card with two sides. A press, Enter or Space turns it over."),
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
         demo("divider", "Divider", "Display", "A thin line between groups."),
         demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
@@ -63,16 +66,25 @@ pub fn demos() -> Vec<Demo> {
         demo("progress", "Progress", "Display", "How much of a task is done."),
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
-        demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box."),
+        demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box. Fallback fonts draw what the font lacks."),
         demo("gradient-text", "Gradient text", "Display", "Letters that run from one color to another."),
+        demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
+        demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
+        demo("dock", "Dock", "Layout", "Panels that the user moves by their tabs, side by side or under each other."),
         demo("carousel", "Carousel", "Layout", "Pages side by side. A slide moves one layer and draws no page again."),
+        demo("card-flow", "Card flow", "Layout", "Cards in a row, seen in depth. Drag them, press one or use the arrow keys."),
+        demo("card-ring", "Card ring", "Layout", "Cards on a ring that goes round without an end."),
+        demo("card-pile", "Card pile", "Layout", "Cards one on another. The top one goes under the rest."),
         demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
         demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
         demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
+        demo("chat", "Chat", "Data", "Messages that stay at the newest one, or where you read. Answers come word by word."),
+        demo("code-editor", "Code editor", "Data", "A field for code: colors, line numbers, indents, pairs of brackets and undo. Only the lines in view have nodes."),
+        demo("diff", "Diff", "Data", "What changed between two texts, down to the words. Lines far from a change fold into a row that opens."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
         demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
@@ -146,6 +158,18 @@ fn build(slug: str) -> Scene {
     if slug == "carousel" { return d_carousel() }
     if slug == "hover-card" { return d_hover_card() }
     if slug == "gradient-text" { return d_gradient_text() }
+    if slug == "tilt-card" { return d_tilt_card() }
+    if slug == "flip-card" { return d_flip_card() }
+    if slug == "card-flow" { return d_card_flow() }
+    if slug == "card-ring" { return d_card_ring() }
+    if slug == "card-pile" { return d_card_pile() }
+    if slug == "lens-text" { return d_lens_text() }
+    if slug == "reveal-text" { return d_reveal_text() }
+    if slug == "dock" { return d_dock() }
+    if slug == "sidebar" { return d_sidebar() }
+    if slug == "chat" { return d_chat() }
+    if slug == "code-editor" { return d_code_editor() }
+    if slug == "diff" { return d_diff() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -804,6 +828,18 @@ fn d_text() -> Scene {
     s
 }
 
+/// Inter with a Japanese font behind it, from the bytes of the two files. The
+/// text page shows this code. No scene uses it: the page would have to load
+/// the second font.
+pub fn with_fallback(move inter: Vec<u8>, move japanese: Vec<u8>) -> Option<ovel.font.Font> {
+    // sample: fallback
+    let .Some(font) = ovel.font.Font.from_ttf(inter, 13.0) else { return .None }
+    let .Some(face) = ovel.ttf.Face.parse(japanese) else { return .None }
+    font.add_fallback(move face)
+    // end
+    .Some(font)
+}
+
 fn d_theme() -> Scene {
     let s = blank("theme", SCENE_W, SCENE_H)
     let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass()]
@@ -853,8 +889,9 @@ fn d_split() -> Scene {
 fn d_scroll() -> Scene {
     let s = blank("scroll-area", SCENE_W, SCENE_H)
     let theme = s.theme
+    let text = "Release notes\n\nA popup now patches the frame in place, because the renderer keeps a run for every node.\n\nText glyphs are instances, and damage is a list of rects. A scroll moves a layer, not the nodes in it.\n\nA drawer slides by its own scroll layer. The virtual grid fills only the row that wraps around.\n\nTables sort stably. The calendar moves across months with the arrow keys.\n\nToasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one.\n\nThe code editor colours only the line that you change, and the diff finds the words that differ in it.\n\nThat was all. Thank you for reading to the end."
     // sample: scroll-area
-    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "Release notes. The renderer now keeps a run for every node, so showing a popup patches it in place. Text glyphs are instances. Damage is a list of rects, and each scroll moves a layer, not its nodes. A drawer slides by its own scroll layer. The virtual grid rebinds only the row that wraps. Tables sort stably. The calendar moves across months with the arrow keys. Toasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one. Drag this area or use the arrow keys.", 16.0, 12.0, 200.0, 150.0)
+    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, text, 16.0, 12.0, 288.0, 150.0)
     // end
     s.scrolls.push(notes)
     s
@@ -1094,6 +1131,372 @@ fn d_gradient_text() -> Scene {
     s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page as it is", 16.0, 64.0, theme.ok, 0x3D7BE5FFu32).node_id)
     let next = s.button("Turn the colors", 16.0, 92.0)
     s.act(next, ACT_GRADIENT, 0i64)
+    s
+}
+
+// ── Cards in depth, and letters ──────────────────────────────────────────────
+
+fn d_tilt_card() -> Scene {
+    let s = blank_at("tilt-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: tilt-card
+    let card = ovel.cards.tilt_card(mut s.h.tree, NONE, 0u16, theme, 65.0, 30.0, 190.0, 110.0, 0x3451E0FFu32, 0x6D4BD8FFu32)
+    let name = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "Weaving mill", 79.0, 42.0)
+    let title = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "One day at the loom", 79.0, 104.0)
+    let date = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "14 January, 10:00", 79.0, 119.0)
+    // end
+    for id in [name.node_id, date.node_id] { s.h.tree.set_fg(id, 0xFFFFFFB0u32) }
+    s.h.tree.set_fg(title.node_id, 0xFFFFFFFFu32)
+    s.title(card.node, "One day at the loom, 14 January, 10:00")
+    s.clicks.push(card.node)
+    s.tilts.push(card)
+    let _ = s.muted("Move the pointer over the card.", 16.0, 160.0)
+    s
+}
+
+fn d_flip_card() -> Scene {
+    let s = blank_at("flip-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: flip-card
+    let card = ovel.cards.flip_card(mut s.h.tree, NONE, 0u16, theme, 80.0, 36.0, 160.0, 96.0, (0xF5B02EFFu32, 0x3451E0FFu32))
+    let word = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "la trame", 92.0, 96.0)
+    let same = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "the weft", 92.0, 96.0)
+    // end
+    let hint = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "What is it in English?", 92.0, 112.0)
+    let kind = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "noun, feminine", 92.0, 112.0)
+    s.h.tree.set_fg(word.node_id, 0x241800FFu32)
+    s.h.tree.set_fg(hint.node_id, 0x241800C0u32)
+    s.h.tree.set_fg(same.node_id, 0xFFFFFFFFu32)
+    s.h.tree.set_fg(kind.node_id, 0xFFFFFFC0u32)
+    s.title(card.front, "la trame")
+    s.title(card.back, "the weft, noun, feminine")
+    s.flips.push(card)
+    s.turned()
+    let _ = s.muted("Press the card to turn it.", 16.0, 160.0)
+    s
+}
+
+/// The names and colors of the cards.
+const CLOTHS: [(str, u32, u32); 8] = [
+    ("Coral", 0xF2555AFFu32, 0xF5A524FFu32),
+    ("Harbour", 0x1B6CA8FFu32, 0x38BDF8FFu32),
+    ("Moss", 0x2F6B3CFFu32, 0x8FC267FFu32),
+    ("Night", 0x312E81FFu32, 0x7C3AEDFFu32),
+    ("Honey", 0xB45309FFu32, 0xFBBF24FFu32),
+    ("Beet", 0x831843FFu32, 0xDB2777FFu32),
+    ("Slate", 0x334155FFu32, 0x64748BFFu32),
+    ("Lagoon", 0x0F766EFFu32, 0x2DD4BFFFu32),
+]
+
+/// Threads across card `id` of `c`, the `i`th.
+fn Scene.threads(mut s: Scene, c: ovel.cards.Cards, id: u32, i: u64) {
+    for k in 0..5u64 {
+        let line = s.h.tree.add_node(id, ovel.core.KIND_LINE, c.layer, 0.0, 0.0, 0.0, 0.0, 0xFFFFFF30u32, s.theme.text)
+        let y = c.y + 14.0 + k.to_f32() * 9.0
+        let lean = 4.0 * (i % 5u64).to_f32() - 8.0
+        s.h.tree.set_line(line, c.x + 8.0, y + lean, c.x + c.w - 8.0, y - lean, 2.0)
+    }
+}
+
+/// The scene shows `cards`, the first of `CLOTHS`.
+fn Scene.deck(mut s: Scene, move cards: ovel.cards.Cards) {
+    for i in 0..cards.cards.len() { s.deck_names.push(CLOTHS[i].0.clone()) }
+    s.decks.push(move cards)
+    s.echo_at("", 160.0)
+    s.say_card()
+}
+
+fn d_card_flow() -> Scene {
+    let s = blank_at("card-flow", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-flow
+    let row = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.FLOW, 0.0, 12.0, 320.0, 136.0, 84.0, 108.0)
+    for i in 0..7u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = row.add(mut s.h.tree, theme, from, to)
+        s.threads(row, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, row.layer, theme, name, row.x + 8.0, row.y + row.h - 20.0)
+    }
+    row.go_to(3u64)
+    // end
+    while row.tick(mut s.h.tree, 0.05) {}
+    s.deck(move row)
+    s
+}
+
+fn d_card_ring() -> Scene {
+    let s = blank_at("card-ring", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-ring
+    let ring = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.RING, 0.0, 8.0, 320.0, 144.0, 72.0, 96.0)
+    for i in 0..8u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = ring.add(mut s.h.tree, theme, from, to)
+        s.threads(ring, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, ring.layer, theme, name, ring.x + 8.0, ring.y + ring.h - 20.0)
+    }
+    // end
+    s.deck(move ring)
+    s
+}
+
+fn d_card_pile() -> Scene {
+    let s = blank_at("card-pile", SCENE_W, SCENE_H, DEPTH_ZOOM)
+    let theme = s.theme
+    // sample: card-pile
+    let pile = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.PILE, 40.0, 8.0, 240.0, 144.0, 92.0, 116.0)
+    for i in 0..6u64 {
+        let (name, from, to) = CLOTHS[i]
+        let card = pile.add(mut s.h.tree, theme, from, to)
+        s.threads(pile, card, i)
+        let _ = ovel.widgets.label(mut s.h.tree, card, pile.layer, theme, name, pile.x + 8.0, pile.y + pile.h - 20.0)
+    }
+    // end
+    s.deck(move pile)
+    s
+}
+
+/// A clear node over a title of loose letters, for the page's element.
+fn Scene.over_letters(mut s: Scene, l: ovel.effects.Letters, text: str) -> u32 {
+    let id = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, l.x, l.top, l.w, l.line, 0u32, 0u32)
+    s.title(id, text)
+    s.clicks.push(id)
+    id
+}
+
+fn d_lens_text() -> Scene {
+    let s = blank("lens-text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: lens-text
+    let lens = ovel.effects.lens_text(mut s.h.tree, NONE, 0u16, theme, "Point at the letters", 24.0, 60.0, 4.0)
+    // end
+    let id = s.over_letters(lens.text, "Point at the letters")
+    s.lens_boxes.push(id)
+    s.lenses.push(move lens)
+    let _ = s.muted("Each letter is one instance, and only those that move are written again.", 16.0, 160.0)
+    s
+}
+
+fn d_reveal_text() -> Scene {
+    let s = blank("reveal-text", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: reveal-text
+    let rise = ovel.effects.reveal_text(mut s.h.tree, NONE, 0u16, theme, "Good morning", ovel.effects.Reveal.Rise, 16.0, 20.0, 4.0)
+    let pop = ovel.effects.reveal_text(mut s.h.tree, NONE, 0u16, theme, "One by one", ovel.effects.Reveal.Pop, 16.0, 74.0, 4.0)
+    rise.play()
+    pop.play()
+    // end
+    rise.finish(mut s.h.tree)
+    pop.finish(mut s.h.tree)
+    let a = s.over_letters(rise.text, "Good morning")
+    let b = s.over_letters(pop.text, "One by one")
+    s.reveal_boxes.push(a)
+    s.reveal_boxes.push(b)
+    s.reveals.push(move rise)
+    s.reveals.push(move pop)
+    let again = s.button("Play again", 16.0, 156.0)
+    s.act(again, ACT_REVEAL, 0i64)
+    s
+}
+
+// ── An app at work ───────────────────────────────────────────────────────────
+
+/// Where the panels of the dock are at first, as `Dock.layout` writes it.
+pub const DOCK_LAYOUT: str = "row 300 (0*) column 600 (1* 3) (2*)"
+
+fn d_dock() -> Scene {
+    let s = blank("dock", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: dock
+    let dock = ovel.dock.dock(mut s.h.tree, NONE, 0u16, theme, ["Files", "Code", "Log", "Notes"], 8.0, 8.0, 304.0, 144.0, true)
+    let _ = dock.set_layout(mut s.h.tree, "row 300 (0*) column 600 (1* 3) (2*)")
+    for i in 0..4u64 {
+        let file = ["src", "  dock.blood", "  chat.blood", "README.md"][i]
+        let _ = ovel.widgets.label(mut s.h.tree, dock.body(0u64), dock.layer_of(0u64), theme, file, 6.0, 5.0 + 11.0 * i.to_f32())
+    }
+    // end
+    let code = ["let d = dock(mut t, titles)", "d.split(mut t, LOG, CODE, DOWN, 0.4)", "save(d.layout())"]
+    let log = ["10:02  built in 0.4 s", "10:03  104 tests passed", "10:07  layout saved"]
+    for (panel, lines) in [(1u64, code), (2u64, log)] {
+        for i in 0..3u64 {
+            let id = ovel.widgets.label(mut s.h.tree, dock.body(panel), dock.layer_of(panel), theme, lines[i], 6.0, 5.0 + 11.0 * i.to_f32()).node_id
+            if panel == 2u64 { s.h.tree.set_fg(id, theme.text_muted) }
+        }
+    }
+    let notes = s.h.tree.add_node(dock.body(3u64), ovel.core.KIND_TEXT, dock.layer_of(3u64), 6.0, 5.0, 10.0, 10.0, 0u32, theme.text)
+    s.h.tree.set_text(notes, "Drag a tab to a side of a panel, among other tabs or to an edge. Drag a gap to move it. Shift and an arrow move the panel of a focused tab.")
+    s.wrapped.push((notes, 3u64))
+    for p in dock.panels {
+        let name = s.h.tree.text_str(p.title).clone()
+        s.title(p.tab, "Panel ${name}")
+        s.title(p.cross, "Close ${name}")
+        s.click_all([p.tab, p.cross])
+    }
+    for g in dock.grips { s.title(g, "Edge between panels") }
+    s.docks.push(move dock)
+    let back = s.button("Put back", 268.0, 158.0)
+    s.act(back, ACT_DOCK, 0i64)
+    s.echo = s.muted("", 8.0, 160.0)
+    s.docked()
+    s
+}
+
+fn d_sidebar() -> Scene {
+    let s = blank("sidebar", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: sidebar
+    let items = [
+        ovel.sidebar.Item { icon: ovel.icons.HOME, title: "Overview" },
+        ovel.sidebar.Item { icon: ovel.icons.MAIL, title: "Inbox", badge: "12" },
+        ovel.sidebar.Item { icon: ovel.icons.CALENDAR, title: "Calendar" },
+        ovel.sidebar.Item { icon: ovel.icons.FOLDER, title: "Atelier", section: "Projects" },
+        ovel.sidebar.Item { icon: ovel.icons.IMAGE, title: "Swatches", badge: "new" },
+        ovel.sidebar.Item { icon: ovel.icons.GEAR, title: "Settings", section: "Team" },
+    ]
+    let side = ovel.sidebar.sidebar(mut s.h.tree, NONE, 0u16, theme, items, 8.0, 8.0, 116.0, 164.0, 1u64)
+    // end
+    for i in 0..items.len() {
+        s.places_of.push(items[i].title.clone())
+        s.title(side.rows[i].id, if items[i].badge.is_empty() { items[i].title.clone() } else { "${items[i].title}, ${items[i].badge}" })
+        s.clicks.push(side.rows[i].id)
+    }
+    let fold = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.MENU, 138.0, 8.0, false)
+    s.title(fold.node, "Fold the sidebar")
+    s.act(fold.node, ACT_FOLD, 0i64)
+    s.sides.push(move side)
+    s.echo = s.label("Inbox", 138.0, 34.0)
+    let note = s.muted("Up and Down move the choice.", 138.0, 48.0)
+    for n in [fold.node, fold.icon_id, s.echo, note] { s.beside.push((n, s.h.tree.x[n.to_u64()] - 124.0)) }
+    s
+}
+
+fn d_chat() -> Scene {
+    let s = blank("chat", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: chat
+    let chat = ovel.chat.chat(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 304.0, 144.0)
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Joseph", text: "The warp for the grey cloth is ready.", time: "09:41" })
+    chat.push(mut s.h.tree, ovel.chat.Message { text: "Thanks. I start it after the blue one.", time: "09:44" })
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Ada", text: "Is the new pattern on the loom?", time: "10:02" })
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Ada", text: "And how is the thread holding up at the edges? It broke twice last week.", time: "10:03" })
+    chat.push(mut s.h.tree, ovel.chat.Message { text: "Not once today.", time: "10:15" })
+    chat.settle(mut s.h.tree)
+    // end
+    s.h.tree.set_bg(chat.view, theme.surface)
+    s.title(chat.view, "Messages, drag to scroll")
+    s.title(chat.pill, "To the newest message")
+    s.chats.push(move chat)
+    let field = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Write a message", 8.0, 158.0, 264.0)
+    s.title(field.box_id, "Write a message")
+    s.inputs.push(field)
+    s.areas.push(false)
+    let send = s.button("Send", 280.0, 158.0)
+    s.act(send, ACT_SEND, 0i64)
+    s
+}
+
+const LOOM: str = "/// Weave the frame: only what changed.
+pub fn weave(mut w: Loom, t: Tree) -> u64 {
+    let threads = 0u64
+    for id in t.dirty {
+        let row = t.rows[id]
+        if row.hidden { continue }
+        // A row keeps its place in the cloth.
+        w.shuttle.pass(row, 0xE11D48)
+        threads = threads + 1u64
+    }
+    w.beam.turn(threads)
+    threads
+}
+
+/// The loom has one shuttle,
+/// and it never stops.
+pub struct Loom {
+    shuttle: Shuttle
+    beam: Beam
+    speed: f32
+}
+"
+
+fn d_code_editor() -> Scene {
+    let s = blank("code-editor", SCENE_W, SCENE_H)
+    s.with_code_font()
+    let theme = s.theme
+    let code = LOOM
+    // sample: code-editor
+    let editor = ovel.editor.code_editor(mut s.h.tree, NONE, 0u16, theme, "blood", code, 8.0, 8.0, 304.0, 150.0)
+    // end
+    s.title(editor.view, "Code. Tab indents; after Escape it leaves the field")
+    s.editors.push(move editor)
+    s.echo = s.muted("", 8.0, 163.0)
+    s
+}
+
+const PATTERN_OLD: str = "use std::fs;
+use std::io;
+
+/// Reads the pattern at `path`.
+pub fn pattern(path: &str) -> io::Result<Pattern> {
+    let text = fs::read_to_string(path)?;
+    let rows = text.lines().map(row).collect();
+    Ok(Pattern { rows, repeat: 1 })
+}
+
+fn row(line: &str) -> Row {
+    let mut row = Row::default();
+    for sign in line.chars() {
+        row.push(sign == '#');
+    }
+    row
+}
+
+pub struct Pattern {
+    rows: Vec<Row>,
+    repeat: u32,
+}
+"
+const PATTERN_NEW: str = "use std::fs;
+use std::io;
+
+/// Reads the pattern at `path`, `repeat` times.
+pub fn pattern(path: &str, repeat: u32) -> io::Result<Pattern> {
+    let text = fs::read_to_string(path)?;
+    let rows = text.lines().map(row).collect();
+    Ok(Pattern { rows, repeat })
+}
+
+fn row(line: &str) -> Row {
+    line.chars().map(|sign| sign == '#').collect()
+}
+
+pub struct Pattern {
+    rows: Vec<Row>,
+    repeat: u32,
+    selvage: bool,
+}
+"
+
+fn d_diff() -> Scene {
+    let s = blank("diff", SCENE_W, SCENE_H)
+    s.with_code_font()
+    let theme = s.theme
+    let (before, after) = (PATTERN_OLD, PATTERN_NEW)
+    // sample: diff
+    let one = ovel.diff.diff(mut s.h.tree, NONE, 0u16, theme, "rust", before, after, false, 8.0, 8.0, 304.0, 146.0)
+    one.set_context(mut s.h.tree, 1u64)
+    let two = ovel.diff.diff(mut s.h.tree, NONE, 0u16, theme, "rust", before, after, true, 8.0, 8.0, 304.0, 146.0)
+    // end
+    two.set_context(mut s.h.tree, 1u64)
+    s.h.tree.set_visible(two.view, false)
+    let (gone, new) = one.changed_lines()
+    for v in [one.view, two.view] { s.title(v, "Changes, drag to scroll. ${gone} lines removed, ${new} added") }
+    s.diffs.push(move one)
+    s.diffs.push(move two)
+    let next = s.button("Next change", 8.0, 160.0)
+    s.act(next, ACT_CHANGE, 0i64)
+    let split = s.button("Side by side", 74.0, 160.0)
+    s.act(split, ACT_SPLIT, 0i64)
+    let _ = s.muted("${gone} lines removed, ${new} added", 150.0, 162.0)
     s
 }
 

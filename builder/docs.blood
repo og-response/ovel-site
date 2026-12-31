@@ -36,7 +36,7 @@ fn guide_text(readme: str) -> str {
     out
 }
 
-const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>ovel</th><th>organza</th><th>bamboui</th><th>blood pkg/ui</th><th>egui</th><th>dear imgui</th></tr></thead><tbody><tr><th>language</th><td>blood</td><td>rust</td><td>c++20</td><td>blood</td><td>rust</td><td>c++</td></tr><tr><th>model</th><td><mark>retained</mark> tree, kept between frames</td><td>retained tree, cached layers</td><td>declared views over a retained scene; bindings patch nodes in place</td><td>declared again each frame</td><td>immediate mode</td><td>immediate mode</td></tr><tr><th>a change costs</th><td>the changed slots of the changed nodes</td><td>the changed nodes and their layer</td><td>a paint, a relayout inside a fixed box, or a full layout</td><td>a walk of the scene</td><td>the whole ui, laid out again</td><td>the whole ui, laid out again</td></tr><tr><th>repaint</th><td>up to 8 damage rects</td><td>the frame on the gpu, from cached layers</td><td>damage rects over a kept frame; the whole frame past 60% of it</td><td>the frame</td><td>the frame</td><td>the frame</td></tr><tr><th>text</th><td>truetype with kerning and an atlas, or a 5&times;7 bitmap</td><td>shaped text, glyph atlas</td><td>freetype, harfbuzz, icu</td><td>runs shaped by the gpu host</td><td>proportional fonts, atlas</td><td>proportional fonts, atlas</td></tr><tr><th>an instance for the gpu</th><td><mark>32 B</mark></td><td>64 B</td><td>128 B a glyph, 448 B a rect</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr><tr><th>runs without a gpu</th><td>yes: cpu rasterizer, this site</td><td>no: it makes a gpu device even with no window</td><td>no: dawn on vulkan, d3d12 or metal</td><td>no</td><td>with a software backend</td><td>with a software backend</td></tr></tbody></table></div>"
+const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>ovel</th><th>organza</th><th>bamboui</th><th>blood pkg/ui</th><th>egui</th><th>dear imgui</th></tr></thead><tbody><tr><th>language</th><td>blood</td><td>rust</td><td>c++20</td><td>blood</td><td>rust</td><td>c++</td></tr><tr><th>model</th><td><mark>retained</mark> tree, kept between frames</td><td>retained tree, cached layers</td><td>declared views over a retained scene; bindings patch nodes in place</td><td>declared again each frame</td><td>immediate mode</td><td>immediate mode</td></tr><tr><th>a change costs</th><td>the changed slots of the changed nodes</td><td>the changed nodes and their layer</td><td>a paint, a relayout inside a fixed box, or a full layout</td><td>a walk of the scene</td><td>the whole ui, laid out again</td><td>the whole ui, laid out again</td></tr><tr><th>repaint</th><td>up to 8 damage rects</td><td>the frame on the gpu, from cached layers</td><td>damage rects over a kept frame; the whole frame past 60% of it</td><td>the frame</td><td>the frame</td><td>the frame</td></tr><tr><th>text</th><td>truetype with kerning, fallback fonts and an atlas, or a 5&times;7 bitmap</td><td>shaped text, glyph atlas</td><td>freetype, harfbuzz, icu</td><td>runs shaped by the gpu host</td><td>proportional fonts, atlas</td><td>proportional fonts, atlas</td></tr><tr><th>an instance for the gpu</th><td><mark>32 B</mark></td><td>64 B</td><td>128 B a glyph, 448 B a rect</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr><tr><th>runs without a gpu</th><td>yes: cpu rasterizer, this site</td><td>no: it makes a gpu device even with no window</td><td>no: dawn on vulkan, d3d12 or metal</td><td>no</td><td>with a software backend</td><td>with a software backend</td></tr></tbody></table></div>"
 
 fn listed(names: [str], name: str) -> bool {
     for n in names { if n == name { return true } }
@@ -97,16 +97,29 @@ fn library_charts(lib_md: str) -> str {
     "${out}${rank_chart("lib-scroll", "a scroll, until its pixels are painted on the cpu", "the feed moves by 2 px, so all of it is painted again. less is better.", cpu_names, table_values(cpu, [6u64], skip), "&micro;s")}"
 }
 
+/// The names without the sizes, which the section says once: on a phone they
+/// share a line with the ratio.
+fn short_names(names: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for n in names { out.push(n.replace(" of 1000 lines", "").replace(", in a chat of 200", "").replace("chat of 200", "chat").clone()) }
+    out
+}
+
 /// The charts of the README's table of single components: the time of a frame
 /// that changes one, and the memory of a copy.
 fn component_charts(org_md: str) -> str {
     let t = md_table(org_md, "`blood run ovel_vs_organza.main --release -- --components`")
     if t.len() < 2u64 { return "" }
     let none: [str; 0] = []
-    let names = table_names(t, none)
-    let time = bar_chart("part-frame", "a frame that changes one component, median", "from the change to the buffers the gpu reads, with no gpu work. less is better. ovel is behind on the line: it draws the line's masks on the cpu, and organza leaves that to the gpu. its values jump at random over the whole axis, which is the worst case.", ["ovel", "organza"], names, table_values(t, [1u64, 2u64], none), "&micro;s", "less")
-    let heap = bar_chart("part-memory", "memory of one more copy", "the growth of the process for each of 200 copies, the instances with it. less is better.", ["ovel", "organza"], names, table_values(t, [3u64, 4u64], none), "KB", "less")
-    "<section id='parts'><h2>single components, ovel vs organza</h2><p class='cap'>charts, a color panel, a rating, a rolling number and a carousel, changed once a frame in both. medians of three rounds in a linux container with 4 cores and no video card: compare these bars with each other, not with the charts above.</p>${time}${heap}</section>"
+    let names = short_names(table_names(t, none))
+    // Its bars are a hundred times as long as the others, and would leave
+    // nothing to see of those.
+    let long = ["two other texts of 1000 lines, compared"]
+    let time = bar_chart("part-frame", "time to prepare a frame that changes one component, median", "from the change to the buffers the gpu reads. drawing the pixels comes on top and is in none of these bars: with no video card, ovel takes 8 ms to prepare and draw a frame of the 7 cards at 1280&times;800 pixels. organza was not timed for that. comparing two texts takes 425 &micro;s in ovel and 736 in organza, too long for this chart. less is better. the title under a lens is a tie: both write each of its letters again. a chat that scrolls is even too: its median is shorter in ovel, but the means are 3.1 and 2.9 &micro;s, because ovel makes the nodes of a message when it comes into view.", ["ovel", "organza"], short_names(table_names(t, long)), table_values(t, [1u64, 2u64], long), "&micro;s", "less")
+    let drawn = md_table(org_md, "Drawing is not in the table above")
+    let drawing = if drawn.len() < 2u64 { "" } else { bar_chart("part-draw", "the drawing alone, median", "no measure of a video card: the container has none. ovel draws what changed on its cpu; organza draws through vulkan in software and waits for it. a frame takes this and the time above. 1280&times;800 pixels. less is better.", ["ovel, cpu", "organza, vulkan in software"], short_names(table_names(drawn, none)), table_values(drawn, [1u64, 2u64], none), "&micro;s", "less") }
+    let heap = bar_chart("part-memory", "memory of one more copy", "the growth of the process for each of 200 copies, the instances with it. the layer that a card in depth is drawn into, on the gpu, is not counted. less is better.", ["ovel", "organza"], names, table_values(t, [3u64, 4u64], none), "KB", "less")
+    "<section id='parts'><h2>single components, ovel vs organza</h2><p class='cap'>charts, a color panel, a rating, a rolling number, a carousel, cards in depth, letters under a lens, a dock, a sidebar, a chat, a code editor and a diff, changed once a frame in both. medians of three rounds in a linux container with 4 cores and no video card: compare these bars with each other, not with the charts above. a file or a text has 1,000 lines, the chat 200 messages.</p>${time}${drawing}${heap}</section>"
 }
 
 pub fn compare(c: Ctx, readme: str) -> str {
@@ -122,13 +135,13 @@ pub fn compare(c: Ctx, readme: str) -> str {
     let mem = md_table(org_md, "Memory")
     let ui_frames = md_table(ui_md, "Median")
     let ui_heap = md_table(ui_md, "Heap bytes")
-    let charts_org = bar_chart("org-frame", "time a frame takes, median", "the same six scenes, 60 hz, 240 frames. less is better.", ["ovel", "organza"], table_names(frame, none), table_values(frame, [1u64, 3u64], none), "&micro;s", "less")
+    let charts_org = bar_chart("org-frame", "time to prepare a frame, median", "the same six scenes, 60 hz, 240 frames. the work before anything is drawn; the time with the drawing is two charts down. less is better.", ["ovel", "organza"], table_names(frame, none), table_values(frame, [1u64, 3u64], none), "&micro;s", "less")
     charts_org = "${charts_org}${bar_chart("org-gpu", "bytes sent to the gpu a frame", "the instances each frame writes, times their size: 32 b in ovel, 64 b in organza. less is better, and here organza wins: it keeps every instance of a layer encoded, while ovel keeps one view past each edge of what shows.", ["ovel", "organza"], table_names(gpu, none), table_values(gpu, [2u64, 4u64], none), "KB", "less")}"
     charts_org = "${charts_org}${bar_chart("org-px", "time to finished pixels, median", "ovel paints its damage on the cpu; organza draws the frame on the gpu and waits for it, at 1&times; and at its default 2&times;.", ["ovel, cpu", "organza, gpu 1×", "organza, gpu 2×"], table_names(px, none), table_values(px, [1u64, 2u64, 3u64], none), "&micro;s", "less")}"
     let mem_notes = ["the most the process held over the whole run. organza's includes the gpu device it makes even with no window; ovel has none.", "ovel: every byte allocated to build its biggest scene and draw it once, freed or not, with its 4 mib cpu framebuffer. organza: the most live at once over its run.", "one element of the tree.", "one rect or glyph in the buffer the gpu reads. bamboui's is a glyph; its rect is 448 b."]
     let mem_charts = measure_charts(mem, ["ovel", "organza", "bamboui"], [1u64, 2u64, 3u64], ["MiB", "MiB", "B", "B"], mem_notes)
     let skip_ui = ["cold (build + first frame)", "idle"]
-    let charts_ui = bar_chart("ui-frame", "time a frame takes, median", "a feed of 1,000 rows in an 800&times;600 window; each framework draws only the rows in view. less is better.", ["ovel", "pkg/ui"], table_names(ui_frames, skip_ui), table_values(ui_frames, [3u64, 4u64], skip_ui), "&micro;s", "less")
+    let charts_ui = bar_chart("ui-frame", "time to prepare a frame, median", "a feed of 1,000 rows in an 800&times;600 window; each framework takes only the rows in view. both stop at the data for the gpu, before anything is drawn. less is better.", ["ovel", "pkg/ui"], table_names(ui_frames, skip_ui), table_values(ui_frames, [3u64, 4u64], skip_ui), "&micro;s", "less")
     let ui_heap_vals: Vec<Vec<f64>> = []
     if ui_heap.len() > 1u64 { ui_heap_vals.push([cell_num(ui_heap[1u64][2u64]), cell_num(ui_heap[1u64][3u64])]) }
     charts_ui = "${charts_ui}${bar_chart("ui-heap", "memory to the first frame", "heap bytes from creating the window to the end of its first frame. less is better.", ["ovel", "pkg/ui"], ["window"], ui_heap_vals, "KB", "less")}"

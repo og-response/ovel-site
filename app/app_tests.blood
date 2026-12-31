@@ -31,6 +31,12 @@ test "the scenes draw in Inter, and no label is cut" {
     assert cut == ""
 }
 
+test "the code on the text page adds a fallback font" {
+    let .Some(f) = ovel_app.with_fallback(ovel_app.inter(), ovel_app.inter()) else { assert false; return }
+    assert !f.is_bitmap() && f.fallbacks.len() == 1u64
+    assert ovel_app.with_fallback(ovel_app.inter(), []) is .None
+}
+
 test "the home scenes build and the feed streams a reply" {
     let s = ovel_app.make("settings")
     assert s.targets().len() > 8u64
@@ -212,4 +218,263 @@ test "a split pane's handle keeps up with a drag of many small steps" {
     let from = s.h.tree.x[handle.to_u64()]
     for _ in 0..80u64 { let _ = s.drag(handle, 0.5, 0.0) }
     assert std.f32.abs(s.h.tree.x[handle.to_u64()] - from - 40.0) <= 1.0
+}
+
+fn settle(mut s: ovel_app.Scene) {
+    let left: u64 = 400u64
+    while s.animating() && left > 0u64 {
+        let _ = s.tick(0.016)
+        left = left - 1u64
+    }
+    assert left > 0u64
+    let _ = s.step()
+}
+
+test "cards turn by a drag, an arrow and a press where a card is seen" {
+    for slug in ["card-flow", "card-ring", "card-pile"] {
+        let s = ovel_app.make(slug)
+        settle(mut s)
+        let view = s.decks[0u64].view
+        let from = s.decks[0u64].chosen
+        assert s.drag(view, -40.0, 0.0)
+        s.release(view)
+        settle(mut s)
+        assert s.decks[0u64].chosen == from + 1u64
+        assert s.focus(view) && s.key(ovel.input.KEY_LEFT, 0u8)
+        settle(mut s)
+        assert s.decks[0u64].chosen == from
+        // Enter on the focused cards is no press at the place of an old one.
+        s.press_plane(view, 0.95, 0.5)
+        let _ = s.key(ovel.input.KEY_ENTER, 0u8)
+        assert s.decks[0u64].chosen == from
+    }
+    let s = ovel_app.make("card-flow")
+    settle(mut s)
+    let view = s.decks[0u64].view
+    s.press_plane(view, 0.69, 0.5)
+    s.release(view)
+    s.click(view)
+    assert s.decks[0u64].chosen == 4u64
+    assert s.h.tree.text_str(s.echo) == "Honey, card 5 of 7"
+    settle(mut s)
+    // The card in front stays there when it is pressed.
+    s.press_plane(view, 0.5, 0.5)
+    s.click(view)
+    assert s.decks[0u64].chosen == 4u64
+}
+
+test "the tilt card and the letters follow the pointer and come to rest without it" {
+    let s = ovel_app.make("tilt-card")
+    let n = s.tilts[0u64].node
+    assert s.point(n, 0.9, 0.1)
+    assert !s.point(n, 0.9, 0.1)
+    settle(mut s)
+    assert s.tilts[0u64].across.value > 0.7 && s.tilts[0u64].down.value < -0.7
+    assert s.hover(ovel_app.NONE)
+    settle(mut s)
+    assert s.tilts[0u64].lift.value == 0.0
+    // A finger: down, along, up.
+    s.press_plane(n, 0.1, 0.5)
+    assert s.drag(n, 100.0, 0.0)
+    settle(mut s)
+    assert s.tilts[0u64].across.value > 0.1
+    s.release(n)
+    settle(mut s)
+    assert s.tilts[0u64].lift.value == 0.0
+    let l = ovel_app.make("lens-text")
+    let line = l.lens_boxes[0u64]
+    assert l.point(line, 0.5, 0.5)
+    settle(mut l)
+    assert l.lenses[0u64].power.value == 1.0
+    assert l.hover(ovel_app.NONE)
+    settle(mut l)
+    assert l.lenses[0u64].power.value == 0.0
+}
+
+test "the flip card is named by the side that is up" {
+    let s = ovel_app.make("flip-card")
+    let n = s.flips[0u64].node
+    assert ovel_app.label_of(s, n) == "Card, la trame. Press to turn"
+    s.click(n)
+    settle(mut s)
+    assert s.flips[0u64].turned && ovel_app.label_of(s, n) == "Card, the weft, noun, feminine. Press to turn"
+    assert s.key(ovel.input.KEY_SPACE, 0u8)
+    settle(mut s)
+    assert !s.flips[0u64].turned
+}
+
+test "the letters come again under the pointer, but not while they come" {
+    let s = ovel_app.make("reveal-text")
+    settle(mut s)
+    let (first, second) = (s.reveal_boxes[0u64], s.reveal_boxes[1u64])
+    assert s.hover(first) && s.animating()
+    let _ = s.tick(0.016)
+    let at = s.reveals[0u64].time
+    let _ = s.hover(second)
+    let _ = s.hover(first)
+    assert s.reveals[0u64].time == at
+    settle(mut s)
+    s.click(s.actions[0u64].node)
+    assert s.reveals[0u64].time == 0.0 && s.reveals[1u64].time == 0.0
+}
+
+test "a tab of the dock goes where it is dropped, and a drag that is taken away leaves it" {
+    let s = ovel_app.make("dock")
+    let d = s.docks[0u64].clone()
+    let log = d.panels[2u64].tab
+    // From the lower right place to the left side of the files.
+    s.press_plane(log, 0.5, 0.5)
+    assert !s.drag(log, -2.0, 0.0)
+    assert s.drag(log, -85.0, 20.0)
+    s.release(log)
+    assert s.h.tree.text_str(s.echo) == s.docks[0u64].layout() && s.docks[0u64].layout() != ovel_app.DOCK_LAYOUT
+    let there = s.docks[0u64].layout()
+    s.press_plane(log, 0.5, 0.5)
+    assert s.drag(log, 180.0, 0.0)
+    s.let_go(log)
+    assert s.docks[0u64].layout() == there
+    s.click(s.actions[0u64].node)
+    assert s.docks[0u64].layout() == ovel_app.DOCK_LAYOUT
+}
+
+test "the dock's gaps, tabs and crosses take the pointer and the keys" {
+    let s = ovel_app.make("dock")
+    let gap = s.docks[0u64].grips[0u64]
+    s.grab(gap)
+    let from = s.h.tree.x[gap.to_u64()]
+    for _ in 0..40u64 { let _ = s.drag(gap, 0.5, 0.0) }
+    s.release(gap)
+    assert std.f32.abs(s.h.tree.x[gap.to_u64()] - from - 20.0) <= 1.0
+    let notes = s.docks[0u64].panels[3u64].tab
+    s.click(notes)
+    assert s.docks[0u64].shows(3u64) && s.h.input.focused == notes
+    assert s.key(ovel.input.KEY_DOWN, ovel.input.MOD_SHIFT)
+    assert s.docks[0u64].place_count() == 4u64
+    s.click(s.docks[0u64].panels[3u64].cross)
+    assert !s.docks[0u64].is_open(3u64)
+    for t in s.targets() { assert t.node != notes }
+}
+
+test "the sidebar chooses a place and folds, and its targets fold with it" {
+    let s = ovel_app.make("sidebar")
+    let row = s.sides[0u64].rows[3u64].id
+    s.click(row)
+    settle(mut s)
+    assert s.h.tree.text_str(s.echo) == "Atelier"
+    assert s.key(ovel.input.KEY_DOWN, 0u8) && s.h.tree.text_str(s.echo) == "Swatches"
+    s.click(s.actions[0u64].node)
+    settle(mut s)
+    for t in s.targets() { if t.node == row { assert t.w <= ovel.sidebar.RAIL } }
+    assert s.h.tree.x[s.echo.to_u64()] < 60.0
+}
+
+test "a message is sent and answered, and reading back brings older ones" {
+    let s = ovel_app.make("chat")
+    let field = s.inputs[0u64].box_id
+    assert s.focus(field) && s.text(field, "Hello") && s.key(ovel.input.KEY_ENTER, 0u8)
+    assert s.chats[0u64].len() == 6u64 && s.inputs[0u64].content() == ""
+    // An empty field sends nothing.
+    assert s.key(ovel.input.KEY_ENTER, 0u8) && s.chats[0u64].len() == 6u64
+    settle(mut s)
+    assert s.chats[0u64].len() == 7u64 && s.chats[0u64].message(6u64).text.ends_with("changes here.")
+    let view = s.chats[0u64].view
+    for _ in 0..200u64 { let _ = s.drag(view, 0.0, 10.0) }
+    assert s.chats[0u64].len() == 22u64 && !s.chats[0u64].is_at_end()
+    let pill = s.chats[0u64].pill
+    assert s.h.tree.can_focus(pill)
+    s.click(pill)
+    settle(mut s)
+    assert s.chats[0u64].is_at_end()
+}
+
+/// What the page writes into the field over the editor.
+fn field(s: ovel_app.Scene) -> str {
+    for t in s.targets() { if t.kind == ovel_app.T_CODE { return t.value.clone() } }
+    ""
+}
+
+test "typing in the editor goes through the page's field, which holds the line up to the caret" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    // A press at the end of line 3: the caret goes behind its last letter.
+    s.press_plane(n, 0.95, (3.0 + 2.5 * s.editors[0u64].pitch) / 150.0)
+    s.release(n)
+    assert s.h.tree.text_str(s.echo) == "Line 3, column 23" && field(s) == "\u{2060}    let threads = 0u64"
+    // A phone sends the new text and no key; a bracket gets its other half.
+    assert s.text(n, "${field(s)}(")
+    assert s.editors[0u64].content().contains("0u64()\n") && field(s).ends_with("0u64(")
+    let shorter = field(s)
+    assert s.text(n, shorter[0u64..shorter.len() - 1u64])
+    assert s.editors[0u64].content().contains("0u64\n")
+    // A new line has the indent of the one above.
+    assert s.key(ovel.input.KEY_ENTER, 0u8) && field(s) == "\u{2060}    "
+    assert s.text(n, "${field(s)}one\ntwo") && s.editors[0u64].content().contains("    one\ntwo\n")
+    // What is typed takes the place of a selection, also when it is the same.
+    assert s.key(ovel.input.KEY_HOME, ovel.input.MOD_SHIFT) && field(s) == "\u{2060}\u{2060}"
+    assert s.text(n, "${field(s)}x") && field(s) == "\u{2060}x"
+    // The guard deleted at a line's start joins it to the one above.
+    assert s.key(ovel.input.KEY_HOME, 0u8) && s.text(n, "") && s.editors[0u64].content().contains("onex\n")
+    for _ in 0..9u64 { let _ = s.key(122u32, ovel.input.MOD_CTRL) }
+    assert s.editors[0u64].content().contains("0u64\n    for id")
+}
+
+test "a second press takes the word, and Tab leaves the editor after Escape" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    s.press_plane(n, 0.18, (3.0 + 2.5 * s.editors[0u64].pitch) / 150.0)
+    s.release(n)
+    assert s.twice()
+    let (lo, hi) = s.editors[0u64].code.selection()
+    assert hi > lo + 2u64
+    assert s.key(ovel.input.KEY_ESCAPE, 0u8) && !s.editors[0u64].leaves
+    assert s.key(ovel.input.KEY_ESCAPE, 0u8) && s.editors[0u64].leaves
+    assert !s.key(ovel.input.KEY_TAB, 0u8)
+}
+
+test "the diff scrolls with a drag, opens a fold with a press and goes through the changes" {
+    let s = ovel_app.make("diff")
+    let n = s.diffs[0u64].view
+    let rows = s.diffs[0u64].rows.len()
+    s.press_plane(n, 0.5, 0.05)
+    s.click(n)
+    assert s.diffs[0u64].rows.len() == rows + 1u64
+    s.press_plane(n, 0.5, 0.5)
+    assert s.drag(n, 0.0, -40.0)
+    let next = s.actions[0u64].node
+    for _ in 0..12u64 {
+        s.click(next)
+        assert s.diffs[0u64].selected
+    }
+    s.click(s.actions[1u64].node)
+    let shown = 0u64
+    for t in s.targets() { if t.kind == ovel_app.T_ROWS { shown = shown + 1u64; assert t.node == s.diffs[1u64].view } }
+    assert shown == 1u64
+}
+
+test "the wheel scrolls code, lists and messages until their end, and leaves the rest to the page" {
+    for slug in ["code-editor", "diff", "virtual-list", "virtual-grid", "scroll-area", "chat"] {
+        let s = ovel_app.make(slug)
+        settle(mut s)
+        let n = ovel_app.NONE
+        for t in s.targets() { if n == ovel_app.NONE && (t.kind == ovel_app.T_CODE || t.kind == ovel_app.T_ROWS || t.kind == ovel_app.T_SCROLL) { n = t.node } }
+        // The chat begins at its end, the others at their start.
+        let way = if slug == "chat" { -1.0 } else { 1.0 }
+        assert !s.wheel(n, 0.0, -20.0 * way)
+        assert s.wheel(n, 0.0, 20.0 * way)
+    }
+    let s = ovel_app.make("button")
+    assert !s.wheel(s.targets()[0u64].node, 0.0, 20.0)
+}
+
+test "a copy takes the selection, or the caret's line" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    assert s.focus(n) && s.targets()[0u64].copy == "/// Weave the frame: only what changed.\n"
+    assert s.key(ovel.input.KEY_RIGHT, ovel.input.MOD_SHIFT) && s.targets()[0u64].copy == "/"
+    // What the page sends for a cut, with the text on the clipboard already.
+    assert s.key(120u32, ovel.input.MOD_CTRL) && s.editors[0u64].content().starts_with("// Weave")
+    let d = ovel_app.make("diff")
+    assert d.targets()[0u64].copy == ""
+    d.click(d.actions[0u64].node)
+    assert d.targets()[0u64].copy.contains("Reads the pattern")
 }

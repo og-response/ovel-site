@@ -15,6 +15,8 @@ pub struct State {
     pub still: str
     /// The page's focus is inside the island: its keys reach the scene.
     pub inside: bool
+    /// The node whose element has the page's focus, or NONE.
+    pub at: u32
     /// The node a press drags, and where the pointer was last.
     pub drag: u32
     pub px: f32
@@ -28,6 +30,9 @@ pub struct State {
     /// when draw declares a key it did not declare before, so the key of
     /// the next tick alternates with this count.
     pub beat: u32
+    /// Counts what the wheel scrolled: builder/hands.js sees by it whether
+    /// the page should scroll.
+    pub rolled: u32
 }
 
 /// The island keeps its state in memory; a snapshot keeps only which
@@ -53,8 +58,10 @@ pub enum Msg {
     /// pixels a scene unit takes now.
     Over(u32, f32, f32, f32)
     Down(u32, f32, f32)
-    /// A press in cell `k` of the grid over a color panel's area.
-    Pick(u32, u32, f32, f32)
+    /// The pointer is over a track, at this place of it, 0 to 1 both ways.
+    At(u32, f32, f32, f32, f32, f32)
+    /// A press at this place of a node with a grid over it.
+    Pick(u32, f32, f32, f32, f32)
     Up
     /// The browser took the pointer away: the drag ends with no press.
     Cancel
@@ -62,6 +69,14 @@ pub enum Msg {
     /// and the release may never come.
     Lost(u32)
     Key(str)
+    /// A key with Shift.
+    Shift(str)
+    /// A key with the `MOD_` keys that count for code.
+    Chord(u32, u8)
+    /// The second press of two.
+    Twice
+    /// The wheel over a node, in units.
+    Wheel(u32, f32, f32)
     Text(u32, str)
     Range(u32, str)
     Tick
@@ -72,15 +87,24 @@ pub enum Msg {
 const CSS_ZOOM: f32 = 2.0
 /// CSS pixels a press may drift and still be a tap, as a finger does.
 const SLOP: f32 = 8.0
-/// The grid over a color panel's area. The page gives a press in window
-/// coordinates and not where its element is, so the cell says that. A cell is
-/// smaller than the knob, which so always comes under the pointer.
+/// The grid over a plane or a track. The page gives a press in window
+/// coordinates and not where its element is, so the cell says that. On a color
+/// panel's area a cell is smaller than the knob, which so always comes under
+/// the pointer.
 const PLANE_COLS: u32 = 24u32
 const PLANE_ROWS: u32 = 8u32
+/// The one over a tab, which is small.
+const TAB_COLS: u32 = 8u32
+const TAB_ROWS: u32 = 2u32
+/// The rows of the grid over code: each is a fraction of a line high. Where
+/// a press is across comes from the place of the canvas, which the page
+/// measures; how far down it is does not, as that changes when the page scrolls.
+const LINE_ROWS: u32 = 60u32
+const ARROWS: [str; 4] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32 }
+    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32 }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -95,6 +119,11 @@ pub fn key_code(name: str) -> u32 {
     if name == " " { return ovel.input.KEY_SPACE }
     if name == "Backspace" { return ovel.input.KEY_BACKSPACE }
     if name == "Delete" { return ovel.input.KEY_DELETE }
+    if name == "Tab" { return ovel.input.KEY_TAB }
+    if name == "PageUp" { return ovel.input.KEY_PAGE_UP }
+    if name == "PageDown" { return ovel.input.KEY_PAGE_DOWN }
+    let b: [u8] = name
+    if b.len() == 1u64 { return b[0u64].to_u32() }
     0u32
 }
 
@@ -113,7 +142,17 @@ fn parse_u32(s: str) -> u32 {
     n
 }
 
-fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE }
+fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_LIFT || t.has_grid() }
+
+fn Target.has_grid(t: Target) -> bool { t.kind == T_PLANE || t.kind == T_TRACK || t.kind == T_GRAB || t.is_code() }
+
+/// Its grid says only how far down a press is.
+fn Target.is_code(t: Target) -> bool { t.kind == T_CODE || t.kind == T_ROWS }
+
+/// The middle of cell `k` of a grid, 0 to 1 both ways.
+fn cell_at(k: u32, cols: u32, rows: u32) -> (f32, f32) {
+    (((k % cols).to_f32() + 0.5) / cols.to_f32(), ((k / cols).to_f32() + 0.5) / rows.to_f32())
+}
 
 /// CSS pixels a scene unit takes: the stage narrows with the page, and a drag
 /// has to follow the finger at any width. blood-web measures the canvas for a
@@ -123,12 +162,59 @@ fn unit_of(mut v: web.View<Msg>, targets: Vec<Target>, w: u32) -> f32 {
     let any = false
     for t in targets { if t.drags() { any = true } }
     if !any { return CSS_ZOOM }
-    let _ = v.follow("wide", v.scope_id().child("canvas").edge(.Width))
+    let px = measured(mut v, "wide", .Width)
+    if px > 0.0 { px / w.to_f32() } else { CSS_ZOOM }
+}
+
+/// Where edge `e` of the canvas is, or how far it reaches; 0 until the page
+/// has measured it.
+fn measured(mut v: web.View<Msg>, key: str, e: web.Edge) -> f32 {
+    let _ = v.follow(key, v.scope_id().child("canvas").edge(e))
     // While blood-web hands an event to its listener, `follow` gives 0 and not
     // the value, so it is read by the id that `follow` keeps it under.
-    let wide = v.scope_id().child("follow:wide").raw()
-    let px = v.core.store.spring_value(web.Num.spring(wide)) ?? 0.0
-    if px > 0.0 { px / w.to_f32() } else { CSS_ZOOM }
+    let id = v.scope_id().child("follow:${key}").raw()
+    v.core.store.spring_value(web.Num.spring(id)) ?? 0.0
+}
+
+/// The keys of an editor or of a diff that the page hands on. The browser
+/// keeps the rest: letters come from the field, and Ctrl+C has nothing to copy.
+fn code_keys(s: Scene) -> Vec<(str, u8)> {
+    let (shift, ctrl, alt, meta) = (ovel.input.MOD_SHIFT, ovel.input.MOD_CTRL, ovel.input.MOD_ALT, ovel.input.MOD_META)
+    let out: Vec<(str, u8)> = [("ArrowUp", alt), ("ArrowDown", alt), ("PageUp", 0u8), ("PageDown", 0u8), ("PageUp", shift), ("PageDown", shift), ("a", ctrl), ("a", meta)]
+    for k in ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"] {
+        out.push((k.clone(), 0u8))
+        out.push((k.clone(), shift))
+    }
+    out.push(("Escape", 0u8))
+    out.push(("Enter", 0u8))
+    if s.editors.len() == 0u64 {
+        out.push((" ", 0u8))
+        return out
+    }
+    // After Escape, Tab leaves the editor.
+    if !s.editors[0u64].leaves {
+        out.push(("Tab", 0u8))
+        out.push(("Tab", shift))
+    }
+    for k in ["Backspace", "Delete"] { for m in [0u8, ctrl, alt, meta] { out.push((k.clone(), m)) } }
+    out.push(("Enter", shift))
+    out.push(("Backspace", shift))
+    for m in [ctrl, alt, meta] {
+        for k in ["ArrowLeft", "ArrowRight"] {
+            out.push((k.clone(), m))
+            out.push((k.clone(), m | shift))
+        }
+    }
+    for m in [ctrl, meta] {
+        for k in ["Home", "End"] {
+            out.push((k.clone(), m))
+            out.push((k.clone(), m | shift))
+        }
+        for k in ["z", "/", "[", "]"] { out.push((k.clone(), m)) }
+        for k in ["z", "k"] { out.push((k.clone(), m | shift)) }
+    }
+    out.push(("y", ctrl))
+    out
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
@@ -136,18 +222,34 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     let h = s.scene.height()
     let targets = s.scene.targets()
     let unit = unit_of(mut v, targets, w)
+    let is_code = s.scene.editors.len() > 0u64 || s.scene.diffs.len() > 0u64
+    let left = if is_code { measured(mut v, "left", .Left) } else { 0.0 }
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
+        v.attr("data-rolled", "${s.rolled}")
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
+        if is_code { v.on(web.DBL_CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Twice) }) }
         v.el("canvas", key: "canvas", decorative: true) { v =>
             v.attr("width", "${s.scene.pixels_w()}")
             v.attr("height", "${s.scene.pixels_h()}")
         }
         let focused = s.scene.h.input.focused
-        for t in targets { draw_target(mut v, t, w, h, focused, unit) }
+        // An element that goes away while it has the focus sends an event in
+        // the middle of blood-web's changes to the page, and the answer to it
+        // is written over the rest of them. So it stays, with no size, until
+        // the focus is elsewhere.
+        let kept = s.at == NONE
+        for t in targets {
+            if !kept && t.node >= s.at {
+                if t.node != s.at { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit, left) }
+                kept = true
+            }
+            draw_target(mut v, t, w, h, focused, unit, left)
+        }
+        if !kept { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit, left) }
         // From the press on, a layer over the whole window takes the pointer,
         // so a release outside the stage still ends the drag. Pointer
         // coordinates are the window's, the same as the stage's.
@@ -161,26 +263,67 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.on(web.POINTER_DOWN, web.Listen { stop: true, prevent: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
             }
         }
-        if s.inside {
+        if s.inside && (is_code && (focused == NONE || kind_is_code(targets, focused))) {
+            for (k, m) in code_keys(s.scene) {
+                let o = web.ShortcutOptions {
+                    shift: (m & ovel.input.MOD_SHIFT) != 0u8, ctrl: (m & ovel.input.MOD_CTRL) != 0u8,
+                    alt: (m & ovel.input.MOD_ALT) != 0u8, meta: (m & ovel.input.MOD_META) != 0u8,
+                    ignore_inputs: false, repeat: true,
+                }
+                let code = key_code(k)
+                v.on_shortcut("code ${k} ${m}", k, o, { move _e => Msg.Chord(code, m) })
+            }
+        } else if s.inside {
             for k in KEYS {
                 v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
+            }
+            if s.scene.docks.len() > 0u64 {
+                for k in ARROWS {
+                    v.on_shortcut("shift ${k}", k, web.ShortcutOptions { shift: true }, { move e => Msg.Shift(e.key.clone()) })
+                }
             }
         }
         if s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(s.scene.pace()), Msg.Tick) }
     }
 }
 
-fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, unit: f32) {
+/// The keys that builder/hands.js sends for what blood-web has no event for.
+fn hand_key(e: web.KeyEv, node: u32, unit: f32) -> Option<Msg> {
+    if e.key == "cut" { return .Some(Msg.Chord(120u32, ovel.input.MOD_CTRL)) }
+    if !e.key.starts_with("wheel ") { return .None }
+    let parts = e.key.split(" ")
+    if parts.len() != 3u64 { return .None }
+    .Some(Msg.Wheel(node, parse_px(parts[1u64]) / unit, parse_px(parts[2u64]) / unit))
+}
+
+/// A whole number that may be negative.
+fn parse_px(s: str) -> f32 {
+    if s.starts_with("-") { -parse_u32(s[1u64..s.len()]).to_f32() } else { parse_u32(s).to_f32() }
+}
+
+fn kind_is_code(targets: Vec<Target>, n: u32) -> bool {
+    for t in targets { if t.node == n { return t.is_code() } }
+    false
+}
+
+/// `left` is where the canvas starts, in CSS pixels of the window.
+fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, unit: f32, left: f32) {
     let node = t.node
     let style = "left:${pct(t.x, w)};top:${pct(t.y, h)};width:${pct(t.w, w)};height:${pct(t.h, h)}"
     let tab = if t.tab || node == focused { web.TabStop.Natural } else { web.TabStop.Skip }
     let key = "n${node}"
-    if t.kind == T_TEXT || t.kind == T_AREA {
-        let tag = if t.kind == T_AREA { "textarea" } else { "input" }
+    if t.kind == T_TEXT || t.kind == T_AREA || t.kind == T_CODE {
+        let tag = if t.kind != T_TEXT { "textarea" } else { "input" }
         v.el(tag, key: key, class: "hit field", label: t.label) { v =>
             v.attr("style", style)
             v.attr("spellcheck", "false")
             v.attr("autocomplete", "off")
+            if t.kind == T_CODE {
+                v.attr("autocapitalize", "off")
+                v.attr("autocorrect", "off")
+                v.attr("data-copy", t.copy)
+                v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
+            }
             if t.most > 0u32 { v.attr("maxlength", "${t.most}") }
             v.value(t.value)
             v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Text(node, e.value.clone())) })
@@ -189,6 +332,15 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
                 v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
                     if e.key == "Enter" || e.key == "ArrowUp" || e.key == "ArrowDown" || e.key == "Escape" { .Some(Msg.Key(e.key.clone())) } else { .None }
                 })
+            }
+        }
+        if t.kind == T_CODE {
+            // The field takes what is typed; the presses come to this.
+            let grid = "g${node}"
+            v.el("div", key: grid, class: "hit grid lines", decorative: true) { v =>
+                v.attr("style", style)
+                v.on(web.KEY_DOWN, web.Listen { stop: true }, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
+                draw_lines(mut v, t, unit, left)
             }
         }
         return
@@ -208,8 +360,11 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     }
     let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit plane" } else { "hit" }
-    v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else { "hit" }
+    // Tab does not stop at a track, where there is nothing to press, nor at
+    // the tab of a panel that does not show: the arrow keys go there.
+    let stop = if t.kind == T_TRACK || (t.kind == T_GRAB && !t.tab) { web.TabStop.Skip } else if drags { web.TabStop.Yes } else { tab }
+    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else { "" }, label: t.label, tab: stop) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
         // A drag target's release lands on the layer over the window, so its
@@ -217,13 +372,24 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
-        if t.kind == T_PLANE {
-            for k in 0..PLANE_COLS * PLANE_ROWS {
+        if t.is_code() { v.attr("data-copy", t.copy) }
+        if t.is_code() || t.kind == T_SCROLL {
+            v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
+        }
+        if t.is_code() {
+            draw_lines(mut v, t, unit, left)
+        } else if t.has_grid() {
+            let (cols, rows) = if t.kind == T_GRAB { (TAB_COLS, TAB_ROWS) } else { (PLANE_COLS, PLANE_ROWS) }
+            for k in 0..cols * rows {
+                let (fx, fy) = cell_at(k, cols, rows)
                 let cell = "c${k}"
                 v.el("i", key: cell, decorative: true) { v =>
                     v.on(web.POINTER_DOWN, web.Listen { prevent: true, stop: true }, |e: web.PointerEv| -> Option<Msg> {
-                        if e.button == 0u8 { .Some(Msg.Pick(node, k, e.x, e.y)) } else { .None }
+                        if e.button == 0u8 { .Some(Msg.Pick(node, fx, fy, e.x, e.y)) } else { .None }
                     })
+                    if t.kind == T_TRACK {
+                        v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.At(node, fx, fy, e.x, e.y, unit)) })
+                    }
                 }
             }
         }
@@ -233,6 +399,21 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
                 if e.button == 0u8 { .Some(Msg.Down(node, e.x, e.y)) } else { .None }
             })
             v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Lost(node)) })
+        }
+    }
+}
+
+/// The grid over code: a press gives its row, and how far across it is.
+fn draw_lines(mut v: web.View<Msg>, t: Target, unit: f32, left: f32) {
+    let node = t.node
+    let (from, wide) = (left + t.x * unit, t.w * unit)
+    for k in 0..LINE_ROWS {
+        let fy = (k.to_f32() + 0.5) / LINE_ROWS.to_f32()
+        let cell = "c${k}"
+        v.el("i", key: cell, decorative: true) { v =>
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true, stop: true }, |e: web.PointerEv| -> Option<Msg> {
+                if e.button == 0u8 { .Some(Msg.Pick(node, (e.x - from) / wide, fy, e.x, e.y)) } else { .None }
+            })
         }
     }
 }
@@ -247,6 +428,15 @@ fn State.hold(mut s: State, n: u32, x: f32, y: f32) {
     s.y0 = y
 }
 
+/// The held node follows the pointer to (`x`, `y`) of the window.
+fn State.pull(mut s: State, x: f32, y: f32, unit: f32) -> bool {
+    if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
+    let moved = s.scene.drag(s.drag, (x - s.px) / unit, (y - s.py) / unit)
+    s.px = x
+    s.py = y
+    moved
+}
+
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     let before = s.scene.h.input.focused
     let by_key = false
@@ -257,6 +447,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Focus(n) => {
             s.inside = true
+            s.at = n
             s.scene.focus(n)
             true
         },
@@ -264,29 +455,32 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             // Focus moving off a field onto a drag target ends no drag: the
             // target's own `Lost` does that.
             s.inside = false
+            s.at = NONE
             s.scene.focus(NONE)
             true
         },
         .Over(n, x, y, unit) => {
+            if s.drag != NONE { s.pull(x, y, unit) } else { s.scene.hover(n) }
+        },
+        .At(n, fx, fy, x, y, unit) => {
             if s.drag != NONE {
-                if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
-                let moved = s.scene.drag(s.drag, (x - s.px) / unit, (y - s.py) / unit)
-                s.px = x
-                s.py = y
-                moved
+                // A finger's moves all come to the cell it went down on.
+                s.pull(x, y, unit)
             } else {
-                s.scene.hover(n)
+                s.scene.point(n, fx, fy)
             }
         },
-        .Pick(n, k, x, y) => {
+        .Pick(n, fx, fy, x, y) => {
             s.hold(n, x, y)
-            let fx = ((k % PLANE_COLS).to_f32() + 0.5) / PLANE_COLS.to_f32()
-            let fy = ((k / PLANE_COLS).to_f32() + 0.5) / PLANE_ROWS.to_f32()
             s.scene.press_plane(n, fx, fy)
+            // The press took the focus from the field, or never gave it. The
+            // rows of a diff need it for the keys.
+            if s.scene.is_code(n) { cmds.focus(cmds.child_id("n${n}")) }
             true
         },
         .Down(n, x, y) => {
             s.hold(n, x, y)
+            s.scene.grab(n)
             // Draw, to put the layer up. No focus call here: blood-web's
             // focus scrolls the page to the target.
             true
@@ -303,7 +497,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Cancel => {
             let had = s.drag != NONE
-            if had { s.scene.release(s.drag) }
+            if had { s.scene.let_go(s.drag) }
             s.drag = NONE
             s.moved = false
             had
@@ -311,7 +505,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Lost(n) => {
             let had = s.drag == n
             if had {
-                s.scene.release(n)
+                s.scene.let_go(n)
                 s.drag = NONE
                 s.moved = false
             }
@@ -322,11 +516,22 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             let code = key_code(name)
             code != 0u32 && s.scene.key(code, 0u8)
         },
+        .Shift(name) => {
+            by_key = true
+            s.scene.key(key_code(name), ovel.input.MOD_SHIFT)
+        },
+        .Chord(code, mods) => s.scene.key(code, mods),
+        .Twice => s.scene.twice(),
+        .Wheel(n, dx, dy) => {
+            let moved = s.scene.wheel(n, dx, dy)
+            if moved { s.rolled = s.rolled + 1u32 }
+            moved
+        },
         .Text(n, value) => s.scene.text(n, value),
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
         .Tick => {
             s.beat = s.beat + 1u32
-            let dt = s.scene.pace().to_f32() / 1000.0
+            let dt = s.scene.beat_s()
             s.scene.tick(dt)
         },
     }

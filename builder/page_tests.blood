@@ -1,0 +1,18 @@
+test "tabs and copy buttons carry the mark blood-web looks for" {
+    let mark = " data-bw-tap=\""
+    assert ovel_site.tab_bar("g", ["a", "b"], ["g-a", "g-b"]).contains(mark)
+    assert ovel_site.command("blood test").contains(mark)
+    assert ovel_site.code_block("let a = 1").contains(mark)
+}
+
+test "a chart of many rows has no comma in its size" {
+    let rows: Vec<str> = []
+    let values: Vec<Vec<f64>> = []
+    for i in 0..40u64 {
+        rows.push("row ${i}")
+        values.push([1234.0, 2345.0])
+    }
+    let chart = ovel_site.bar_chart("many", "many", "", ["a", "b"], rows, values, "KB", "less")
+    assert chart.contains("viewBox='0 0 340 2800'") && !chart.contains("height='2,") && chart.contains("1,234 KB")
+    for part in chart.split(" y='") { assert !part[0u64..5u64].contains(",") }
+}
