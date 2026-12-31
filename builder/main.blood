@@ -1,5 +1,6 @@
 /// Builds the site into dist. Run from the repository root after build.sh
-/// has built the island and fetched the blood-web runtime and Ovel's README.
+/// has built the island and fetched the blood-web runtime and Ovel, whose
+/// README gives the compare and guide pages and whose tests are counted.
 namespace ovel_site
 
 const OUT: str = "dist"
@@ -59,6 +60,9 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         let png = still(ovel_app.make(name))?
         home_stills.push(site.add_asset_bytes("${name}.png", move png))
     }
+    // A fetch of Ovel without its sources would count no tests: stop, not print 0.
+    let ovel_tests = count_tests(".ovel")?
+    if ovel_tests == 0u64 { fail std.sys.IoError { kind: std.sys.IoKind.NotFound, path: ".ovel/*.blood" } }
     let c = Ctx {
         base: site.base_path.clone(),
         css, icon, wasm, canvas_js,
@@ -67,7 +71,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         stills: move stills,
         home_stills: move home_stills,
         src: move src,
-        ovel_tests: count_tests(".ovel")?,
+        ovel_tests,
         site_tests: count_tests("app")? + count_tests("builder")?,
     }
 
