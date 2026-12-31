@@ -1,0 +1,14 @@
+/// Writes the films of the scenes named after the program into `.build/films`,
+/// to look at them without a build of the site:
+/// `blood run ovel_site.films.main --release -- button switch`
+namespace ovel_site.films
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = try { std.sys.Fs.create_dir(".build/films")? }
+    for name in std.os.args() {
+        if name.contains("/") { continue }
+        let .Some(f) = ovel_site.film(name) else { continue }
+        std.sys.Fs.write(".build/films/${name}.png", f.png)?
+        std.sys.Stdio.write_out("${name}  ${f.png.len() / 1024u64} KB  ${f.frames} frames  ${f.seconds} s  ${if f.lost.is_empty() { "" } else { "NO PART CALLED ${f.lost}" }}\n")?
+    }
+}

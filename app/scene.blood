@@ -28,6 +28,7 @@ pub const ACT_FOLD: u8 = 18u8
 pub const ACT_SEND: u8 = 19u8
 pub const ACT_CHANGE: u8 = 20u8
 pub const ACT_SPLIT: u8 = 21u8
+pub const ACT_FILL: u8 = 22u8
 
 /// How the page lays a node over the canvas.
 pub const T_BUTTON: u8 = 0u8
@@ -85,11 +86,15 @@ pub struct Scene {
     pub sliders: Vec<ovel.controls.Slider>
     pub bars: Vec<ovel.controls.ProgressBar>
     pub tabs: Vec<ovel.controls.Tabs>
+    /// What each tab shows: the nodes of its page.
+    pub pages: Vec<Vec<u32>>
     pub inputs: Vec<ovel.controls.TextInput>
     pub areas: Vec<bool>
     pub lists: Vec<ovel.list.VirtualList>
     pub rows: Vec<str>
     pub ring: Vec<ovel.controls.FocusRing>
+    /// The hand works with the pointer now: no ring around what has the focus.
+    pub quiet: bool
     pub tip: Vec<ovel.controls.Tooltip>
     pub tip_nodes: Vec<u32>
     pub tip_texts: Vec<str>
@@ -184,6 +189,12 @@ pub struct Scene {
     pub actions: Vec<Action>
     /// Nodes a press reaches though Tab does not stop at them.
     pub clicks: Vec<u32>
+    /// The rows of the pager's page.
+    pub lines: Vec<u32>
+    /// How full the bar of the upload is; negative when none runs.
+    pub fill: f32
+    /// What goes away when the dialog is confirmed.
+    pub doomed: Vec<u32>
     /// A label that tells what the last press did, or NONE.
     pub echo: u32
     pub count: i64
@@ -212,6 +223,11 @@ pub const ZOOM: f32 = 4.0
 pub const DEPTH_ZOOM: f32 = 2.0
 /// Inter's size in units: 13 CSS pixels on the page.
 const TEXT_SIZE: f32 = 6.5
+/// The scenes of small parts are smaller, so that the parts look larger: three
+/// fifths of the width of the others, in as many pixels.
+pub const NEAR_W: u32 = 192u32
+pub const NEAR_H: u32 = 108u32
+const NEAR_ZOOM: f32 = 1280.0 / 192.0
 
 /// The font of the scenes.
 pub fn face() -> ovel.font.Font { face_at(ZOOM) }
@@ -234,10 +250,13 @@ pub fn Scene.with_code_font(mut s: Scene) {
 /// An empty scene `w` by `h` units.
 pub fn blank(name: str, w: u32, h: u32) -> Scene { blank_at(name, w, h, ZOOM) }
 
+/// An empty scene for a small part, seen from near.
+pub fn near(name: str) -> Scene { blank_at(name, NEAR_W, NEAR_H, NEAR_ZOOM) }
+
 fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
     let theme = ovel.visual.Theme.crimson()
     let spec = ovel.host.WindowSpec {
-        width: (w.to_f32() * zoom).to_u32(), height: (h.to_f32() * zoom).to_u32(), clear_rgba: theme.bg, transparent_glass: false
+        width: (w.to_f32() * zoom + 0.5).to_u32(), height: (h.to_f32() * zoom + 0.5).to_u32(), clear_rgba: theme.bg, transparent_glass: false
     }
     let host = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
     host.tree.set_zoom(zoom)
@@ -252,11 +271,13 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         sliders: []
         bars: []
         tabs: []
+        pages: []
         inputs: []
         areas: []
         lists: []
         rows: []
         ring: []
+        quiet: false
         tip: []
         tip_nodes: []
         tip_texts: []
@@ -335,6 +356,9 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         titles: []
         actions: []
         clicks: []
+        lines: []
+        fill: -1.0
+        doomed: []
         echo: NONE
         count: 0i64
         faded: []
@@ -349,8 +373,8 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
 }
 
 /// The scene's size in units.
-pub fn Scene.width(s: Scene) -> u32 { (s.h.spec.width.to_f32() / s.h.tree.zoom).to_u32() }
-pub fn Scene.height(s: Scene) -> u32 { (s.h.spec.height.to_f32() / s.h.tree.zoom).to_u32() }
+pub fn Scene.width(s: Scene) -> u32 { (s.h.spec.width.to_f32() / s.h.tree.zoom + 0.5).to_u32() }
+pub fn Scene.height(s: Scene) -> u32 { (s.h.spec.height.to_f32() / s.h.tree.zoom + 0.5).to_u32() }
 /// Its size in pixels.
 pub fn Scene.pixels_w(s: Scene) -> u32 { s.h.spec.width }
 pub fn Scene.pixels_h(s: Scene) -> u32 { s.h.spec.height }
@@ -390,11 +414,8 @@ pub fn Scene.name_places(mut s: Scene) {
 
 pub fn Scene.say(mut s: Scene, text: str) {
     if s.echo == NONE { return }
-    s.h.tree.set_text(s.echo, text)
     // The label is as wide as its first text: a longer one would be cut.
-    let k = s.echo.to_u64()
-    let w = ovel.widgets.text_width(s.h.tree, text)
-    let _ = s.h.tree.set_rect(s.echo, s.h.tree.x[k], s.h.tree.y[k], w, s.h.tree.h[k])
+    s.write(s.echo, text)
 }
 
 // ── Input ────────────────────────────────────────────────────────────────────
@@ -402,7 +423,7 @@ pub fn Scene.say(mut s: Scene, text: str) {
 /// Keep the focus ring, the text fields and the tooltips in step.
 pub fn Scene.after_input(mut s: Scene) {
     let f = s.h.input.focused
-    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, f) }
+    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if s.quiet { NONE } else { f }) }
     for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
     for i in 0..s.palettes.len() { s.palettes[i].input.show_focus(mut s.h.tree, f) }
@@ -439,7 +460,7 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     for i in 0..s.switches.len() { let _ = s.switches[i].on_click(mut s.h.tree, n) }
     for i in 0..s.radios.len() { let _ = s.radios[i].on_click(mut s.h.tree, n) }
     for i in 0..s.tabs.len() {
-        if s.tabs[i].on_click(mut s.h.tree, n) { s.say("Tab ${s.tabs[i].selected + 1u64} of ${s.tabs[i].tabs.len()}") }
+        if s.tabs[i].on_click(mut s.h.tree, n) { s.turn_page() }
     }
     for i in 0..s.icon_buttons.len() {
         if s.icon_buttons[i].on_click(mut s.h.tree, n) {
@@ -448,10 +469,10 @@ pub fn Scene.click(mut s: Scene, n: u32) {
             s.say(if b.toggle { "${name}: ${if b.pressed { "on" } else { "off" }}" } else { "Pressed ${name}" })
         }
     }
-    for i in 0..s.segs.len() { let _ = s.segs[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.segs.len() { if s.segs[i].on_click(mut s.h.tree, n) && !s.pages.is_empty() { s.turn_seg() } }
     for i in 0..s.numbers.len() { let _ = s.numbers[i].on_click(mut s.h.tree, n) }
     for i in 0..s.pagers.len() {
-        if s.pagers[i].on_click(mut s.h.tree, n) { s.say("Page ${s.pagers[i].page} of ${s.pagers[i].pages}") }
+        if s.pagers[i].on_click(mut s.h.tree, n) { s.show_orders() }
     }
     for i in 0..s.selects.len() {
         if s.selects[i].on_click(mut s.h.tree, n) && !s.selects[i].popup.open {
@@ -463,11 +484,11 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     let menu_button = s.acts_on(n, ACT_MENU)
     for i in 0..s.menus.len() {
         if menu_button { continue }
-        if s.menus[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Ran item ${k + 1u64}") }
+        if s.menus[i].on_click(mut s.h.tree, n) is .Some(k) { s.say(["Undone", "Done again", "", "Cut", "Copied", "Pasted"][k]) }
     }
     for i in 0..s.combos.len() {
         if s.combos[i].on_click(mut s.h.tree, n) && !s.combos[i].popup.open {
-            s.say("Took ${s.combos[i].input.content()}")
+            s.say("In it: ${s.combos[i].input.content()}")
         }
     }
     for i in 0..s.palettes.len() {
@@ -480,21 +501,33 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     for i in 0..s.accordions.len() { let _ = s.accordions[i].on_click(mut s.h.tree, n) }
     for i in 0..s.dialogs.len() {
         if s.dialogs[i].on_click(mut s.h.tree, n) && !s.dialogs[i].open {
-            s.say(if s.dialogs[i].result == 2u8 { "Deleted" } else { "Kept the file" })
+            s.answered(i)
         }
     }
     for i in 0..s.drawers.len() {
         if s.drawers[i].on_click(n) is .Some(k) {
             s.drawer_aim = 0.0
             // A press on the scrim reports the item count: it only closes.
-            if k < s.drawers[i].items.len() { s.say("Went to item ${k + 1u64}") }
+            if k < s.drawers[i].items.len() {
+                let place = s.h.tree.text_str(s.drawers[i].items[k]).trim().clone()
+                s.say(readable(place))
+            }
         }
     }
     for i in 0..s.tables.len() { let _ = s.tables[i].on_click(mut s.h.tree, n) }
-    for i in 0..s.trees.len() { let _ = s.trees[i].on_click(mut s.h.tree, n) }
+    for i in 0..s.trees.len() {
+        let _ = s.trees[i].on_click(mut s.h.tree, n)
+        if contains(s.trees[i].rows, n) {
+            for k in 0..s.trees[i].rows.len() {
+                if s.trees[i].rows[k] != n { continue }
+                let name = readable(s.h.tree.text_str(s.trees[i].labels[k]))
+                s.say(name)
+            }
+        }
+    }
     for i in 0..s.chips.len() { let _ = s.chips[i].on_click(mut s.h.tree, n) }
     for i in 0..s.crumbs.len() {
-        if s.crumbs[i].on_click(mut s.h.tree, n) is .Some(k) { s.say("Up to level ${k + 1u64}") }
+        if s.crumbs[i].on_click(mut s.h.tree, n) is .Some(k) { s.show_page(k) }
     }
     for i in 0..s.caps.len() {
         if n == s.caps[i].base || n == s.caps[i].face {
@@ -564,6 +597,46 @@ pub fn Scene.click(mut s: Scene, n: u32) {
         if a.node == n { s.run(a) }
     }
     s.after_input()
+}
+
+/// Dialog `i` has its answer.
+fn Scene.answered(mut s: Scene, i: u64) {
+    let yes = s.dialogs[i].result == 2u8
+    s.say(if yes { "Deleted" } else { "Kept the file" })
+    if yes { for n in s.doomed { s.h.tree.set_visible(n, false) } }
+}
+
+/// Show the page of the chosen tab alone.
+pub fn Scene.turn_page(mut s: Scene) {
+    let at = s.tabs[0u64].selected
+    s.show_page(at)
+}
+
+/// The same for the chosen segment.
+pub fn Scene.turn_seg(mut s: Scene) {
+    let at = s.segs[0u64].selected
+    s.show_page(at)
+}
+
+pub fn Scene.show_page(mut s: Scene, at: u64) {
+    for i in 0..s.pages.len() { for n in s.pages[i] { s.h.tree.set_visible(n, i == at) } }
+}
+
+/// Show the orders of the pager's page.
+pub fn Scene.show_orders(mut s: Scene) {
+    let page = s.pagers[0u64].page
+    for i in 0..s.lines.len() {
+        let text = "Order ${1072u64 - 3u64 * page - i}, ${["grey", "blue", "white", "green", "red"][(page * 3u64 + i) % 5u64]} cloth"
+        s.write(s.lines[i], text)
+    }
+}
+
+/// Give label `n` another text, and the width for it.
+fn Scene.write(mut s: Scene, n: u32, text: str) {
+    s.h.tree.set_text(n, text)
+    let k = n.to_u64()
+    let w = ovel.widgets.text_width(s.h.tree, text)
+    let _ = s.h.tree.set_rect(n, s.h.tree.x[k], s.h.tree.y[k], w, s.h.tree.h[k])
 }
 
 /// The flip card shows its other side soon: name it by that one.
@@ -689,7 +762,7 @@ fn Scene.run(mut s: Scene, a: Action) {
     let theme = s.theme
     if a.op == ACT_COUNT {
         s.count = s.count + 1i64
-        s.say("Saved ${s.count} ${if s.count == 1i64 { "time" } else { "times" }}")
+        s.say(if s.count == 1i64 { "Saved" } else { "Saved, ${s.count}" })
     } else if a.op == ACT_DIALOG {
         s.dialogs[a.arg.to_u64()].set_open(mut s.h.tree, true)
         s.h.input.focus(s.dialogs[a.arg.to_u64()].confirm)
@@ -717,10 +790,13 @@ fn Scene.run(mut s: Scene, a: Action) {
             s.pop_anchor = a.node
         }
     } else if a.op == ACT_TONE {
-        for i in 0..s.callouts.len() {
-            let next = (s.callouts[i].tone + 1u8) % 4u8
-            s.callouts[i].set_tone(mut s.h.tree, theme, next)
-        }
+        // The build runs again: it is on, passes, warns, fails.
+        let next = (s.callouts[0u64].tone + 1u8) % 4u8
+        s.callouts[0u64].set_tone(mut s.h.tree, theme, next)
+        let words = [("Build runs", "239 tests to go."), ("Build passed", "All 239 tests are green."), ("Build passed", "But two tests were slow."), ("Build failed", "3 tests failed on Windows.")]
+        let (title, body) = words[next.to_u64()]
+        s.write(s.callouts[0u64].title, title)
+        s.write(s.callouts[0u64].body, body)
     } else if a.op == ACT_STEP {
         let st = s.steps[0u64]
         let last = st.marks.len().to_i64() - 1i64
@@ -732,7 +808,12 @@ fn Scene.run(mut s: Scene, a: Action) {
         for i in 0..s.meters.len() {
             let v = s.meters[i].value + a.arg.to_f32() * 0.1
             s.meters[i].set(mut s.h.tree, if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v })
+            s.say("${(s.meters[i].value * 100.0 + 0.5).to_i64()}% full")
         }
+    } else if a.op == ACT_EMPTY {
+        s.show_page(1u64)
+    } else if a.op == ACT_FILL {
+        s.fill = 0.0
     } else if a.op == ACT_CHIPS {
         for i in 0..s.chips.len() { s.chips[i].set_removed(mut s.h.tree, false) }
     } else if a.op == ACT_STREAM {
@@ -812,16 +893,16 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     for i in 0..s.checks.len() { if s.checks[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.switches.len() { if s.switches[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.radios.len() { if s.radios[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
-    for i in 0..s.tabs.len() { if s.tabs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.tabs.len() { if s.tabs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true; s.turn_page() } }
     for i in 0..s.sliders.len() { if s.sliders[i].on_key(mut s.h.tree, f, key) { done = true } }
     // The page's fields are the browser's own inputs, which copy, cut and
     // paste by themselves, and the page sends no modifiers here: a reply
     // that asks for the clipboard only counts as taken.
     for i in 0..s.inputs.len() { if s.inputs[i].on_key(mut s.h.tree, f, key, mods).took() { done = true } }
     for i in 0..s.icon_buttons.len() { if s.icon_buttons[i].on_key(mut s.h.tree, f, key) { done = true } }
-    for i in 0..s.segs.len() { if s.segs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.segs.len() { if s.segs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true; if !s.pages.is_empty() { s.turn_seg() } } }
     for i in 0..s.numbers.len() { if s.numbers[i].on_key(mut s.h.tree, f, key) { done = true } }
-    for i in 0..s.pagers.len() { if s.pagers[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.pagers.len() { if s.pagers[i].on_key(mut s.h.tree, f, key) { done = true; s.show_orders() } }
     for i in 0..s.selects.len() {
         let was = s.selects[i].popup.open
         if s.selects[i].on_key(mut s.h.tree, f, key) {
@@ -831,7 +912,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     }
     for i in 0..s.menus.len() {
         if s.menus[i].is_open() {
-            if s.menus[i].on_key(mut s.h.tree, key) is .Some(k) { s.say("Ran item ${k + 1u64}") }
+            if s.menus[i].on_key(mut s.h.tree, key) is .Some(k) { s.say(["Undone", "Done again", "", "Cut", "Copied", "Pasted"][k]) }
             done = true
         }
     }
@@ -856,7 +937,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     for i in 0..s.dialogs.len() {
         if s.dialogs[i].on_key(mut s.h.tree, f, key) {
             done = true
-            if !s.dialogs[i].open { s.say(if s.dialogs[i].result == 2u8 { "Deleted" } else { "Kept the file" }) }
+            if !s.dialogs[i].open { s.answered(i) }
         }
     }
     for i in 0..s.splits.len() { if s.splits[i].on_key(mut s.h.tree, f, key) { done = true } }
@@ -1365,6 +1446,7 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
 pub fn Scene.animating(s: Scene) -> bool {
     if s.moving { return true }
     if s.skeletons.len() > 0u64 || s.spinners.len() > 0u64 { return true }
+    if s.fill >= 0.0 { return true }
     for i in 0..s.toasters.len() { if s.toasters[i].showing() > 0u64 { return true } }
     for i in 0..s.drawers.len() { if s.drawers[i].shown != s.drawer_aim { return true } }
     for i in 0..s.cap_hold.len() { if s.cap_hold[i] > 0.0 { return true } }
@@ -1374,7 +1456,7 @@ pub fn Scene.animating(s: Scene) -> bool {
 /// Milliseconds to the next tick: a roll or a slide takes a quarter of a
 /// second, so it needs every frame, and the rest does with fewer.
 pub fn Scene.pace(s: Scene) -> i64 {
-    if !s.moving { return 40i64 }
+    if !s.moving && s.fill < 0.0 { return 40i64 }
     if s.h.tree.zoom == DEPTH_ZOOM { 8i64 } else { 16i64 }
 }
 
@@ -1414,6 +1496,14 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
         for i in 0..s.flips.len() { if s.flips[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.lenses.len() { if s.lenses[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.reveals.len() { if s.reveals[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        done = true
+    }
+    if s.fill >= 0.0 {
+        s.fill = std.f32.min(s.fill + dt * 0.3, 1.0)
+        let v = s.fill
+        s.bars[0u64].set(mut s.h.tree, v)
+        s.say(if v < 1.0 { "${(v * 100.0).to_i64()}%" } else { "Done" })
+        if v >= 1.0 { s.fill = -1.0 }
         done = true
     }
     s.beat = s.beat - dt

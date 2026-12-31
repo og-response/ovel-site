@@ -19,6 +19,8 @@ pub struct Ctx {
     pub demos: Vec<ovel_app.Demo>
     pub stills: Vec<str>
     pub home_stills: Vec<str>
+    /// The moving picture of each component; empty for one that stands still.
+    pub films: Vec<str>
     /// The film on the home page, and the picture that shows until it plays.
     pub film: str
     pub poster: str
@@ -46,8 +48,8 @@ pub fn head(c: Ctx, title: str, about: str, live: bool) -> web.Head {
     let more: Vec<web.Tag> = [web.Tag.meta("og:title", title), web.Tag.meta("og:description", about)]
     if live {
         more.push(web.Tag.script(c.canvas_js))
-        more.push(web.Tag.script(c.hands_js))
     }
+    more.push(web.Tag.script(c.hands_js))
     web.Head {
         title: title
         description: about
@@ -110,8 +112,21 @@ pub fn code_block(src: str) -> str {
     "<div class='code'><button type='button' class='copy' data-bw-tap=\"copy\" data-bw-copy='${esc(src)}' data-bw-done='copied'>copy</button><pre><code>${highlight(src)}</code></pre></div>"
 }
 
-/// A live scene: the island over the scene's still frame.
+/// The picture of component `i` in a list. builder/hands.js puts the film in
+/// its place while it is in view.
+pub fn picture(c: Ctx, i: u64) -> str {
+    let film = if c.films[i].is_empty() { "" } else { " data-film='${c.films[i]}'" }
+    "<img src='${c.stills[i]}'${film} alt='' width='320' height='180' loading='lazy'>"
+}
+
+/// Stops the films of a list. Hidden until builder/hands.js runs.
+pub fn stop_films() -> str { "<button class='again films' type='button' hidden></button>" }
+
+/// A live scene: the island over the scene's still frame. It shows itself in
+/// use until the visitor takes it; the button stops that or starts it again.
 pub fn live(mut v: web.View<web.Empty>, c: Ctx, slug: str) {
     let props = ovel_app.Props { scene: slug.clone(), still: c.still(slug) }
+    v.html(web.Html.trusted("<div class='show'>"))
     v.island(ovel_app.part().with(props), web.IslandOptions { src: c.wasm, boot: .Visible, class: "live" })
+    v.html(web.Html.trusted("<button class='again' type='button' hidden></button></div>"))
 }

@@ -1,0 +1,280 @@
+/// The moving pictures of the lists. The builder plays the script of a scene,
+/// as the page does live, and writes what changes from frame to frame as an
+/// animated PNG: no video program is needed, and a film is never older than
+/// the scene it shows.
+namespace ovel_site
+
+/// Frames a second, and for cards in depth, where every pixel moves.
+const FPS: u32 = 20u32
+const DEPTH_FPS: u32 = 14u32
+/// No script is this long: one that never ends stops the build.
+const MOST_S: f32 = 14.0
+/// The mark of a pixel that stays as it was.
+const SAME: u32 = 0xFFFFFFFFu32
+
+struct Frame {
+    x: u32
+    y: u32
+    w: u32
+    h: u32
+    /// 0xRRGGBB, or `SAME`.
+    px: Vec<u32>
+    /// How long it stays, in frames.
+    long: u32
+}
+
+pub struct Film {
+    pub png: Vec<u8>
+    pub frames: u64
+    pub seconds: f32
+    /// The part a step named and the scene did not have.
+    pub lost: str
+}
+
+/// Redraw the pixels of `r` in `small`, a picture `W` wide with a pixel for
+/// each `f` by `f` of the scene's.
+fn shrink(s: ovel_app.Scene, p: ovel_app.Player, r: ovel.render.Clip, f: i32, mut small: Vec<u32>, wide: u64) {
+    let (w, h) = (s.pixels_w(), s.pixels_h())
+    let b = ovel.render.Clip { x0: r.x0 / f * f, y0: r.y0 / f * f, x1: (r.x1 + f - 1i32) / f * f, y1: (r.y1 + f - 1i32) / f * f }
+    if b.x0 >= b.x1 || b.y0 >= b.y1 { return }
+    let px = s.rgba(b.x0, b.y0, b.x1, b.y1)
+    p.stamp(mut px, b, w, h, s.h.tree.zoom)
+    let row = (b.x1 - b.x0).to_u64() * 4u64
+    let k = f.to_u64()
+    let n = (f * f).to_u32()
+    for y in 0..((b.y1 - b.y0) / f).to_u64() {
+        for x in 0..((b.x1 - b.x0) / f).to_u64() {
+            let c = 0u32
+            for ch in 0..3u64 {
+                let sum = 0u32
+                for v in 0..k { for u in 0..k { sum = sum + px[(y * k + v) * row + (x * k + u) * 4u64 + ch].to_u32() } }
+                c = (c << 8u32) | ((sum + n / 2u32) / n)
+            }
+            small[((b.y0 / f).to_u64() + y) * wide + (b.x0 / f).to_u64() + x] = c
+        }
+    }
+}
+
+/// The film of the scene called `name`, or none when that has no script.
+pub fn film(name: str) -> Option<Film> {
+    let s = ovel_app.make(name)
+    let players = ovel_app.player(name, s.width().to_f32(), s.height().to_f32())
+    if players.is_empty() { return .None }
+    let .Ok(p) = try { players.pop()? } else { return .None }
+    let deep = s.h.tree.zoom == ovel_app.DEPTH_ZOOM
+    let fps = if deep { DEPTH_FPS } else { FPS }
+    let (w, h) = (2u32 * ovel_app.SCENE_W, 2u32 * ovel_app.SCENE_H)
+    let f = (s.pixels_w() / w).to_i32()
+    let small = Vec.filled<u32>((w * h).to_u64(), 0u32)
+    let whole = ovel.render.Clip { x0: 0i32, y0: 0i32, x1: s.pixels_w().to_i32(), y1: s.pixels_h().to_i32() }
+    shrink(s, p, whole, f, mut small, w.to_u64())
+    let frames: Vec<Frame> = [Frame { x: 0u32, y: 0u32, w, h, px: small.clone(), long: 1u32 }]
+    let before = small.clone()
+    let t: f32 = 0.0
+    let more = true
+    while more && t < MOST_S {
+        let was = p.box_px(s.pixels_w(), s.pixels_h(), s.h.tree.zoom)
+        for _ in 0..3u32 {
+            let dt = 1.0 / fps.to_f32() / 3.0
+            if !p.tick(mut s, dt) { more = false }
+            if s.animating() { let _ = s.tick(dt) }
+        }
+        t = t + 1.0 / fps.to_f32()
+        let _ = s.step()
+        for r in s.h.damage { shrink(s, p, r, f, mut small, w.to_u64()) }
+        shrink(s, p, was, f, mut small, w.to_u64())
+        shrink(s, p, p.box_px(s.pixels_w(), s.pixels_h(), s.h.tree.zoom), f, mut small, w.to_u64())
+        // The smallest rect with all that changed.
+        let (x0, y0, x1, y1) = (w, h, 0u32, 0u32)
+        for y in 0..h { for x in 0..w {
+            let i = (y * w + x).to_u64()
+            if small[i] == before[i] { continue }
+            if x < x0 { x0 = x }
+            if y < y0 { y0 = y }
+            if x + 1u32 > x1 { x1 = x + 1u32 }
+            y1 = y + 1u32
+        } }
+        if x1 == 0u32 {
+            let last = frames.len() - 1u64
+            frames[last].long = frames[last].long + 1u32
+            continue
+        }
+        let px: Vec<u32> = []
+        for y in y0..y1 { for x in x0..x1 {
+            let i = (y * w + x).to_u64()
+            px.push(if small[i] == before[i] { SAME } else { small[i] })
+            before[i] = small[i]
+        } }
+        frames.push(Frame { x: x0, y: y0, w: x1 - x0, h: y1 - y0, px: move px, long: 1u32 })
+    }
+    let count = frames.len()
+    .Some(Film { png: apng(frames, w, h, fps), frames: count, seconds: t, lost: p.lost.clone() })
+}
+
+// ── The file ─────────────────────────────────────────────────────────────────
+
+fn be32(mut out: Vec<u8>, v: u32) { for k in 0..4u32 { out.push(((v >> (24u32 - 8u32 * k)) & 255u32).to_u8()) } }
+fn be16(mut out: Vec<u8>, v: u32) { for k in 0..2u32 { out.push(((v >> (8u32 - 8u32 * k)) & 255u32).to_u8()) } }
+
+fn chunk(mut out: Vec<u8>, name: str, data: [u8]) {
+    be32(mut out, data.len().to_u32())
+    let from = out.len()
+    let b: [u8] = name
+    for c in b { out.push(c) }
+    for c in data { out.push(c) }
+    let sum = std.hash.crc32(out[from..out.len()])
+    be32(mut out, sum)
+}
+
+/// Of a color's 24 bits, the 18 that choose its box.
+fn box_of(c: u32) -> u64 { (((c >> 6u32) & 0x3F000u32) | ((c >> 4u32) & 0xFC0u32) | ((c >> 2u32) & 63u32)).to_u64() }
+const BOXES: u64 = 262144u64
+
+fn far(a: u32, b: u32) -> i32 {
+    let out = 0i32
+    for k in 0..3u32 {
+        let d = ((a >> (8u32 * k)) & 255u32).to_i32() - ((b >> (8u32 * k)) & 255u32).to_i32()
+        out = out + d * d
+    }
+    out
+}
+
+/// At most 255 colors for all frames and the number for each box,
+/// or no colors when these would show steps. Number 0 is "as it was".
+fn palette(frames: Vec<Frame>) -> (Vec<u32>, Vec<u8>) {
+    let count = Vec.filled<u32>(BOXES, 0u32)
+    let sums: Vec<Vec<u64>> = [Vec.filled<u64>(BOXES, 0u64), Vec.filled<u64>(BOXES, 0u64), Vec.filled<u64>(BOXES, 0u64)]
+    for f in frames { for c in f.px {
+        if c == SAME { continue }
+        let b = box_of(c)
+        count[b] = count[b] + 1u32
+        for k in 0..3u64 { sums[k][b] = sums[k][b] + ((c >> (16u32 - 8u32 * k.to_u32())) & 255u32).to_u64() }
+    } }
+    let used: Vec<u64> = []
+    let all: u64 = 0u64
+    for b in 0..BOXES { if count[b] > 0u32 { used.push(b); all = all + count[b].to_u64() } }
+    // The most frequent boxes first.
+    let keyed: Vec<u64> = []
+    for b in used { keyed.push(((0xFFFFFFFFu32 - count[b]).to_u64() << 20u64) | b) }
+    keyed.sort()
+    let mean = Vec.filled<u32>(BOXES, 0u32)
+    for b in used {
+        let n = count[b].to_u64()
+        mean[b] = (((sums[0u64][b] + n / 2u64) / n) << 16u64 | ((sums[1u64][b] + n / 2u64) / n) << 8u64 | ((sums[2u64][b] + n / 2u64) / n)).to_u32()
+    }
+    let colors: Vec<u32> = []
+    let number = Vec.filled<u8>(BOXES, 0u8)
+    let bad: u64 = 0u64
+    for i in 0..keyed.len() {
+        let b = keyed[i] & 0xFFFFFu64
+        if colors.len() < 255u64 {
+            colors.push(mean[b])
+            number[b] = colors.len().to_u8()
+            continue
+        }
+        let (best, d) = (0u64, 1000000i32)
+        for k in 0..colors.len() {
+            let e = far(colors[k], mean[b])
+            if e < d { d = e; best = k }
+        }
+        number[b] = (best + 1u64).to_u8()
+        if d > 150i32 { bad = bad + count[b].to_u64() }
+    }
+    if bad * 12u64 > all { return ([], []) }
+    (colors, number)
+}
+
+/// The color that no scene has: in a film without a palette it is "as it was".
+const NO_COLOR: u32 = 0xFF00FFu32
+
+/// Channel `k` of the pixel at (`x`, `y`) of `f`, in a film without a palette.
+fn part(f: Frame, x: u64, y: u64, k: u64) -> u32 {
+    let c = f.px[y * f.w.to_u64() + x]
+    // Steps of four are not seen and take half the room.
+    ((if c == SAME { NO_COLOR } else { c & 0xFCFCFCu32 }) >> (16u32 - 8u32 * k.to_u32())) & 255u32
+}
+
+/// The rows of `f` as PNG packs them.
+fn packed(f: Frame, number: Vec<u8>) -> Vec<u8> {
+    let raw: Vec<u8> = []
+    let w = f.w.to_u64()
+    if !number.is_empty() {
+        for y in 0..f.h.to_u64() {
+            raw.push(0u8)
+            for x in 0..w {
+                let c = f.px[y * w + x]
+                raw.push(if c == SAME { 0u8 } else { number[box_of(c)] })
+            }
+        }
+        return std.compress.deflate.deflate_zlib_level(raw, 9u8)
+    }
+    for y in 0..f.h.to_u64() {
+        // Of three filters the one that leaves the least.
+        let (best, least) = (0u8, 0xFFFFFFFFu32)
+        for kind in 0..3u8 {
+            let sum = 0u32
+            for x in 0..w { for k in 0..3u64 {
+                let v = (part(f, x, y, k) + 256u32 - (if kind == 1u8 && x > 0u64 { part(f, x - 1u64, y, k) } else if kind == 2u8 && y > 0u64 { part(f, x, y - 1u64, k) } else { 0u32 })) & 255u32
+                sum = sum + (if v < 128u32 { v } else { 256u32 - v })
+            } }
+            if sum < least { least = sum; best = kind }
+        }
+        raw.push(best)
+        for x in 0..w { for k in 0..3u64 {
+            let v = (part(f, x, y, k) + 256u32 - (if best == 1u8 && x > 0u64 { part(f, x - 1u64, y, k) } else if best == 2u8 && y > 0u64 { part(f, x, y - 1u64, k) } else { 0u32 })) & 255u32
+            raw.push(v.to_u8())
+        } }
+    }
+    std.compress.deflate.deflate_zlib_level(raw, 9u8)
+}
+
+fn apng(frames: Vec<Frame>, w: u32, h: u32, fps: u32) -> Vec<u8> {
+    let (colors, number) = palette(frames)
+    let plain = !colors.is_empty()
+    let out: Vec<u8> = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8]
+    let head: Vec<u8> = []
+    be32(mut head, w)
+    be32(mut head, h)
+    for v in [8u8, if plain { 3u8 } else { 2u8 }, 0u8, 0u8, 0u8] { head.push(v) }
+    chunk(mut out, "IHDR", head)
+    let control: Vec<u8> = []
+    be32(mut control, frames.len().to_u32())
+    be32(mut control, 0u32)
+    chunk(mut out, "acTL", control)
+    if plain {
+        let table: Vec<u8> = [0u8, 0u8, 0u8]
+        for c in colors { for k in 0..3u32 { table.push(((c >> (16u32 - 8u32 * k)) & 255u32).to_u8()) } }
+        chunk(mut out, "PLTE", table)
+        chunk(mut out, "tRNS", [0u8])
+    } else {
+        let clear: Vec<u8> = []
+        for k in 0..3u32 { be16(mut clear, (NO_COLOR >> (16u32 - 8u32 * k)) & 255u32) }
+        chunk(mut out, "tRNS", clear)
+    }
+    let order = 0u32
+    for i in 0..frames.len() {
+        let f = frames[i]
+        let c: Vec<u8> = []
+        be32(mut c, order)
+        for v in [f.w, f.h, f.x, f.y] { be32(mut c, v) }
+        be16(mut c, f.long)
+        be16(mut c, fps)
+        // Leave the frame, and lay the next over it.
+        c.push(0u8)
+        c.push(1u8)
+        chunk(mut out, "fcTL", c)
+        order = order + 1u32
+        let data = packed(f, number)
+        if i == 0u64 {
+            chunk(mut out, "IDAT", data)
+        } else {
+            let more: Vec<u8> = []
+            be32(mut more, order)
+            for b in data { more.push(b) }
+            order = order + 1u32
+            chunk(mut out, "fdAT", more)
+        }
+    }
+    chunk(mut out, "IEND", [])
+    out
+}
