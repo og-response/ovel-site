@@ -310,3 +310,19 @@ jobs:
           name: film
           path: ovel-night.mp4
           if-no-files-found: error
+
+      - name: Make the film and the poster of the site
+        run: |
+          mkdir web
+          ffmpeg -v error -i ovel-night.mp4 -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p \
+            -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 128k -movflags +faststart web/ovel-night.mp4
+          ffmpeg -v error -ss 1 -i ovel-night.mp4 -frames:v 1 -vf scale=1600:-1:flags=lanczos -q:v 4 web/poster.jpg
+          test "$(ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 web/ovel-night.mp4)" = 1020
+          ls -l web
+
+      - name: Upload the film and the poster of the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: web
+          if-no-files-found: error

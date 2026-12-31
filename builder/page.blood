@@ -19,6 +19,9 @@ pub struct Ctx {
     pub demos: Vec<ovel_app.Demo>
     pub stills: Vec<str>
     pub home_stills: Vec<str>
+    /// The film on the home page, and the picture that shows until it plays.
+    pub film: str
+    pub poster: str
     pub src: str
     /// `test` blocks in the pinned Ovel and in this site, counted at build time.
     pub ovel_tests: u64
