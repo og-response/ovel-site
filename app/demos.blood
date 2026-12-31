@@ -877,8 +877,9 @@ fn d_split() -> Scene {
 fn d_scroll() -> Scene {
     let s = blank("scroll-area", SCENE_W, SCENE_H)
     let theme = s.theme
+    let text = "Release notes\n\nA popup now patches the frame in place, because the renderer keeps a run for every node.\n\nText glyphs are instances, and damage is a list of rects. A scroll moves a layer, not the nodes in it.\n\nA drawer slides by its own scroll layer. The virtual grid fills only the row that wraps around.\n\nTables sort stably. The calendar moves across months with the arrow keys.\n\nToasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one.\n\nThe code editor colours only the line that you change, and the diff finds the words that differ in it.\n\nThat was all. Thank you for reading to the end."
     // sample: scroll-area
-    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, "Release notes. The renderer now keeps a run for every node, so showing a popup patches it in place. Text glyphs are instances. Damage is a list of rects, and each scroll moves a layer, not its nodes. A drawer slides by its own scroll layer. The virtual grid rebinds only the row that wraps. Tables sort stably. The calendar moves across months with the arrow keys. Toasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one. Drag this area, turn the wheel over it or use the arrow keys.", 16.0, 12.0, 200.0, 90.0)
+    let notes = ovel.surfaces.scroll_area(mut s.h.tree, NONE, 0u16, theme, text, 16.0, 12.0, 288.0, 150.0)
     // end
     s.scrolls.push(notes)
     s
