@@ -66,7 +66,7 @@ pub fn demos() -> Vec<Demo> {
         demo("progress", "Progress", "Display", "How much of a task is done."),
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
         demo("spinner", "Spinner", "Display", "Eight cells that chase each other while work runs."),
-        demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box."),
+        demo("text", "Text", "Display", "Labels and paragraphs in Inter, or in any TrueType font, wrapped to the box. Fallback fonts draw what the font lacks."),
         demo("gradient-text", "Gradient text", "Display", "Letters that run from one color to another."),
         demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
         demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
@@ -826,6 +826,18 @@ fn d_text() -> Scene {
     let _ = s.muted("ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz", 16.0, 100.0)
     let _ = s.muted("0123456789 .,:;!?'\"()[]{}<>+-*/=%&#@$^_|~`\\", 16.0, 112.0)
     s
+}
+
+/// Inter with a Japanese font behind it, from the bytes of the two files. The
+/// text page shows this code. No scene uses it: the page would have to load
+/// the second font.
+pub fn with_fallback(move inter: Vec<u8>, move japanese: Vec<u8>) -> Option<ovel.font.Font> {
+    // sample: fallback
+    let .Some(font) = ovel.font.Font.from_ttf(inter, 13.0) else { return .None }
+    let .Some(face) = ovel.ttf.Face.parse(japanese) else { return .None }
+    font.add_fallback(move face)
+    // end
+    .Some(font)
 }
 
 fn d_theme() -> Scene {
