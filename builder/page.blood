@@ -24,6 +24,9 @@ pub struct Ctx {
     /// The film on the home page, and the picture that shows until it plays.
     pub film: str
     pub poster: str
+    /// The film about speed and its poster.
+    pub fast: str
+    pub fast_poster: str
     pub src: str
     /// `test` blocks in the pinned Ovel and in this site, counted at build time.
     pub ovel_tests: u64

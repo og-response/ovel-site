@@ -127,6 +127,8 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Fast
         v.html(web.Html.trusted(row_open("fast", "Really fast", "<p>About <mark>100&times;</mark> faster than Blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>Same window in both, median of 200 frames.</p>${vs_libraries}${vs_organza}<p><a href='${c.url("/compare/")}'>Charts and every number &rarr;</a></p>")))
+        v.html(web.Html.trusted("<video class='film' controls playsinline preload='none' width='1920' height='1080' poster='${c.fast_poster}' aria-label='Film: one color is changed in Ovel and in pkg/ui, and a microsecond lasts a second. Ovel is done in 0.2 seconds. The bar of pkg/ui fills for 19.4 seconds, while numbers about speed and memory go by.'><source src='${c.fast}' type='video/mp4'></video>"))
+        v.html(web.Html.trusted("<p class='cap'>In the film a microsecond lasts a second: 28 seconds, with sound. Ovel drew its frames without a window or a GPU. <a href='${SITE_REPO}/tree/main/film/ovel_fast'>Its source &rarr;</a></p>"))
         v.html(web.Html.trusted(bench_rows(ui_md)))
         v.html(web.Html.trusted("<p class='cap'>All of these are times to prepare a frame, until the GPU has its data; drawing it comes on top. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
         v.html(web.Html.trusted("<div class='stats'><div><b>46 B</b><span>A node</span></div><div><b>${heap_ovel}</b><span>To the first frame, vs ${heap_ui}</span></div><div><b>0</b><span>Allocations on a warm frame</span></div></div>"))

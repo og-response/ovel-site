@@ -1,0 +1,77 @@
+/// Draws the film, or a part of it, as raw RGB frames, 60 a second:
+/// ovel_fast FROM TO EVERY PARTS OUT. FROM and TO are frames, one of EVERY is
+/// drawn, and each is the mean of PARTS moments, so what moves is blurred.
+namespace ovel_fast
+
+fn read(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let data = std.bytes.Bytes.new()
+    std.sys.Fs.read_into(path, mut data)?
+    data.into_vec()
+}
+
+fn face(path: str) -> ovel.ttf.Face needs { std.sys.Fs } fails { std.sys.IoError } {
+    match ovel.ttf.Face.parse(read(path)?) { .Some(f) => f, .None => fail std.sys.io(.Invalid, path) }
+}
+
+fn number(i: u64, or: u64) -> u64 needs { std.sys.Env } {
+    let s = std.sys.Env.arg(i) ?? ""
+    let n: u64 = 0u64
+    let b: [u8] = s
+    if b.len() == 0u64 { return or }
+    for c in b { n = n * 10u64 + (c - 48u8).to_u64() }
+    n
+}
+
+/// Where in a pixel part `k` looks, well spread both ways.
+fn spread(k: u64, base: u64) -> f32 {
+    let (f, r, i) = (1.0f32, 0.0f32, k + 1u64)
+    while i > 0u64 {
+        f = f / base.to_f32()
+        r = r + f * (i % base).to_f32()
+        i = i / base
+    }
+    r
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let (from, to) = (number(0u64, 0u64), number(1u64, (END * 60.0).to_u64()))
+    let (every, parts) = (number(2u64, 1u64), number(3u64, 1u64))
+    let path = std.sys.Env.arg(4u64) ?? "target/fast/out.rgb"
+    let r = reel([face("film/ovel_fast/fonts/InterDisplay-ExtraBold.ttf")?, face("fonts/Inter-SemiBold.ttf")?])
+    let count = (W * H).to_u64()
+    let sums = Vec.filled<u32>(count * 3u64, 0u32)
+    let rgb = Vec.filled<u8>(count * 3u64, 0u8)
+    // Light adds up, not what a byte says: the mean is taken of the squares.
+    let root = Vec.with_capacity<u8>(65026u64)
+    for i in 0..65026u64 { root.push((std.f32.sqrt(i.to_f32()) + 0.5).to_u8()) }
+    let file = std.sys.Fs.open(path, .WriteOnly)?
+    let whole = try {
+        for n in from..to {
+            // The wall lives on also in the frames that are not drawn.
+            if !r.wall.is_empty() { r.wall[0u64].play() }
+            if (n - from) % every != 0u64 { continue }
+            r.frame = n
+            for k in 0..sums.len() { sums[k] = 0u32 }
+            for q in 0..parts {
+                r.jx = if parts == 1u64 { 0.5 } else { spread(q, 2u64) }
+                r.jy = if parts == 1u64 { 0.5 } else { spread(q, 3u64) }
+                let t = (n.to_f32() + (if parts == 1u64 { 0.25 } else { (q.to_f32() + 0.5) / parts.to_f32() * 0.5 })) / 60.0
+                r.draw(t)
+                r.p.end()
+                for i in 0..count {
+                    let p = r.p.h.fb.pixels[i]
+                    let (a, b, c) = (p >> 24u32, (p >> 16u32) & 255u32, (p >> 8u32) & 255u32)
+                    sums[3u64 * i] = sums[3u64 * i] + a * a
+                    sums[3u64 * i + 1u64] = sums[3u64 * i + 1u64] + b * b
+                    sums[3u64 * i + 2u64] = sums[3u64 * i + 2u64] + c * c
+                }
+            }
+            let d = parts.to_u32()
+            for k in 0..sums.len() { rgb[k] = root[(sums[k] / d).to_u64()] }
+            std.sys.Fs.write_all(file, rgb)?
+        }
+        true
+    } catch { _ => false }
+    std.sys.Fs.close(move file)?
+    if !whole { fail std.sys.io(.Invalid, path) }
+}

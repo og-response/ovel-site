@@ -1,0 +1,482 @@
+/// The film, shot by shot. A second here is a microsecond of the measurement:
+/// a row changes its color in 0.2 us in Ovel and in 19.4 us in pkg/ui, so the
+/// race that starts at `GO` is over for one at once and runs through the
+/// whole film for the other. The numbers are those of Ovel's README.
+namespace ovel_fast
+
+pub const END: f32 = 28.0
+/// When the race starts, and how long each takes.
+const GO: f32 = 4.0
+const OURS: f32 = 0.2
+const THEIRS: f32 = 19.4
+
+const LANE_X: f32 = 120.0
+const LANE_W: f32 = 1680.0
+
+pub struct Reel {
+    p: Page
+    wall: Vec<Wall>
+    /// The ring's picture, and the last frame of the numbers.
+    ring: u32
+    still: u32
+    discs: u32
+    ring_px: Vec<u32>
+    /// The frame that is drawn, and which part of it.
+    frame: u64
+    jx: f32
+    jy: f32
+}
+
+pub fn reel(faces: Vec<ovel.ttf.Face>) -> Reel {
+    Reel { p: page(faces), wall: [], ring: ovel.image.NO_IMAGE, still: ovel.image.NO_IMAGE, discs: ovel.image.NO_IMAGE, ring_px: [], frame: 0u64, jx: 0.5, jy: 0.5 }
+}
+
+fn one(v: f32) -> str {
+    let k = std.f32.max(v * 10.0 + 0.5, 0.0).to_u64()
+    "${k / 10u64}.${k % 10u64}"
+}
+
+/// How long the slower one has run, in seconds of the film.
+fn ran(t: f32) -> f32 { std.f32.clamp(t - GO, 0.0, THEIRS) }
+
+/// Draw the moment `t`.
+pub fn Reel.draw(mut r: Reel, t: f32) {
+    if t < 2.0 { r.open(t) }
+    else if t < 6.0 { r.start(t) }
+    else if t < 10.0 { r.numbers(t) }
+    else if t < 13.0 { r.only(t) }
+    else if t < 17.0 { r.scale(t) }
+    else if t < 19.0 { r.memory(t) }
+    else if t < 20.0 { r.bytes(t) }
+    else if t < 22.0 { r.nothing(t) }
+    else if t < 24.0 { r.finish(t) }
+    else { r.name(t) }
+}
+
+/// The race goes on at the foot of every shot.
+fn Reel.strip(mut r: Reel, t: f32, ink: u32, fill: u32, shown: f32) {
+    let y: f32 = 1012.0
+    let k = ran(t) / THEIRS
+    r.p.block(Rect { x: LANE_X, y, w: LANE_W, h: 10.0 }, 5.0, alpha(ink, 0.18 * shown))
+    r.p.block(Rect { x: LANE_X, y, w: std.f32.max(LANE_W * k, 10.0), h: 10.0 }, 5.0, alpha(fill, shown))
+    r.p.word("pkg/ui, still on that one color", LANE_X, y - 22.0, Set { size: 34.0, color: alpha(ink, 0.75 * shown), face: 1u64, track: -0.01 })
+    r.p.word("${one(ran(t))} µs", LANE_X + LANE_W, y - 22.0, Set { size: 34.0, color: alpha(ink, 0.75 * shown), face: 1u64, track: -0.01, align: RIGHT })
+}
+
+/// The ring over the whole frame, with `gate` seen through its hole.
+fn Reel.hoop(mut r: Reel, st: Stand, tall: f32, gate: u32) {
+    ring(st, W.to_u32(), H.to_u32(), tall, r.jx, r.jy, gate, mut r.ring_px)
+    let px = r.ring_px.clone()
+    r.ring = r.p.renew(r.ring, W.to_u32(), H.to_u32(), px)
+    let _ = r.p.picture(r.ring, ALL)
+}
+
+// ── 0 to 2: how fast? ────────────────────────────────────────────────────────
+
+fn Reel.open(mut r: Reel, t: f32) {
+    r.p.begin(NIGHT)
+    // From a close look at the lacquer back to the whole letter, then through it.
+    let back = out(part(t, 0.0, 1.0))
+    let dive = into(part(t, 1.45, 0.55))
+    let say = out(part(t, 0.5, 0.45))
+    let gone = into(part(t, 1.5, 0.3))
+    r.p.word("How", mix(606.0, 670.0, 1.0 - say) - 700.0 * gone, 622.0, Set { size: 232.0, align: RIGHT, color: alpha(WHITE, say) })
+    r.p.word("fast?", mix(1300.0, 1236.0, 1.0 - say) + 700.0 * gone, 622.0, Set { size: 232.0, color: alpha(WHITE, say) })
+    let spin = (1.0 - out(part(t, 0.0, 1.35))) * -5.2 + 0.42 * (1.0 - ease(part(t, 1.1, 0.7)))
+    let tall = mix(mix(2500.0, 850.0, back), 12000.0, dive * dive)
+    let st = Stand { yaw: spin, pitch: mix(0.75, -0.16, back) * (1.0 - ease(part(t, 1.2, 0.6))), roll: 0.25 * (1.0 - back), lamps: 0.06 - 0.09 * t, gate: out(part(t, 1.4, 0.12)), x: 0.0, y: mix(420.0, 0.0, back) }
+    r.hoop(st, tall, PAPER)
+}
+
+// ── 2 to 6: one color ────────────────────────────────────────────────────────
+
+const TOP_LANE: f32 = 560.0
+const LOW_LANE: f32 = 800.0
+const LANE_H: f32 = 132.0
+
+fn Reel.lane(mut r: Reel, y: f32, name: str, note: str, fill: f32, color: u32, shown: f32, jolt: f32) {
+    let x = LANE_X - 160.0 * (1.0 - shown)
+    r.p.word(name, x, y - 26.0, Set { size: 58.0, color: alpha(INK, shown) })
+    r.p.word(note, LANE_X + LANE_W, y - 26.0, Set { size: 58.0, color: alpha(if fill >= 1.0 { color } else { GREY }, shown), align: RIGHT })
+    r.p.block(Rect { x: LANE_X, y, w: LANE_W * shown, h: LANE_H }, 22.0, 0xDCDCE2FFu32)
+    // A lane that is full gives a jolt.
+    if fill > 0.0 { r.p.block(Rect { x: LANE_X - 0.5 * jolt, y: y - 0.5 * jolt, w: std.f32.max(LANE_W * fill, 44.0) + jolt, h: LANE_H + jolt }, 22.0 + 0.3 * jolt, color) }
+}
+
+/// How much larger something is, `t` seconds after it was hit.
+fn shock(t: f32) -> f32 { if t <= 0.0 { 0.0 } else { 44.0 * (-9.0 * t).exp() * (26.0 * t).cos() } }
+
+fn Reel.lanes(mut r: Reel, t: f32, a: f32, b: f32) {
+    let ours = clamp01((t - GO) / OURS)
+    let theirs = ran(t) / THEIRS
+    r.lane(TOP_LANE, "Ovel", "${one(std.f32.clamp(t - GO, 0.0, OURS))} µs", ours, RED, a, shock(t - GO - OURS))
+    r.lane(LOW_LANE, "pkg/ui", "${one(ran(t))} µs", theirs, INK, b, shock(t - GO - THEIRS))
+    // A tick for each microsecond.
+    for i in 0..=19u64 {
+        let k = out(part(t, 2.9 + 0.02 * i.to_f32(), 0.25))
+        let x = LANE_X + 11.0 + (LANE_W - 22.0) * i.to_f32() / THEIRS
+        r.p.block(Rect { x: x - 1.5, y: LOW_LANE + LANE_H + 14.0, w: 3.0, h: (if i % 5u64 == 0u64 { 26.0 } else { 14.0 }) * k }, 0.0, 0xA9A9B4FFu32)
+    }
+}
+
+/// A headline that comes up from behind a line and leaves the same way.
+fn Reel.head(mut r: Reel, s: str, x: f32, base: f32, size: f32, color: u32, t: f32, from: f32, to: f32) {
+    let up = out(part(t, from, 0.4))
+    let off = into(part(t, to - 0.22, 0.22))
+    if t < from || t >= to { return }
+    let clip = Rect { x: 0.0, y: base - 0.80 * size, w: W, h: 1.06 * size }
+    r.p.word(s, x, base + size * 1.05 * (1.0 - up) - size * 1.1 * off, Set { size, color, clip, track: -0.035 })
+}
+
+fn Reel.start(mut r: Reel, t: f32) {
+    r.p.begin(PAPER)
+    r.head("Change one color.", LANE_X, 330.0, 204.0, INK, t, 2.05, 4.0)
+    r.head("Done.", LANE_X, 330.0, 204.0, RED, t, 4.2, 9.0)
+    r.head("Still going.", LANE_X + 610.0, 330.0, 204.0, INK, t, 5.0, 9.0)
+    let (a, b) = (out(part(t, 2.5, 0.5)), out(part(t, 2.75, 0.5)))
+    r.lanes(t, a, b)
+    r.p.word("1 µs = 1 second", LANE_X + LANE_W, 1030.0, Set { size: 58.0, color: alpha(INK, out(part(t, 3.1, 0.4))), align: RIGHT, track: 0.0 })
+    // The red takes the frame.
+    let k = into(part(t, 5.62, 0.38))
+    if k > 0.0 {
+        r.p.block(Rect { x: LANE_X * (1.0 - k), y: TOP_LANE * (1.0 - k), w: mix(LANE_W, W, k), h: mix(LANE_H, H, k) }, 22.0 * (1.0 - k), RED)
+        r.strip(t, WHITE, WHITE, clamp01(2.0 * k - 1.0))
+    }
+}
+
+// ── 6 to 10: how many times ──────────────────────────────────────────────────
+
+/// What is done, how many times faster, and the size that fills the frame.
+const TIMES: [(str, str, f32); 4] = [
+    ("Change a row's text", "48×", 765.0),
+    ("Append a row", "95.5×", 640.0),
+    ("Change a row's color", "97×", 765.0),
+    ("Scroll 2 px", "102×", 720.0),
+]
+
+fn Reel.numbers(mut r: Reel, t: f32) {
+    r.p.begin(RED)
+    let base: f32 = 780.0
+    let clip = Rect { x: 0.0, y: 150.0, w: W, h: 690.0 }
+    for i in 0..TIMES.len() {
+        let (what, times, size) = TIMES[i]
+        let at = 6.0 + i.to_f32()
+        if t < at - 0.12 || t > at + 1.2 { continue }
+        let track: f32 = -0.05
+        let whole = r.p.wide(times, size, track)
+        // Digit by digit, as a counter's wheels.
+        let x = 0.5 * (W - whole)
+        let n: u64 = 0u64
+        for (_, lo, hi) in signs(times) {
+            let s = times[lo..hi].clone()
+            let come = 1.0 - spring(t - at + 0.10 - 0.035 * n.to_f32(), 17.0, 0.86)
+            let leave = if i + 1u64 < TIMES.len() { into(part(t, at + 0.80 + 0.03 * n.to_f32(), 0.2)) } else { 0.0 }
+            let y = base + 760.0 * come - 780.0 * leave
+            if come < 0.999 { r.p.word(s, x, y, Set { size, clip, track }) }
+            x = x + r.p.wide(s, size, track) + track * size
+            n = n + 1u64
+        }
+        let up = out(part(t, at, 0.3)) * (1.0 - (if i + 1u64 < TIMES.len() { part(t, at + 0.88, 0.1) } else { 0.0 }))
+        r.p.word(what, LANE_X, 128.0, Set { size: 76.0, color: alpha(WHITE, up) })
+    }
+    r.p.word("faster than pkg/ui", LANE_X + LANE_W, 128.0, Set { size: 76.0, align: RIGHT, color: alpha(WHITE, 0.62) })
+    r.strip(t, WHITE, WHITE, 1.0)
+}
+
+// ── 10 to 13: only what changed ──────────────────────────────────────────────
+
+const ACROSS: i32 = 7
+const DOWN: i32 = 5
+
+fn Reel.only(mut r: Reel, t: f32) {
+    if r.wall.is_empty() { r.wall.push(wall()) }
+    if r.still == ovel.image.NO_IMAGE {
+        // The last frame of the numbers is one of the pictures on the wall.
+        r.numbers(9.99)
+        r.p.end()
+        let px = r.p.h.fb.pixels.clone()
+        r.still = r.p.renew(r.still, W.to_u32(), H.to_u32(), px)
+    }
+    r.wall[0u64].show(mut r.p)
+    r.p.begin(NIGHT)
+    let back = ease(part(t, 9.86, 1.05))
+    let fall = into(part(t, 12.42, 0.58))
+    // The camera: over the middle, back and to the side, and then far away.
+    let near = std.f32.exp(mix((W / TILE_W.to_f32()).ln(), (1.02f32).ln(), back) + mix(0.0, -0.75, fall))
+    let lean = back * (1.0 - ease(part(t, 12.3, 0.6)))
+    let (tx, ty, tz) = (40.0 * lean, 16.0 * lean, -16.0 * lean)
+    let slide = part(t, 10.2, 2.8)
+    let (cx, cy) = (mix(0.0, 210.0, slide * lean), mix(0.0, -80.0, slide * lean))
+    let (gx, gy) = (TILE_W.to_f32() + 26.0, TILE_H.to_f32() + 26.0)
+    let (sz, cz) = ((tz * 0.0174533).sin(), (tz * 0.0174533).cos())
+    let (sx, cxx) = ((tx * 0.0174533).sin(), (tx * 0.0174533).cos())
+    let (sy, cyy) = ((ty * 0.0174533).sin(), (ty * 0.0174533).cos())
+    let n: u64 = 0u64
+    let list: Vec<(u32, ovel.depth.Pose)> = []
+    for row in 0..DOWN {
+        for col in 0..ACROSS {
+            let mid = row == DOWN / 2i32 && col == ACROSS / 2i32
+            let image = if mid { r.still } else {
+                let k = n
+                n = n + 1u64
+                if k >= r.wall[0u64].tiles.len() { continue }
+                r.wall[0u64].tiles[k].image
+            }
+            let (a, b) = ((col - ACROSS / 2i32).to_f32() * gx + cx, (row - DOWN / 2i32).to_f32() * gy + cy)
+            // On the wall, turned as the wall is, about the middle of the frame.
+            let (u, q) = ((a * cz - b * sz) * near, (a * sz + b * cz) * near)
+            let (dx, dy) = (u * cyy, q * cxx + u * sy * sx)
+            let z = q * sx - u * sy * cxx
+            if mid && t >= 12.62 { continue }
+            // The others leave first, and the red one stays.
+            let away = if mid { 1.0 } else { 1.0 - part(t, 12.62 + 0.012 * (std.f32.abs(a) + std.f32.abs(b)) / 100.0, 0.12) }
+            if away <= 0.0 { continue }
+            list.push((image, ovel.depth.Pose { turn_x: tx, turn_y: ty, turn_z: tz, scale: near * (0.6 + 0.4 * away), dx: dx / ZOOM, dy: dy / ZOOM, z: z / ZOOM, eye: 1100.0, order: z, veil: if mid { alpha(RED, part(t, 12.42, 0.18)) } else { alpha(NIGHT, 1.0 - away) } }))
+        }
+    }
+    for (image, pose) in list {
+        let mid = image == r.still
+        // The middle one is seen from near, so it needs all its pixels.
+        let big = mid && near > 1.6
+        let (w, h) = if big { (W, H) } else { (TILE_W.to_f32(), TILE_H.to_f32()) }
+        let id = r.p.picture(image, Rect { x: 0.5 * (W - w), y: 0.5 * (H - h), w, h })
+        r.p.h.tree.set_fit(id, ovel.image.FIT_COVER)
+        r.p.h.tree.set_radius(id, if big { 7.0 * back * W / TILE_W.to_f32() } else { 7.0 })
+        r.p.h.tree.set_pose(id, if big { ovel.depth.Pose { scale: pose.scale * TILE_W.to_f32() / W, ..pose } } else { pose })
+    }
+    // What the wall ends in: the dot of the next shot.
+    let dot = ease(part(t, 12.62, 0.38))
+    if dot > 0.0 {
+        let (w, h) = (mix(TILE_W.to_f32() * near, 2.0 * DOT, dot), mix(TILE_H.to_f32() * near, 2.0 * DOT, dot))
+        r.p.disc(mix(960.0, SPOT_X, dot), 540.0, 0.5 * w, 0.5 * h, dot, RED)
+    }
+    let shade = part(t, 10.75, 0.3) * (1.0 - part(t, 12.4, 0.2))
+    r.p.shade(Rect { x: -260.0, y: 420.0, w: W + 520.0, h: 1000.0 }, 250.0, alpha(NIGHT, 0.86 * shade))
+    r.head("It redraws what changed.", LANE_X, 740.0, 150.0, WHITE, t, 10.75, 12.5)
+    r.head("Nothing else.", LANE_X, 890.0, 150.0, RED, t, 11.5, 12.5)
+    r.strip(t, WHITE, WHITE, part(t, 10.55, 0.25))
+}
+
+// ── 13 to 17: to scale ───────────────────────────────────────────────────────
+
+const SPOT_X: f32 = 1320.0
+const DOT: f32 = 250.0
+
+/// A shape between a box with small corners (`k` 0) and an oval (1).
+fn Page.disc(mut p: Page, x: f32, y: f32, a: f32, b: f32, k: f32, color: u32) {
+    let pts: Vec<(f32, f32)> = []
+    let round = mix(14.0, std.f32.min(a, b), k)
+    let (w, h) = (a - round, b - round)
+    for i in 0..160u64 {
+        // Anticlockwise on the screen.
+        let q = -(i.to_f32() + 0.5) / 160.0 * 6.2831855
+        let (s, c) = (q.sin(), q.cos())
+        pts.push((x + (if c > 0.0 { w } else { -w }) + round * c, y + (if s > 0.0 { h } else { -h }) + round * s))
+    }
+    p.shape_of(pts, color)
+}
+
+/// Who, their time for the same frame as a multiple of Ovel's, and their disc.
+const OTHERS: [(str, f32, u32); 5] = [
+    ("Clay, iced", 36.5, 0x0B0B0CFFu32),
+    ("Dear ImGui", 42.9, 0x212127FFu32),
+    ("egui", 147.6, 0x393942FFu32),
+    ("Masonry", 177.6, 0x565661FFu32),
+    ("GPUI", 670.6, 0xF1F1F4FFu32),
+]
+
+/// How many pixels a unit takes: the camera goes back three times.
+fn camera(t: f32) -> f32 {
+    let last: f32 = 0.62
+    let steps = [(13.30f32, 0.78f32, 250.0f32, 9.4f32), (14.46, 0.62, 9.4, 2.32), (15.46, 0.62, 2.32, last)]
+    let z: f32 = 250.0
+    for (at, long, a, b) in steps { if t >= at { z = std.f32.exp(mix(a.ln(), b.ln(), ease(part(t, at, long)))) } }
+    z
+}
+
+fn Reel.scale(mut r: Reel, t: f32) {
+    let z = camera(t)
+    r.p.begin(NIGHT)
+    // Six discs with one middle, painted from the largest.
+    let px = Vec.with_capacity<u32>((W * H).to_u64())
+    let radii: Vec<(f32, u32)> = []
+    for (_, k, c) in OTHERS { radii.push((k * z, c)) }
+    for y in 0..H.to_u64() {
+        let dy = y.to_f32() + r.jy - 540.0
+        for x in 0..W.to_u64() {
+            let dx = x.to_f32() + r.jx - SPOT_X
+            let far = std.f32.sqrt(dx * dx + dy * dy)
+            let c = NIGHT
+            if far < z - 0.5 { c = RED } else {
+                let done = false
+                for (q, ink) in radii {
+                    if far < q + 0.5 {
+                        c = if far > q - 0.5 && !done { ink } else { ink }
+                        break
+                    }
+                }
+            }
+            px.push(c)
+        }
+    }
+    r.discs = r.p.renew(r.discs, W.to_u32(), H.to_u32(), px)
+    let _ = r.p.picture(r.discs, ALL)
+    // Under the words lies one of the discs, or the night.
+    let far = SPOT_X - 460.0
+    let under = NIGHT
+    for (q, c) in radii { if far < q { under = c; break } }
+    let ink = if under == PAPER { INK } else { WHITE }
+
+    // Ovel is one unit wide each way.
+    let own = 1.0 - part(t, 13.36, 0.2)
+    if own > 0.0 {
+        let k = z / DOT * mix(0.8, 1.0, spring(t - 12.95, 20.0, 0.6))
+        r.p.word("Ovel", SPOT_X, 540.0 + 44.0 * k, Set { size: 150.0 * k, align: MIDDLE, color: alpha(WHITE, own) })
+    }
+    r.p.word("Radius = time for one color", LANE_X, 150.0, Set { size: 60.0, color: alpha(ink, out(part(t, 13.0, 0.3))), track: -0.03 })
+    // How many of Ovel's radii the camera has reached.
+    let marks = [(13.82f32, 0u64, 1u64), (14.86, 2u64, 3u64), (15.84, 4u64, 4u64)]
+    for i in 0..marks.len() {
+        let (at, lo, hi) = marks[i]
+        let to = if i + 1u64 < marks.len() { marks[i + 1u64].0 } else { 17.5 }
+        if t < at || t >= to { continue }
+        for j in lo..=hi {
+            let (name, times, _) = OTHERS[j]
+            let wait = 0.08 * (j - lo).to_f32()
+            // They are gone before the edge of the next disc comes by.
+            let v0 = out(part(t, at + wait, 0.34)) * (if i + 1u64 < marks.len() { 1.0 - part(t, to - 0.44, 0.12) } else { 1.0 })
+            if v0 <= 0.0 { continue }
+            let v1 = out(part(t, at + wait, 0.34))
+            let shown = times * mix(0.35, 1.0, v1)
+            let size: f32 = if lo == hi { 226.0 } else { 176.0 }
+            let base = if lo == hi { 560.0 } else { 380.0 + 330.0 * (j - lo).to_f32() }
+            let lift = 60.0 * (1.0 - v1)
+            r.p.word("${one(if v1 >= 1.0 { times } else { shown })}×", LANE_X, base + lift, Set { size, color: alpha(ink, v0), track: -0.045 })
+            r.p.word(name, LANE_X, base + (if lo == hi { 110.0 } else { 78.0 }) + lift, Set { size: if lo == hi { 90.0 } else { 62.0 }, color: alpha(ink, 0.72 * v0), track: -0.03 })
+        }
+    }
+    // Where Ovel is now.
+    let find = out(part(t, 16.2, 0.3))
+    if find > 0.0 {
+        let (x, y) = (SPOT_X + 5.0, 535.0f32)
+        r.p.bar(x, y, x + 330.0 * find, y - 330.0 * find, 5.0, RED)
+        r.p.word("Ovel", SPOT_X + 352.0, 540.0 - 330.0, Set { size: 92.0, color: alpha(RED, part(t, 16.35, 0.12)) })
+    }
+    r.strip(t, ink, ink, 1.0)
+}
+
+// ── 17 to 19: memory ─────────────────────────────────────────────────────────
+
+const COLS: u64 = 26
+const ROWS: u64 = 9
+
+fn Reel.memory(mut r: Reel, t: f32) {
+    r.p.begin(PAPER)
+    let pitch = LANE_W / COLS.to_f32()
+    let side = pitch - 9.0
+    let top: f32 = 84.0
+    let fold = ease(part(t, 17.38, 0.42))
+    // 21,111 KB is 234.6 times 90 KB: that many tiles, a wave from the first.
+    for y in 0..ROWS {
+        for x in 0..COLS {
+            if x == 0u64 && y == 0u64 { continue }
+            let far = std.f32.sqrt((x * x).to_f32() + (y * y).to_f32() * 2.0)
+            let k = spring(t - 17.60 - 0.021 * far, 26.0, 0.62)
+            if k <= 0.0 { continue }
+            let s = side * k
+            let (cx, cy) = (LANE_X + (x.to_f32() + 0.5) * pitch - 4.5, top + (y.to_f32() + 0.5) * pitch)
+            r.p.block(Rect { x: cx - 0.5 * s, y: cy - 0.5 * s, w: s, h: s }, 9.0, INK)
+        }
+    }
+    let big = mix(640.0, side, fold) * mix(0.86, 1.0, spring(t - 16.96, 18.0, 0.6))
+    let (cx, cy) = (mix(LANE_X + 320.0, LANE_X + 0.5 * pitch - 4.5, fold), mix(480.0, top + 0.5 * pitch, fold))
+    r.p.block(Rect { x: cx - 0.5 * big, y: cy - 0.5 * big, w: big, h: big }, mix(56.0, 9.0, fold), RED)
+    let first = 1.0 - part(t, 17.36, 0.1)
+    r.p.word("90 KB", cx, cy + 56.0, Set { size: 160.0, align: MIDDLE, color: alpha(WHITE, first) })
+    r.p.word("to the", LANE_X + 730.0, 450.0, Set { size: 190.0, color: alpha(INK, first), track: -0.035 })
+    r.p.word("first frame", LANE_X + 730.0, 640.0, Set { size: 190.0, color: alpha(INK, first), track: -0.035 })
+    let say = out(part(t, 17.5, 0.35))
+    let them = out(part(t, 17.86, 0.35))
+    r.p.word("Ovel 90 KB", LANE_X, 860.0 + 60.0 * (1.0 - say), Set { size: 136.0, color: alpha(RED, say), track: -0.04 })
+    r.p.word("pkg/ui 21,111 KB", LANE_X + LANE_W, 860.0 + 60.0 * (1.0 - them), Set { size: 136.0, align: RIGHT, color: alpha(INK, them), track: -0.04 })
+    r.strip(t, INK, INK, 1.0)
+}
+
+// ── 19 to 20: a node ─────────────────────────────────────────────────────────
+
+/// The 46 bytes of a node: its parent, its kind and flags, its layer, its
+/// place and size, its two colors, its radius, its light and font, its
+/// opacity, and its text.
+const PARTS: [u64; 9] = [4, 2, 2, 16, 8, 4, 2, 4, 4]
+
+fn Reel.bytes(mut r: Reel, t: f32) {
+    r.p.begin(RED)
+    let gap: f32 = 18.0
+    let pitch = (LANE_W - 8.0 * gap) / 46.0
+    let (x, n) = (LANE_X, 0u64)
+    for i in 0..PARTS.len() {
+        let count = PARTS[i]
+        let from = x
+        for _ in 0..count {
+            let k = spring(t - 18.98 - 0.0065 * n.to_f32(), 24.0, 0.6)
+            let h = 210.0 * k
+            r.p.block(Rect { x, y: 330.0 - 0.5 * h, w: pitch - 5.0, h }, 7.0, WHITE)
+            x = x + pitch
+            n = n + 1u64
+        }
+        r.p.word("$count", 0.5 * (from + x - 5.0), 492.0, Set { size: 44.0, align: MIDDLE, color: alpha(WHITE, 0.8 * part(t, 19.12 + 0.02 * i.to_f32(), 0.12)) })
+        x = x + gap
+    }
+    let up = spring(t - 19.02, 20.0, 0.8)
+    r.p.word("46 bytes a node", LANE_X - 8.0, 790.0 + 240.0 * (1.0 - up), Set { size: 238.0, track: -0.045, clip: Rect { x: 0.0, y: 560.0, w: W, h: 330.0 } })
+    r.strip(t, WHITE, WHITE, 1.0)
+}
+
+// ── 20 to 22: nothing ────────────────────────────────────────────────────────
+
+fn Reel.nothing(mut r: Reel, t: f32) {
+    r.p.begin(NIGHT)
+    let u = t - 20.0
+    r.hoop(Stand { yaw: -0.62 + 0.44 * ease(part(t, 20.0, 2.0)), pitch: 0.10, lamps: -0.16 + 0.10 * u, x: -470.0, y: -40.0, light: 0.25 + 0.75 * out(part(t, 20.0, 0.7)) }, 960.0, NIGHT)
+    let a = out(part(t, 20.5, 0.5))
+    r.p.word("allocations", 950.0, 540.0, Set { size: 158.0, color: alpha(WHITE, a), track: -0.04 })
+    r.p.word("on a warm frame", 956.0, 640.0, Set { size: 76.0, color: alpha(WHITE, 0.6 * out(part(t, 20.75, 0.5))), track: -0.03 })
+    r.strip(t, WHITE, WHITE, 1.0)
+}
+
+// ── 22 to 24: the other one is there ─────────────────────────────────────────
+
+fn Reel.finish(mut r: Reel, t: f32) {
+    r.p.begin(PAPER)
+    r.head("Almost there…", LANE_X, 330.0, 204.0, INK, t, 21.8, 23.4)
+    r.head("There.", LANE_X, 330.0, 204.0, INK, t, 23.4, 26.0)
+    r.lanes(t, 1.0, 1.0)
+}
+
+// ── 24 to 28: the name ───────────────────────────────────────────────────────
+
+fn Reel.name(mut r: Reel, t: f32) {
+    r.p.begin(NIGHT)
+    // The letters of the logo, 440 pixels high.
+    let size: f32 = 440.0 / 0.727
+    let k = size / 2048.0
+    let x0 = 0.5 * (W - 5229.0 * k)
+    let base: f32 = 668.0
+    let come = out(part(t, 24.0, 0.7))
+    // The O of the font reaches from 52 to 1477 and from -24 to 1514.
+    let (ox, oy) = (x0 + (764.5 - 52.0) * k, base - 745.0 * k)
+    let st = Stand { yaw: 3.6 * (1.0 - come) + 0.22 * (0.9 * (t - 24.0)).sin() * come, pitch: 0.5 * (1.0 - come) + 0.03, lamps: 0.02 + 0.05 * (t - 24.0), x: ox - 0.5 * W, y: oy - 0.5 * H }
+    r.hoop(st, mix(2400.0, 2000.0 * k * 0.955, come), NIGHT)
+    let letters = [("V", 1494.0f32), ("E", 2903.0), ("L", 4131.0)]
+    for i in 0..letters.len() {
+        let (s, at) = letters[i]
+        let up = 1.0 - spring(t - 24.28 - 0.07 * i.to_f32(), 15.0, 0.75)
+        if up >= 0.999 { continue }
+        r.p.word(s, x0 + (at - 52.0) * k, base + 560.0 * up, Set { size, track: 0.0, clip: Rect { x: 0.0, y: base - 470.0, w: W, h: 480.0 } })
+    }
+    let a = out(part(t, 25.0, 0.45))
+    r.p.word("UI for Blood.", x0, 820.0 + 40.0 * (1.0 - a), Set { size: 88.0, color: alpha(WHITE, a), track: -0.035 })
+    let b = out(part(t, 25.5, 0.45))
+    r.p.word("Ovel drew every frame of this film.", x0, 910.0 + 40.0 * (1.0 - b), Set { size: 50.0, color: alpha(WHITE, 0.62 * b), track: -0.02, face: 1u64 })
+    r.p.word("github.com/og-response/Ovel", x0 + 5229.0 * k, 820.0 + 40.0 * (1.0 - a), Set { size: 50.0, align: RIGHT, color: alpha(WHITE, 0.62 * a), track: -0.02, face: 1u64 })
+}

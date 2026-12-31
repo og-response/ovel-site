@@ -1,0 +1,334 @@
+/// What a shot draws with: a page of Ovel nodes that is said again for each
+/// frame. Lengths here are in pixels of a 1920 x 1080 frame. Letters are
+/// shapes made from the font's outlines, so they stay sharp at any size and
+/// move by parts of a pixel.
+namespace ovel_fast
+
+pub const W: f32 = 1920.0
+pub const H: f32 = 1080.0
+/// Pixels a unit of the tree.
+const ZOOM: f32 = 2.0
+
+pub const NIGHT: u32 = 0x0B0B0CFFu32
+pub const PAPER: u32 = 0xF1F1F4FFu32
+pub const INK: u32 = 0x131316FFu32
+pub const RED: u32 = 0xE5243BFFu32
+pub const WHITE: u32 = 0xFFFFFFFFu32
+pub const GREY: u32 = 0x7A7A86FFu32
+
+pub const LEFT: f32 = 0.0
+pub const MIDDLE: f32 = 0.5
+pub const RIGHT: f32 = 1.0
+
+@derive(Copy)
+pub struct Rect { x: f32, y: f32, w: f32, h: f32 }
+
+pub const ALL: Rect = Rect { x: 0.0, y: 0.0, w: W, h: H }
+
+/// Where a point of a word goes: `x' = a x + c y + dx`, `y' = b x + d y + dy`.
+@derive(Copy)
+pub struct Form { a: f32 = 1.0, b: f32 = 0.0, c: f32 = 0.0, d: f32 = 1.0, dx: f32 = 0.0, dy: f32 = 0.0 }
+
+pub const STILL: Form = Form { a: 1.0, b: 0.0, c: 0.0, d: 1.0, dx: 0.0, dy: 0.0 }
+
+/// Grow by `k` and turn by `turn` degrees about (`x`, `y`).
+pub fn about(x: f32, y: f32, k: f32, turn: f32) -> Form {
+    let r = turn * 0.017453293
+    let (s, c) = (r.sin() * k, r.cos() * k)
+    Form { a: c, b: s, c: -s, d: c, dx: x - c * x + s * y, dy: y - s * x - c * y }
+}
+
+/// How a word is set.
+@derive(Copy)
+pub struct Set {
+    size: f32 = 100.0
+    color: u32 = WHITE
+    /// Which part of the word is at `x`: 0 its start, 1 its end.
+    align: f32 = 0.0
+    /// More room between letters, in ems.
+    track: f32 = -0.025
+    /// 0 the heavy cut, 1 the lighter one.
+    face: u64 = 0u64
+    form: Form = STILL
+    /// What is outside is cut off.
+    clip: Rect = ALL
+}
+
+pub struct Page {
+    pub h: ovel.host.HeadlessHost
+    faces: Vec<ovel.ttf.Face>
+    nodes: Vec<u32>
+    next: u64
+    shape: ovel.path.Path
+    outline: ovel.ttf.Outline
+    pts: Vec<(f32, f32)>
+    ends: Vec<u64>
+    floor: u32
+}
+
+pub fn page(faces: Vec<ovel.ttf.Face>) -> Page {
+    let spec = ovel.host.WindowSpec { width: W.to_u32(), height: H.to_u32(), clear_rgba: NIGHT, transparent_glass: false }
+    let h = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
+    h.tree.set_zoom(ZOOM)
+    let floor = h.tree.add_node(ovel.core.NO_NODE, ovel.core.KIND_BOX, 0u16, 0.0, 0.0, W / ZOOM, H / ZOOM, NIGHT, 0u32)
+    Page { h: move h, faces: faces.clone(), nodes: Vec.new<u32>(), next: 0u64, shape: ovel.path.Path.new(), outline: ovel.ttf.Outline.new(), pts: Vec.new<(f32, f32)>(), ends: Vec.new<u64>(), floor }
+}
+
+/// Begin a frame on `color`. What is not said again is gone.
+pub fn Page.begin(mut p: Page, color: u32) {
+    p.next = 0u64
+    p.h.tree.set_bg(p.floor, color)
+}
+
+pub fn Page.end(mut p: Page) {
+    for i in p.next..p.nodes.len() { p.h.tree.set_visible(p.nodes[i], false) }
+    let _ = p.h.step_frame(1.0 / 60.0)
+}
+
+/// The next node of kind `kind` in the order of painting, in its place.
+fn Page.node(mut p: Page, kind: u8, r: Rect) -> u32 {
+    while p.next < p.nodes.len() && p.h.tree.kinds[p.nodes[p.next].to_u64()] != kind {
+        p.h.tree.set_visible(p.nodes[p.next], false)
+        p.next = p.next + 1u64
+    }
+    let (x, y, w, h) = (r.x / ZOOM, r.y / ZOOM, r.w / ZOOM, r.h / ZOOM)
+    if p.next == p.nodes.len() {
+        p.nodes.push(p.h.tree.add_node(p.floor, kind, 0u16, x, y, w, h, 0u32, 0u32))
+    }
+    let id = p.nodes[p.next]
+    p.next = p.next + 1u64
+    p.h.tree.set_visible(id, true)
+    let _ = p.h.tree.set_rect(id, x, y, w, h)
+    id
+}
+
+pub fn alpha(c: u32, a: f32) -> u32 { (c & 0xFFFFFF00u32) | ((c & 255u32).to_f32() * clamp01(a) + 0.5).to_u32() }
+
+pub fn blend(a: u32, b: u32, k: f32) -> u32 {
+    let u = clamp01(k)
+    let out: u32 = 0u32
+    for s in [24u32, 16u32, 8u32, 0u32] {
+        let (x, y) = (((a >> s) & 255u32).to_f32(), ((b >> s) & 255u32).to_f32())
+        out = out | ((x + (y - x) * u + 0.5).to_u32() << s)
+    }
+    out
+}
+
+pub fn Page.block(mut p: Page, r: Rect, round: f32, color: u32) {
+    if r.w < 0.5 || r.h < 0.5 || (color & 255u32) == 0u32 { return }
+    let id = p.node(ovel.core.KIND_BOX, r)
+    p.h.tree.set_soft(id, 0.0)
+    p.h.tree.set_radius(id, std.f32.min(round, 0.5 * std.f32.min(r.w, r.h)) / ZOOM)
+    p.h.tree.set_bg(id, color)
+}
+
+/// `block` with edges that fade over `soft` pixels.
+pub fn Page.shade(mut p: Page, r: Rect, soft: f32, color: u32) {
+    if (color & 255u32) == 0u32 { return }
+    let id = p.node(ovel.core.KIND_BOX, r)
+    p.h.tree.set_radius(id, 0.0)
+    p.h.tree.set_soft(id, soft / ZOOM)
+    p.h.tree.set_bg(id, color)
+}
+
+/// A picture of the host's images over `r`.
+pub fn Page.picture(mut p: Page, image: u32, r: Rect) -> u32 {
+    let id = p.node(ovel.core.KIND_IMAGE, r)
+    p.h.tree.set_fg(id, WHITE)
+    p.h.tree.set_image(id, image)
+    id
+}
+
+/// Put new pixels where the picture `old` was, and give its new name.
+pub fn Page.renew(mut p: Page, old: u32, w: u32, h: u32, move px: Vec<u32>) -> u32 {
+    if old != ovel.image.NO_IMAGE { let _ = p.h.draw_list.images.remove(old) }
+    p.h.draw_list.images.add(w, h, px)
+}
+
+// ── Letters ──────────────────────────────────────────────────────────────────
+
+/// The characters of `s`: their codes, and where each begins and ends.
+pub fn signs(s: str) -> Vec<(u32, u64, u64)> {
+    let b: [u8] = s
+    let out: Vec<(u32, u64, u64)> = []
+    let at: u64 = 0u64
+    while at < b.len() {
+        let end = at + 1u64
+        while end < b.len() && (b[end] & 0xC0u8) == 0x80u8 { end = end + 1u64 }
+        out.push((ovel.text.decode_at(b, at), at, end))
+        at = end
+    }
+    out
+}
+
+fn Page.advance(p: Page, face: u64, prev: u32, gid: u32) -> f32 {
+    let f = p.faces[face]
+    (if prev == 0u32 { 0i32 } else { f.kerning(prev, gid) }).to_f32() / 2048.0
+}
+
+/// How wide `s` is at `size`.
+pub fn Page.wide(p: Page, s: str, size: f32, track: f32 = -0.025, face: u64 = 0u64) -> f32 {
+    let (x, prev) = (0.0f32, 0u32)
+    for (code, _, _) in signs(s) {
+        let gid = p.faces[face].glyph_id(code)
+        x = x + p.advance(face, prev, gid) + p.faces[face].advance(gid).to_f32() / 2048.0 + track
+        prev = gid
+    }
+    (x - track) * size
+}
+
+/// A contour of `n` points from `from` on, counted from the back: outlines of a
+/// font go round the other way than shapes here.
+@derive(Copy)
+struct Turn { from: u64, n: u64, x: f32, y: f32, k: f32 }
+
+fn Turn.on(c: Turn, o: ovel.ttf.Outline, i: u64) -> bool { o.pts[c.from + (c.n - 1u64 - i % c.n)].on }
+
+fn Turn.at(c: Turn, o: ovel.ttf.Outline, i: u64) -> (f32, f32) {
+    let q = o.pts[c.from + (c.n - 1u64 - i % c.n)]
+    (c.x + q.x * c.k, c.y - q.y * c.k)
+}
+
+/// The outlines of `s` with its pen at (0, 0), `size` pixels an em, into `pts`.
+fn Page.trace(mut p: Page, s: str, x0: f32, y0: f32, size: f32, track: f32, face: u64, form: Form) {
+    let (pen, prev) = (0.0f32, 0u32)
+    let k = size / 2048.0
+    for (code, _, _) in signs(s) {
+        let gid = p.faces[face].glyph_id(code)
+        pen = pen + p.advance(face, prev, gid) * size
+        prev = gid
+        p.outline.clear()
+        p.faces[face].outline(gid, mut p.outline)
+        let from: u64 = 0u64
+        for e in p.outline.ends {
+            let end = e.to_u64()
+            let n = end - from
+            if n > 2u64 {
+                let c = Turn { from, n, x: x0 + pen, y: y0, k }
+                let start: u64 = 0u64
+                while start < n && !c.on(p.outline, start) { start = start + 1u64 }
+                if start < n {
+                    let last = c.at(p.outline, start)
+                    p.pts.push(put(form, last))
+                    let i: u64 = 1u64
+                    while i <= n {
+                        if c.on(p.outline, start + i) {
+                            last = c.at(p.outline, start + i)
+                            if i < n { p.pts.push(put(form, last)) }
+                            i = i + 1u64
+                            continue
+                        }
+                        let mid = c.at(p.outline, start + i)
+                        let to = c.at(p.outline, start + i + 1u64)
+                        let whole = c.on(p.outline, start + i + 1u64)
+                        if !whole { to = (0.5 * (mid.0 + to.0), 0.5 * (mid.1 + to.1)) }
+                        let bend = std.f32.abs(last.0 - 2.0 * mid.0 + to.0) + std.f32.abs(last.1 - 2.0 * mid.1 + to.1)
+                        let steps = std.num.clamp(std.f32.sqrt(bend * form.scale()).ceil().to_u64() + 1u64, 2u64, 24u64)
+                        for q in 1..=steps {
+                            let u = q.to_f32() / steps.to_f32()
+                            let v = 1.0 - u
+                            p.pts.push(put(form, (v * v * last.0 + 2.0 * u * v * mid.0 + u * u * to.0, v * v * last.1 + 2.0 * u * v * mid.1 + u * u * to.1)))
+                        }
+                        last = to
+                        i = i + (if whole { 2u64 } else { 1u64 })
+                    }
+                    p.ends.push(p.pts.len())
+                }
+            }
+            from = end
+        }
+        pen = pen + (p.faces[face].advance(gid).to_f32() / 2048.0 + track) * size
+    }
+}
+
+fn Form.scale(f: Form) -> f32 { std.f32.sqrt(std.f32.abs(f.a * f.d - f.b * f.c)) }
+
+fn put(f: Form, q: (f32, f32)) -> (f32, f32) { (f.a * q.0 + f.c * q.1 + f.dx, f.b * q.0 + f.d * q.1 + f.dy) }
+
+/// Show what is in `pts` as one shape, cut to `clip`.
+fn Page.show(mut p: Page, clip: Rect, color: u32) {
+    if p.pts.is_empty() || (color & 255u32) == 0u32 {
+        p.pts.clear()
+        p.ends.clear()
+        return
+    }
+    let (x0, y0, x1, y1) = (1000000.0f32, 1000000.0f32, -1000000.0f32, -1000000.0f32)
+    for q in p.pts {
+        x0 = std.f32.min(x0, q.0)
+        y0 = std.f32.min(y0, q.1)
+        x1 = std.f32.max(x1, q.0)
+        y1 = std.f32.max(y1, q.1)
+    }
+    x0 = std.f32.max(std.f32.max(x0.floor() - 2.0, clip.x), 0.0)
+    y0 = std.f32.max(std.f32.max(y0.floor() - 2.0, clip.y), 0.0)
+    x1 = std.f32.min(std.f32.min(x1.ceil() + 2.0, clip.x + clip.w), W)
+    y1 = std.f32.min(std.f32.min(y1.ceil() + 2.0, clip.y + clip.h), H)
+    if x1 - x0 >= 1.0 && y1 - y0 >= 1.0 {
+        p.shape.clear()
+        let from: u64 = 0u64
+        for e in p.ends {
+            for i in from..e {
+                let q = p.pts[i]
+                p.shape.point((q.0 - x0) / ZOOM, (q.1 - y0) / ZOOM)
+            }
+            p.shape.close()
+            from = e
+        }
+        let id = p.node(ovel.core.KIND_PATH, Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+        p.h.tree.set_fg(id, color)
+        p.h.tree.set_path(id, p.shape)
+    }
+    p.pts.clear()
+    p.ends.clear()
+}
+
+/// The word `s` standing on `base`.
+pub fn Page.word(mut p: Page, s: str, x: f32, base: f32, how: Set) {
+    if (how.color & 255u32) == 0u32 || s.is_empty() { return }
+    let from = if how.align == 0.0 { x } else { x - how.align * p.wide(s, how.size, how.track, how.face) }
+    p.trace(s, from, base, how.size, how.track, how.face, how.form)
+    p.show(how.clip, how.color)
+}
+
+/// A shape from points that go round it, in pixels.
+pub fn Page.shape_of(mut p: Page, pts: [(f32, f32)], color: u32) {
+    for q in pts { p.pts.push(q) }
+    p.ends.push(p.pts.len())
+    p.show(ALL, color)
+}
+
+/// A straight line of any thickness.
+pub fn Page.bar(mut p: Page, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color: u32) {
+    let (dx, dy) = (x1 - x0, y1 - y0)
+    let long = std.f32.sqrt(dx * dx + dy * dy)
+    if long < 0.01 { return }
+    let (nx, ny) = (-dy / long * 0.5 * thick, dx / long * 0.5 * thick)
+    p.shape_of([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], color)
+}
+
+// ── Time ─────────────────────────────────────────────────────────────────────
+
+pub fn clamp01(v: f32) -> f32 { if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v } }
+
+/// How far `t` is into `dur` seconds from `at`.
+pub fn part(t: f32, at: f32, dur: f32) -> f32 { clamp01((t - at) / dur) }
+
+pub fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+/// Fast at once and then to rest.
+pub fn out(u: f32) -> f32 {
+    let v = 1.0 - u
+    1.0 - v * v * v * v * v
+}
+
+pub fn into(u: f32) -> f32 { u * u * u * u }
+
+/// Both ends at rest.
+pub fn ease(u: f32) -> f32 { if u < 0.5 { 16.0 * u * u * u * u * u } else { let v = 2.0 - 2.0 * u; 1.0 - 0.5 * v * v * v * v * v } }
+
+/// A spring let go at 0 that comes to rest at 1, a little past it on the way.
+pub fn spring(t: f32, speed: f32, damp: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    let w = speed * std.f32.sqrt(1.0 - damp * damp)
+    1.0 - (-damp * speed * t).exp() * ((w * t).cos() + damp * speed / w * (w * t).sin())
+}

@@ -1,0 +1,122 @@
+/// A wall of the site's live scenes. Each is a host of its own and plays its
+/// script; the wall shows them dim, and in red what each one drew again.
+namespace ovel_fast
+
+/// A scene's picture on the wall, in pixels.
+pub const TILE_W: u64 = 528
+pub const TILE_H: u64 = 306
+
+struct Tile {
+    s: ovel_app.Scene
+    players: Vec<ovel_app.Player>
+    /// How many of the scene's pixels each pixel shows, each way.
+    f: u64
+    /// The dimmed picture, and how lately each pixel was drawn.
+    dim: Vec<u32>
+    heat: Vec<u8>
+    image: u32
+    fresh: bool
+    warm: bool
+}
+
+pub struct Wall { tiles: Vec<Tile> }
+
+/// The scenes, row by row, and how many seconds each has played before the
+/// wall is seen: so that something moves in most of them.
+const CAST: [(str, f32); 34] = [
+    ("switch", 0.2), ("chart", 0.4), ("calendar", 0.6), ("stream-text", 0.4), ("tabs", 0.3), ("dashboard", 0.2), ("slider", 0.5),
+    ("code-editor", 0.6), ("ring-chart", 0.5), ("chat", 0.6), ("waveform", 0.3), ("command-palette", 0.8), ("rolling-number", 0.3), ("tree", 0.5),
+    ("data", 0.0), ("pulse-line", 0.4), ("markdown", 0.3), ("table", 0.6), ("color-panel", 0.6), ("countdown", 0.2),
+    ("select", 0.4), ("virtual-list", 0.5), ("thinking-steps", 0.4), ("checkbox", 0.3), ("time-field", 0.3), ("toolbar", 0.4), ("day-strip", 0.5),
+    ("segmented", 0.3), ("progress", 0.2), ("text-field", 0.6), ("dot-columns", 0.3), ("rating", 0.4), ("menu", 0.5), ("island", 0.3),
+]
+
+pub fn wall() -> Wall {
+    let tiles: Vec<Tile> = []
+    for (name, before) in CAST {
+        if name == "data" { continue }
+        let s = ovel_app.make(name)
+        let players = ovel_app.player(name, s.width().to_f32(), s.height().to_f32())
+        let f = std.num.max(s.pixels_w().to_u64() / TILE_W, 1u64)
+        let _ = s.step()
+        let tile = Tile { s: move s, players: move players, f, dim: Vec.filled<u32>(TILE_W * TILE_H, 0x131316FFu32), heat: Vec.filled<u8>(TILE_W * TILE_H, 0u8), image: ovel.image.NO_IMAGE, fresh: true, warm: true }
+        tile.take(0u64, 0u64, TILE_W, TILE_H, false)
+        for _ in 0..(before * 60.0).to_u64() { tile.play() }
+        for k in 0..tile.heat.len() { tile.heat[k] = 0u8 }
+        tiles.push(move tile)
+    }
+    Wall { tiles: move tiles }
+}
+
+/// Copy the tile's pixels in this rect from the scene, dimmed, and warm them.
+fn Tile.take(mut e: Tile, x0: u64, y0: u64, x1: u64, y1: u64, hot: bool) {
+    let (w, h) = (e.s.pixels_w().to_u64(), e.s.pixels_h().to_u64())
+    let fx = w.to_f32() / TILE_W.to_f32()
+    let fy = h.to_f32() / TILE_H.to_f32()
+    let n: u64 = 3
+    for y in y0..std.num.min(y1, TILE_H) {
+        for x in x0..std.num.min(x1, TILE_W) {
+            let (r, g, b) = (0u32, 0u32, 0u32)
+            for v in 0..n {
+                let sy = std.num.min(((y.to_f32() + (v.to_f32() + 0.5) / n.to_f32()) * fy).to_u64(), h - 1u64)
+                for u in 0..n {
+                    let sx = std.num.min(((x.to_f32() + (u.to_f32() + 0.5) / n.to_f32()) * fx).to_u64(), w - 1u64)
+                    let p = e.s.h.fb.pixels[sy * w + sx]
+                    r = r + (p >> 24u32)
+                    g = g + ((p >> 16u32) & 255u32)
+                    b = b + ((p >> 8u32) & 255u32)
+                }
+            }
+            let at = y * TILE_W + x
+            e.dim[at] = ((r / 9u32) << 24u32) | ((g / 9u32) << 16u32) | ((b / 9u32) << 8u32) | 255u32
+            if hot { e.heat[at] = 255u8 }
+        }
+    }
+    e.fresh = true
+}
+
+/// A sixtieth of a second for the scene.
+fn Tile.play(mut e: Tile) {
+    let dt: f32 = 1.0 / 60.0
+    for k in 0..e.players.len() { let _ = e.players[k].tick(mut e.s, dt) }
+    if e.s.animating() { let _ = e.s.tick(dt) }
+    let cool = false
+    for k in 0..e.heat.len() {
+        let q = e.heat[k]
+        if q > 0u8 {
+            e.heat[k] = if q > 11u8 { q - 11u8 } else { 0u8 }
+            cool = true
+        }
+    }
+    e.warm = cool
+    if !e.s.step() { return }
+    let fx = e.s.pixels_w().to_f32() / TILE_W.to_f32()
+    let fy = e.s.pixels_h().to_f32() / TILE_H.to_f32()
+    let rects: Vec<(u64, u64, u64, u64)> = []
+    for d in e.s.h.damage {
+        rects.push(((d.x0.to_f32() / fx).to_u64(), (d.y0.to_f32() / fy).to_u64(), (d.x1.to_f32() / fx).ceil().to_u64(), (d.y1.to_f32() / fy).ceil().to_u64()))
+    }
+    for q in rects { e.take(q.0, q.1, q.2, q.3, true) }
+}
+
+pub fn Wall.play(mut w: Wall) { for k in 0..w.tiles.len() { w.tiles[k].play() } }
+
+/// Make a picture of every tile that looks different now.
+pub fn Wall.show(mut w: Wall, mut p: Page) {
+    for k in 0..w.tiles.len() {
+        if !w.tiles[k].fresh && !w.tiles[k].warm { continue }
+        let px = Vec.with_capacity<u32>(TILE_W * TILE_H)
+        for i in 0..TILE_W * TILE_H {
+            let c = w.tiles[k].dim[i]
+            let (r, g, b) = (c >> 24u32, (c >> 16u32) & 255u32, (c >> 8u32) & 255u32)
+            let l = (r * 77u32 + g * 150u32 + b * 29u32) >> 8u32
+            let q = w.tiles[k].heat[i].to_u32()
+            // Grey at under half, and where it was drawn again, red in proportion.
+            let (dr, dg, db) = (20u32 + l * 140u32 / 255u32, 20u32 + l * 140u32 / 255u32, 23u32 + l * 146u32 / 255u32)
+            let (hr, hg, hb) = (150u32 + l * 105u32 / 255u32, 22u32 + l * 215u32 / 255u32, 38u32 + l * 200u32 / 255u32)
+            px.push((((dr * (255u32 - q) + hr * q) / 255u32) << 24u32) | (((dg * (255u32 - q) + hg * q) / 255u32) << 16u32) | (((db * (255u32 - q) + hb * q) / 255u32) << 8u32) | 255u32)
+        }
+        w.tiles[k].image = p.renew(w.tiles[k].image, TILE_W.to_u32(), TILE_H.to_u32(), px)
+        w.tiles[k].fresh = false
+    }
+}
