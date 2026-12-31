@@ -1,5 +1,5 @@
-"""Write app/inter.blood and app/mono.blood: the letters of Inter and of JetBrains
-Mono that the scenes use, as tables of numbers.
+"""Write app/inter.blood, app/mono.blood and app/noto.blood: the letters of Inter,
+JetBrains Mono and Noto Sans JP that the scenes use, as tables of numbers.
 
 Needs fontTools. Run it from the repository root: python fonts/embed.py
 """
@@ -12,6 +12,7 @@ CODE_LETTERS = "20-7E,A0-FF,401,410-44F,451,2013,2014,2026"
 
 
 def embed(source, letters, name, about):
+    """`letters` are code points in hex, or None for all that the file has."""
     options = subset.Options()
     options.hinting = False
     options.layout_features = ["kern"]
@@ -20,7 +21,7 @@ def embed(source, letters, name, about):
     options.drop_tables += ["GSUB", "GDEF", "STAT", "post", "OS/2", "gasp"]
     font = TTFont(source, recalcTimestamp=False)
     subsetter = subset.Subsetter(options)
-    subsetter.populate(unicodes=subset.parse_unicodes(letters))
+    subsetter.populate(unicodes=subset.parse_unicodes(letters) if letters else font.getBestCmap())
     subsetter.subset(font)
     out = io.BytesIO()
     font.save(out)
@@ -59,3 +60,6 @@ embed("fonts/Inter-Regular.ttf", LETTERS, "inter", """/// Inter Regular, cut to 
 embed("fonts/JetBrainsMonoNL-Regular.ttf", CODE_LETTERS, "mono", """/// JetBrains Mono NL Regular, cut to the letters of the scenes with code by
 /// fonts/embed.py. Under the SIL Open Font License, see
 /// fonts/JetBrainsMono-OFL.txt.""")
+embed("fonts/NotoSansJP-Regular-scene.ttf", None, "noto", """/// Noto Sans JP Regular, cut to the characters of the text scene by
+/// fonts/japanese.py and fonts/embed.py. Under the SIL Open Font License, see
+/// fonts/NotoSansJP-OFL.txt.""")
