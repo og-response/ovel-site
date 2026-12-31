@@ -123,7 +123,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         let snippet = "let t = ovel.core.Tree.with_capacity(256u64)\nlet theme = ovel.visual.Theme.crimson()\nlet draw_list = ovel.render.DrawList.new()\nlet wrap = ovel.controls.checkbox(mut t, ovel.core.NO_NODE, 0u16, theme, \"Wrap lines\", 16.0, 24.0, true)\n\n// A click flips one node. The next frame rewrites that node's run\n// of instances in place and repaints its box: nothing else.\nlet _ = wrap.on_click(mut t, wrap.box_id)\nlet (_, stats) = t.commit_frame()\nlet written = draw_list.sync(t)"
         v.html(web.Html.trusted(row_open("retained", "retained", "<p>the tree stays between frames. every node owns a fixed <mark>run</mark> of instances in the draw list.</p><p>a change rewrites its run in place; damage is up to 8 rects, and only those pixels are painted again.</p>")))
         v.html(web.Html.trusted(code_block(snippet)))
-        v.html(web.Html.trusted("<ul class='facts'><li><b>idle</b> a frame where nothing changed does no work.</li><li><b>scroll</b> moves a layer's view, not its nodes: 0 instances written inside the encoded band.</li><li><b>groups</b> fade a subtree as one layer, with one instance.</li><li><b>text</b> is one glyph instance per character, wrapped to its box.</li></ul>"))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>idle</b> a frame where nothing changed does no work.</li><li><b>scroll</b> moves a layer's view, not its nodes: 0 instances written inside the encoded band.</li><li><b>groups</b> fade a subtree as one layer, with one instance.</li><li><b>text</b> is one glyph instance per character, wrapped to its box. fallback fonts draw what the font lacks, such as japanese.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
 
         // Blood core
