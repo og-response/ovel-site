@@ -380,3 +380,67 @@ test "a message is sent and answered, and reading back brings older ones" {
     settle(mut s)
     assert s.chats[0u64].is_at_end()
 }
+
+/// What the page writes into the field over the editor.
+fn field(s: ovel_app.Scene) -> str {
+    for t in s.targets() { if t.kind == ovel_app.T_CODE { return t.value.clone() } }
+    ""
+}
+
+test "typing in the editor goes through the page's field, which holds the line up to the caret" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    // A press at the end of line 3: the caret goes behind its last letter.
+    s.press_plane(n, 0.95, (3.0 + 2.5 * s.editors[0u64].pitch) / 150.0)
+    s.release(n)
+    assert s.h.tree.text_str(s.echo) == "Line 3, column 23" && field(s) == "\u{2060}    let threads = 0u64"
+    // A phone sends the new text and no key; a bracket gets its other half.
+    assert s.text(n, "${field(s)}(")
+    assert s.editors[0u64].content().contains("0u64()\n") && field(s).ends_with("0u64(")
+    let shorter = field(s)
+    assert s.text(n, shorter[0u64..shorter.len() - 1u64])
+    assert s.editors[0u64].content().contains("0u64\n")
+    // A new line has the indent of the one above.
+    assert s.key(ovel.input.KEY_ENTER, 0u8) && field(s) == "\u{2060}    "
+    assert s.text(n, "${field(s)}one\ntwo") && s.editors[0u64].content().contains("    one\ntwo\n")
+    // What is typed takes the place of a selection, also when it is the same.
+    assert s.key(ovel.input.KEY_HOME, ovel.input.MOD_SHIFT) && field(s) == "\u{2060}\u{2060}"
+    assert s.text(n, "${field(s)}x") && field(s) == "\u{2060}x"
+    // The guard deleted at a line's start joins it to the one above.
+    assert s.key(ovel.input.KEY_HOME, 0u8) && s.text(n, "") && s.editors[0u64].content().contains("onex\n")
+    for _ in 0..9u64 { let _ = s.key(122u32, ovel.input.MOD_CTRL) }
+    assert s.editors[0u64].content().contains("0u64\n    for id")
+}
+
+test "a second press takes the word, and Tab leaves the editor after Escape" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    s.press_plane(n, 0.18, (3.0 + 2.5 * s.editors[0u64].pitch) / 150.0)
+    s.release(n)
+    assert s.twice()
+    let (lo, hi) = s.editors[0u64].code.selection()
+    assert hi > lo + 2u64
+    assert s.key(ovel.input.KEY_ESCAPE, 0u8) && !s.editors[0u64].leaves
+    assert s.key(ovel.input.KEY_ESCAPE, 0u8) && s.editors[0u64].leaves
+    assert !s.key(ovel.input.KEY_TAB, 0u8)
+}
+
+test "the diff scrolls with a drag, opens a fold with a press and goes through the changes" {
+    let s = ovel_app.make("diff")
+    let n = s.diffs[0u64].view
+    let rows = s.diffs[0u64].rows.len()
+    s.press_plane(n, 0.5, 0.05)
+    s.click(n)
+    assert s.diffs[0u64].rows.len() == rows + 1u64
+    s.press_plane(n, 0.5, 0.5)
+    assert s.drag(n, 0.0, -40.0)
+    let next = s.actions[0u64].node
+    for _ in 0..12u64 {
+        s.click(next)
+        assert s.diffs[0u64].selected
+    }
+    s.click(s.actions[1u64].node)
+    let shown = 0u64
+    for t in s.targets() { if t.kind == ovel_app.T_ROWS { shown = shown + 1u64; assert t.node == s.diffs[1u64].view } }
+    assert shown == 1u64
+}
