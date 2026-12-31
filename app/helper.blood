@@ -34,6 +34,12 @@ pub struct Talk {
     /// knows the place only to within a cell, and this makes a line of it.
     pub to: (f32, f32)
     pub pen: (f32, f32)
+    /// The pane one can drag, and what is on it.
+    pub lens: Vec<u32>
+    pub keys: Vec<ovel.raised.RaisedButton>
+    /// What covers a scene until it is loaded, and how much of it is.
+    pub covers: Vec<ovel.loading.LoadingScreen>
+    pub load: f32
     /// The question, and what is around it.
     pub question: u32
     pub bubble: u32
@@ -50,7 +56,7 @@ pub struct Talk {
 
 pub fn no_talk() -> Talk {
     Talk {
-        asks: [], clip: NONE, thoughts: [], answers: [], again: NONE, balls: [], moods: [], morphs: [], decodes: [], lights: [], trails: [], rings: [], sparks: [], to: (-1.0, 0.0), pen: (-1.0, 0.0)
+        asks: [], clip: NONE, thoughts: [], answers: [], again: NONE, balls: [], moods: [], morphs: [], decodes: [], lights: [], trails: [], rings: [], sparks: [], to: (-1.0, 0.0), pen: (-1.0, 0.0), lens: [], keys: [], covers: [], load: 1.0
         question: NONE, bubble: NONE, since: -1.0, steps: 0u64, took: 0u64, said: 0u64, at: 0u64, time: 0.0
     }
 }
@@ -414,7 +420,17 @@ fn Scene.talk_click(mut s: Scene, n: u32) {
         if n != s.alive.area { s.say("Pressed ${label_of(s, n)}") }
         s.moving = true
     }
+    if s.is_key(n) {
+        s.alive.talk.at = s.alive.talk.at + 1u64
+        let at = s.alive.talk.at
+        s.say(if at == 1u64 { "The map is open" } else { "Opened ${at} times" })
+        s.moving = true
+    }
     if n != s.alive.talk.again { return }
+    for i in 0..s.alive.talk.covers.len() {
+        s.alive.talk.covers[i].set(mut s.h.tree, 0.0)
+        s.alive.talk.load = 0.0
+    }
     s.alive.talk.at = s.alive.talk.at + 1u64
     let at = s.alive.talk.at
     if !s.alive.talk.thoughts.is_empty() || !s.alive.talk.answers.is_empty() { s.begin_talk() }
@@ -442,6 +458,20 @@ fn Scene.write_button(mut s: Scene, b: u32, words: str) {
 fn Scene.talk_key(mut s: Scene, key: u32) -> bool {
     let f = s.h.input.focused
     let done = false
+    for i in 0..s.alive.talk.keys.len() {
+        if s.alive.talk.keys[i].on_key(f, key) {
+            s.talk_click(f)
+            done = true
+        }
+    }
+    if s.is_lens(f) {
+        let dx: f32 = if key == ovel.input.KEY_LEFT { -8.0 } else if key == ovel.input.KEY_RIGHT { 8.0 } else { 0.0 }
+        let dy: f32 = if key == ovel.input.KEY_UP { -8.0 } else if key == ovel.input.KEY_DOWN { 8.0 } else { 0.0 }
+        if dx != 0.0 || dy != 0.0 {
+            s.push_lens(dx, dy)
+            done = true
+        }
+    }
     for i in 0..s.alive.talk.asks.len() {
         let r = s.alive.talk.asks[i].on_key(mut s.h.tree, f, key, 0u8)
         if s.asked(move r) { done = true }
@@ -489,6 +519,8 @@ fn Scene.talk_tick(mut s: Scene, dt: f32) -> bool {
         moves = true
     }
     s.alive.talk.time = s.alive.talk.time + dt
+    if s.load_more(dt) { moves = true }
+    for i in 0..s.alive.talk.keys.len() { if s.alive.talk.keys[i].tick(mut s.h.tree, dt) { moves = true } }
     for i in 0..s.alive.talk.balls.len() {
         // A voice, as a microphone would measure it.
         let t = s.alive.talk.time
@@ -521,4 +553,139 @@ fn Scene.talk_tick(mut s: Scene, dt: f32) -> bool {
 fn Scene.is_ask(s: Scene, n: u32) -> bool {
     for p in s.alive.talk.asks { if p.field.box_id == n { return true } }
     false
+}
+
+// ── Glass, a key and a blind ─────────────────────────────────────────────────
+
+/// Words on a pane of glass, white whatever the theme.
+fn Scene.on_glass(mut s: Scene, pane: u32, face: u64, words: str, x: f32, y: f32, ink: u32) -> u32 {
+    let theme = s.theme
+    let id = ovel.widgets.label_in(mut s.h.tree, pane, 0u16, theme, face, words, x, y).node_id
+    s.h.tree.set_fg(id, ink)
+    id
+}
+
+fn d_glass() -> Scene {
+    let s = blank("glass", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let view = s.h.draw_list.images.add(608u32, 328u32, develop(columns(MORNING, 608u32, 328u32), 608u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 8.0, 8.0, 304.0, 164.0, 8.0)
+    let tall = ovel.widgets.text_height(s.h.tree, 1u64)
+    let place = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, ovel.widgets.face_width(s.h.tree, ovel.core.FONT_STRONG, "Three Peaks") + 27.0, 20.0).node_id
+    s.h.tree.move_to(place, 18.0, 18.0)
+    s.h.tree.set_radius(place, 10.0)
+    let _ = ovel.display.smooth_icon(mut s.h.tree, place, 0u16, ovel.icons.SUN, 24.0, 23.0, 10.0, 0xFFD9A0FFu32)
+    let _ = s.on_glass(place, ovel.core.FONT_STRONG, "Three Peaks", 37.0, 28.0 - 0.5 * tall, 0xFFFFFFFFu32)
+    // The day ahead, at the foot of the picture.
+    let day = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 284.0, 66.0).node_id
+    s.h.tree.move_to(day, 18.0, 96.0)
+    s.h.tree.set_radius(day, 9.0)
+    let _ = s.on_glass(day, ovel.core.FONT_TITLE, "Clear until evening", 28.0, 102.0, 0xFFFFFFFFu32)
+    let _ = s.on_glass(day, ovel.core.FONT_UI, "The path to the hut is open", 28.0, 117.0, 0xFFFFFFB0u32)
+    for i in 0..8u64 {
+        let (x, h) = (150.0 + i.to_f32() * 18.0, 6.0 + 26.0 * [0.25f32, 0.45, 0.7, 0.95, 1.0, 0.75, 0.45, 0.3][i])
+        let bar = s.h.tree.add_node(day, ovel.core.KIND_BOX, 0u16, x, 142.0 - h, 13.0, h, if i == 4u64 { 0xFFD9A0FFu32 } else { 0xFFFFFF38u32 }, theme.text)
+        s.h.tree.set_radius(bar, 3.0)
+        let hour = ["07", "09", "11", "13", "15", "17", "19", "21"][i]
+        let wide = ovel.widgets.text_width(s.h.tree, hour)
+        let _ = s.on_glass(day, ovel.core.FONT_UI, hour, x + 6.5 - 0.5 * wide, 145.0, if i == 4u64 { 0xFFFFFFFFu32 } else { 0xFFFFFFA0u32 })
+    }
+    // sample: glass
+    let pane = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 104.0, 58.0).node_id
+    s.h.tree.move_to(pane, 150.0, 24.0)
+    s.h.tree.set_radius(pane, 12.0)
+    // The fill is its tint, and `set_blur` says how far the blur reaches.
+    s.h.tree.set_bg(pane, 0x20222A48u32)
+    s.h.tree.set_edge(pane, 0xFFFFFF50u32)
+    s.h.tree.set_blur(pane, 8.0)
+    // end
+    let lock = ovel.display.smooth_icon(mut s.h.tree, pane, 0u16, ovel.icons.LOCK, 160.0, 34.0, 11.0, 0xFFFFFFFFu32)
+    let name = s.on_glass(pane, ovel.core.FONT_STRONG, "Hut key", 159.0, 52.0, 0xFFFFFFFFu32)
+    let more = s.on_glass(pane, ovel.core.FONT_UI, "Room 4, two beds", 159.0, 63.0, 0xFFFFFFD0u32)
+    s.alive.talk.lens = [pane, lock, name, more]
+    s.h.tree.set_focusable(pane, true)
+    s.title(pane, "A pane of glass: drag it over the picture")
+    s
+}
+
+fn d_raised_button() -> Scene {
+    let s = near("raised-button")
+    let theme = s.theme
+    s.sheet("Ready when you are", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("It goes down where you press it", 26.0, 38.0)
+    // sample: raised-button
+    let open = ovel.raised.raised_button(mut s.h.tree, NONE, 0u16, theme, "Open the map", 26.0, 62.0)
+    // On a press: open.on_press(tree, node, x, y), and then on_drag and on_release.
+    // end
+    s.title(open.node, "Open the map")
+    s.alive.talk.keys.push(open)
+    s
+}
+
+fn d_loading_screen() -> Scene {
+    let s = blank_at("loading-screen", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let view = s.h.draw_list.images.add(576u32, 324u32, develop(columns(COLD, 576u32, 324u32), 576u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 0.0, 0.0, 240.0, 135.0, 0.0)
+    tag(mut s.h.tree, NONE, 0u16, theme, "The map is here", 10.0, 112.0, false)
+    s.alive.talk.again = s.button("Load again", 180.0, 111.0)
+    // sample: loading-screen
+    let cover = ovel.loading.loading_screen(mut s.h.tree, NONE, 0u16, theme, "Loading the map", 0.0, 0.0, 240.0, 135.0)
+    // As much as is ready, from 0 to 1. At 1 it opens.
+    cover.set(mut s.h.tree, 0.4)
+    // end
+    for _ in 0..40u64 { let _ = cover.tick(mut s.h.tree, 0.02) }
+    s.alive.talk.load = 0.4
+    s.alive.talk.covers.push(cover)
+    s.moving = true
+    s
+}
+
+/// The pane goes along with the pointer, and stays in the picture.
+fn Scene.push_lens(mut s: Scene, dx: f32, dy: f32) {
+    if s.alive.talk.lens.is_empty() { return }
+    let i = s.alive.talk.lens[0u64].to_u64()
+    let x = std.f32.clamp(s.h.tree.x[i] + dx, 12.0, 308.0 - s.h.tree.w[i])
+    let y = std.f32.clamp(s.h.tree.y[i] + dy, 12.0, 168.0 - s.h.tree.h[i])
+    let (ax, ay) = (x - s.h.tree.x[i], y - s.h.tree.y[i])
+    for id in s.alive.talk.lens { s.h.tree.move_to(id, s.h.tree.x[id.to_u64()] + ax, s.h.tree.y[id.to_u64()] + ay) }
+}
+
+fn Scene.talk_press(mut s: Scene, n: u32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    for i in 0..s.alive.talk.keys.len() { if s.alive.talk.keys[i].on_press(s.h.tree, n, x, y) { s.moving = true } }
+}
+
+fn Scene.talk_drag(mut s: Scene, n: u32, dx: f32, dy: f32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    if s.is_lens(n) { s.push_lens(dx, dy) }
+    for i in 0..s.alive.talk.keys.len() {
+        s.alive.talk.keys[i].on_drag(s.h.tree, x, y)
+        s.moving = true
+    }
+}
+
+fn Scene.talk_release(mut s: Scene) {
+    for i in 0..s.alive.talk.keys.len() {
+        s.alive.talk.keys[i].on_release()
+        s.moving = true
+    }
+}
+
+fn Scene.is_lens(s: Scene, n: u32) -> bool { !s.alive.talk.lens.is_empty() && s.alive.talk.lens[0u64] == n }
+
+fn Scene.is_key(s: Scene, n: u32) -> bool {
+    for b in s.alive.talk.keys { if b.node == n { return true } }
+    false
+}
+
+/// The made-up download goes on, in pieces.
+fn Scene.load_more(mut s: Scene, dt: f32) -> bool {
+    if s.alive.talk.covers.is_empty() { return false }
+    if s.alive.talk.load < 1.0 {
+        s.alive.talk.load = s.alive.talk.load + 0.4 * dt
+        let share = std.f32.min((s.alive.talk.load * 7.0).floor() / 7.0, 1.0)
+        if share > s.alive.talk.covers[0u64].share { s.alive.talk.covers[0u64].set(mut s.h.tree, share) }
+    }
+    s.alive.talk.covers[0u64].tick(mut s.h.tree, dt)
 }

@@ -56,6 +56,8 @@ pub const T_HOLD: u8 = 12u8
 /// the exact place of a press.
 pub const T_PAN: u8 = 13u8
 pub const T_SLIDE: u8 = 14u8
+/// A button that goes down where it is pressed.
+pub const T_KEY: u8 = 15u8
 
 @derive(Copy)
 pub struct Action {
@@ -1732,7 +1734,7 @@ pub fn Scene.gone(s: Scene, n: u32) -> Target {
 
 fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     for i in 0..s.inputs.len() {
-        if s.inputs[i].box_id == n { return if s.areas[i] { T_AREA } else { T_TEXT } }
+        if s.inputs[i].box_id == n { return if i < s.areas.len() && s.areas[i] { T_AREA } else { T_TEXT } }
     }
     for i in 0..s.combos.len() { if s.combos[i].field() == n { return T_TEXT } }
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return T_TEXT } }

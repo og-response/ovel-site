@@ -540,6 +540,7 @@ fn Scene.alive_press(mut s: Scene, n: u32) {
     for i in 0..s.alive.drums.len() { if s.alive.drums[i].on_press(s.h.tree, n) { s.moving = true } }
     for i in 0..s.alive.photos.len() { let _ = s.alive.photos[i].on_press(mut s.h.tree, n, x) }
     for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
+    s.talk_press(n)
 }
 
 /// Turn the dial or a level that `n` is to the pointer.
@@ -554,7 +555,7 @@ fn Scene.turn(mut s: Scene, i: u64, n: u32) -> bool {
 
 fn Scene.alive_drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
     let k = s.alive_kind(n)
-    if k != T_HOLD && k != T_PAN && k != T_SLIDE { return false }
+    if k != T_HOLD && k != T_PAN && k != T_SLIDE && k != T_KEY { return false }
     s.hold_x = s.hold_x + dx
     s.hold_y = s.hold_y + dy
     let (x, y) = (s.hold_x, s.hold_y)
@@ -565,6 +566,7 @@ fn Scene.alive_drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
     }
     for i in 0..s.alive.photos.len() { s.alive.photos[i].on_drag(mut s.h.tree, x) }
     for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
+    s.talk_drag(n, dx, dy)
     true
 }
 
@@ -580,6 +582,7 @@ fn Scene.alive_release(mut s: Scene) {
         s.moving = true
     }
     for i in 0..s.alive.photos.len() { s.alive.photos[i].on_drop(mut s.h.tree) }
+    s.talk_release()
 }
 
 fn Scene.alive_wheel(mut s: Scene, n: u32, dy: f32) -> bool {
@@ -633,6 +636,8 @@ fn Scene.alive_kind(s: Scene, n: u32) -> u8 {
     if n == NONE { return T_BUTTON }
     if n == s.alive.area { return T_TRACK }
     if s.is_ask(n) { return T_TEXT }
+    if s.is_lens(n) { return T_SLIDE }
+    if s.is_key(n) { return T_KEY }
     for h in s.alive.holds { if h.node == n { return T_HOLD } }
     for d in s.alive.drums { if d.view == n { return T_PAN } }
     for p in s.alive.photos { if p.node == n { return T_SLIDE } }

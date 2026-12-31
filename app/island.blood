@@ -156,7 +156,7 @@ fn Target.is_code(t: Target) -> bool { t.kind == T_CODE || t.kind == T_ROWS }
 
 /// The grid over it gives the exact place of a press: rows of a line's part,
 /// and across it the way from the edge of the canvas.
-fn Target.by_lines(t: Target) -> bool { t.is_code() || t.kind == T_PAN || t.kind == T_SLIDE }
+fn Target.by_lines(t: Target) -> bool { t.is_code() || t.kind == T_PAN || t.kind == T_SLIDE || t.kind == T_KEY }
 
 /// The middle of cell `k` of a grid, 0 to 1 both ways.
 fn cell_at(k: u32, cols: u32, rows: u32) -> (f32, f32) {
@@ -375,11 +375,11 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     }
     let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else if t.kind == T_PAN { "hit grid lines pan" } else if t.kind == T_SLIDE { "hit grid lines slide" } else if t.kind == T_HOLD { "hit hold" } else { "hit" }
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else if t.kind == T_PAN { "hit grid lines pan" } else if t.kind == T_SLIDE { "hit grid lines slide" } else if t.kind == T_KEY { "hit grid lines key" } else if t.kind == T_HOLD { "hit hold" } else { "hit" }
     // Tab does not stop at a track, where there is nothing to press, nor at
     // the tab of a panel that does not show: the arrow keys go there.
     let stop = if t.kind == T_TRACK || (t.kind == T_GRAB && !t.tab) { web.TabStop.Skip } else if drags { web.TabStop.Yes } else { tab }
-    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else if t.kind == T_HOLD { "button" } else { "" }, label: t.label, tab: stop) { v =>
+    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else if t.kind == T_HOLD || t.kind == T_KEY { "button" } else { "" }, label: t.label, tab: stop) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
         // A drag target's release lands on the layer over the window, so its

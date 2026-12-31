@@ -95,6 +95,9 @@ pub fn script(name: str) -> Vec<str> {
         "morph-text" => "click Go on|wait 1.1|click Go on|wait 1.3|click Go on|wait 0.9|away",
         "pointer-effects" => "at 60 50|at 150 74|tap 196 50|at 120 84|to Weft|wait 0.3|click Selvedge|wait 0.3|click Warp|wait 0.6|at 100 60|away",
         "assistant" => "click Ask|type And for the stairs?|wait 0.2|click Send|wait 6.4|away",
+        "glass" => "at 200 52|drag 90 60|wait 0.2|drag 236 96|wait 0.2|drag 206 52|away",
+        "raised-button" => "at 36 71|wait 0.2|tap 36 71|wait 0.7|tap 88 71|wait 0.9|away",
+        "loading-screen" => "wait 4.2|click Load again|away|wait 3",
         _ => "",
     }
     if steps.is_empty() { return [] }

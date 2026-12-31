@@ -40,6 +40,7 @@ pub fn demos() -> Vec<Demo> {
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
         demo("work-button", "Work button", "Input", "A button that shows how its work goes: an arc while it runs, then a check mark or a cross."),
         demo("hold-button", "Hold button", "Input", "For what can not be undone: hold it until it is full, or press Enter twice."),
+        demo("raised-button", "Raised button", "Input", "It stands out of the page like a key, goes down on the side that is pressed and springs back."),
         demo("drum", "Drum", "Input", "A drum with options, for an hour or a size. It always stops at a whole one."),
         demo("prompt-box", "Prompt box", "Input", "Where one writes to an assistant. It grows with its lines, holds files, and two lights run round it while the assistant works."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
@@ -59,12 +60,14 @@ pub fn demos() -> Vec<Demo> {
         demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
         demo("island", "Island", "Overlay", "A pill that says what goes on, and grows at a press to show more."),
         demo("opening-card", "Opening card", "Overlay", "A card that opens to a page from where it stands, and closes to it again."),
+        demo("loading-screen", "Loading screen", "Overlay", "It covers what is not ready with a wave of tiles, and opens like a blind when all is there."),
         demo("confetti", "Confetti", "Overlay", "For the end of something long. It takes no presses, and has no nodes before the first burst."),
         demo("pointer-effects", "Pointer effects", "Overlay", "A trail behind the pointer, a ring that goes round what can be pressed, and sparks at a click. None of them takes a press."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
         demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
+        demo("glass", "Frosted glass", "Display", "A pane that blurs what is behind it. The blur is made again only when something behind the pane changes."),
         demo("tilt-card", "Tilt card", "Display", "A card that leans to the pointer and catches the light."),
         demo("flip-card", "Flip card", "Display", "A card with two sides. A press, Enter or Space turns it over."),
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
@@ -203,6 +206,9 @@ fn build(slug: str) -> Scene {
     if slug == "before-after" { return d_before_after() }
     if slug == "confetti" { return d_confetti() }
     if slug == "dashboard" { return d_dashboard() }
+    if slug == "glass" { return d_glass() }
+    if slug == "raised-button" { return d_raised_button() }
+    if slug == "loading-screen" { return d_loading_screen() }
     if slug == "prompt-box" { return d_prompt_box() }
     if slug == "thinking-steps" { return d_thinking_steps() }
     if slug == "stream-text" { return d_stream_text() }
