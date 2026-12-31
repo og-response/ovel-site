@@ -50,6 +50,12 @@ pub const T_LIFT: u8 = 9u8
 pub const T_CODE: u8 = 10u8
 /// Rows that a drag scrolls and a press selects.
 pub const T_ROWS: u8 = 11u8
+/// A button that has to be held.
+pub const T_HOLD: u8 = 12u8
+/// A part that a drag moves up and down, and one it moves any way. Both need
+/// the exact place of a press.
+pub const T_PAN: u8 = 13u8
+pub const T_SLIDE: u8 = 14u8
 
 @derive(Copy)
 pub struct Action {
@@ -119,6 +125,9 @@ pub struct Scene {
     pub trees: Vec<ovel.surfaces.TreeView>
     pub scrolls: Vec<ovel.surfaces.ScrollArea>
     pub grids: Vec<ovel.surfaces.VirtualGrid>
+    /// The pictures of the grid: the cell and its image.
+    pub pics: Vec<(u64, u32)>
+    pub alive: Moves
     pub chips: Vec<ovel.display.Chip>
     pub crumbs: Vec<ovel.display.Breadcrumb>
     pub caps: Vec<ovel.display.KeyCap>
@@ -239,6 +248,16 @@ fn face_at(zoom: f32) -> ovel.font.Font {
     }
 }
 
+/// The first line of a page, in units.
+const TITLE_SIZE: f32 = 10.0
+
+/// Headings and buttons in Inter SemiBold.
+fn headings(mut t: ovel.core.Tree, zoom: f32) {
+    let .Some(lead) = ovel.font.Font.from_ttf(strong(), TEXT_SIZE * zoom) else { return }
+    let .Some(title) = ovel.font.Font.from_ttf(strong(), TITLE_SIZE * zoom) else { return }
+    t.set_heading_fonts(lead, title)
+}
+
 /// The font of code in the scenes: 12 CSS pixels on the page.
 const CODE_SIZE: f32 = 6.0
 
@@ -261,6 +280,7 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
     let host = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
     host.tree.set_zoom(zoom)
     host.tree.set_fonts(face_at(zoom), ovel.font.Font.bitmap())
+    headings(mut host.tree, zoom)
     Scene {
         name: name.clone()
         h: move host
@@ -302,6 +322,8 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         trees: []
         scrolls: []
         grids: []
+        pics: []
+        alive: no_moves()
         chips: []
         crumbs: []
         caps: []
@@ -423,7 +445,7 @@ pub fn Scene.say(mut s: Scene, text: str) {
 /// Keep the focus ring, the text fields and the tooltips in step.
 pub fn Scene.after_input(mut s: Scene) {
     let f = s.h.input.focused
-    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if s.quiet { NONE } else { f }) }
+    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, if s.quiet || s.is_covered() { NONE } else { f }) }
     for i in 0..s.inputs.len() { s.inputs[i].show_focus(mut s.h.tree, f) }
     for i in 0..s.combos.len() { s.combos[i].input.show_focus(mut s.h.tree, f) }
     for i in 0..s.palettes.len() { s.palettes[i].input.show_focus(mut s.h.tree, f) }
@@ -432,6 +454,7 @@ pub fn Scene.after_input(mut s: Scene) {
         if s.tint != NONE { s.h.tree.set_fg(s.tint, s.pickers[i].color()) }
     }
     for i in 0..s.codes.len() { s.codes[i].show_focus(mut s.h.tree, f) }
+    for i in 0..s.alive.bars.len() { s.alive.bars[i].show_focus(if s.quiet { NONE } else { f }) }
     for i in 0..s.editors.len() {
         s.editors[i].show_focus(mut s.h.tree, f)
         let (line, column) = s.editors[i].place()
@@ -516,14 +539,17 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     }
     for i in 0..s.tables.len() { let _ = s.tables[i].on_click(mut s.h.tree, n) }
     for i in 0..s.trees.len() {
-        let _ = s.trees[i].on_click(mut s.h.tree, n)
-        if contains(s.trees[i].rows, n) {
-            for k in 0..s.trees[i].rows.len() {
-                if s.trees[i].rows[k] != n { continue }
-                let name = readable(s.h.tree.text_str(s.trees[i].labels[k]))
-                s.say(name)
-            }
-        }
+        if !s.trees[i].on_click(mut s.h.tree, n) { continue }
+        s.h.input.focus(s.trees[i].view())
+        s.say_entry()
+        s.moving = true
+    }
+    for i in 0..s.grids.len() {
+        if n != s.grids[i].view() || !s.aimed { continue }
+        // The page has one element over all the cells.
+        s.aimed = false
+        let hit = ovel.input.hit_test(s.h.tree, s.hold_x, s.hold_y)
+        if s.grids[i].on_click(mut s.h.tree, hit) { s.say_cell() }
     }
     for i in 0..s.chips.len() { let _ = s.chips[i].on_click(mut s.h.tree, n) }
     for i in 0..s.crumbs.len() {
@@ -592,11 +618,71 @@ pub fn Scene.click(mut s: Scene, n: u32) {
         let hit = ovel.input.hit_test(s.h.tree, s.hold_x, s.hold_y)
         if s.decks[i].on_click(s.h.tree, hit) { s.say_card() }
     }
+    s.alive_click(n)
     for k in 0..s.actions.len() {
         let a = s.actions[k]
         if a.node == n { s.run(a) }
     }
     s.after_input()
+}
+
+/// Say the entry of the tree that is chosen.
+fn Scene.say_entry(mut s: Scene) {
+    let name = s.trees[0u64].names[s.trees[0u64].selected].clone()
+    s.say(name)
+}
+
+fn Scene.say_cell(mut s: Scene) {
+    let page = s.grids[0u64].chosen + 1u64
+    s.say("Page ${page}")
+}
+
+/// Give the cells of the grid that came their pictures, and drop those of
+/// the cells that went.
+pub fn Scene.fill_cells(mut s: Scene) {
+    while s.grids[0u64].next_event() is .Some(e) {
+        match e {
+            .Enter { item, image, label } => {
+                s.grids[0u64].set_shape(mut s.h.tree, item, SHEET_W.to_f32(), SHEET_H.to_f32())
+                let id = s.h.draw_list.images.add(SHEET_W, SHEET_H, sheet(item))
+                s.h.tree.set_image(image, id)
+                s.h.tree.set_text(label, "${item + 1u64}")
+                s.pics.push((item, id))
+            },
+            .Leave { item } => {
+                for i in 0..s.pics.len() {
+                    let (of, id) = s.pics[i]
+                    if of != item { continue }
+                    let _ = s.h.draw_list.images.remove(id)
+                    s.pics[i] = s.pics[s.pics.len() - 1u64]
+                    s.pics.truncate(s.pics.len() - 1u64)
+                    break
+                }
+            },
+        }
+    }
+}
+
+const SHEET_W: u32 = 66u32
+const SHEET_H: u32 = 88u32
+
+/// The picture of a page: a title, and lines of words with here and there a drawing.
+fn sheet(page: u64) -> Vec<u32> {
+    let paper = [0xF5F4F1FFu32, 0xEFEBE3FFu32, 0xF5F4F1FFu32, 0xE6E6E4FFu32][page * 7u64 % 4u64]
+    let px = Vec.filled<u32>(SHEET_W.to_u64() * SHEET_H.to_u64(), paper)
+    let y: u32 = 7u32
+    let line: u64 = 0u64
+    let drawing = 2u64 + page * 5u64 % 9u64
+    while y + 4u32 < SHEET_H - 6u32 {
+        let big = line == drawing && page % 3u64 != 0u64 && y + 26u32 < SHEET_H
+        let tall = if line == 0u64 { 4u32 } else if big { 22u32 } else { 2u32 }
+        let long = if line == 0u64 { 34u32 } else if (line + page) % 6u64 == 5u64 { 27u32 } else { 52u32 }
+        let ink = if line == 0u64 { 0x303038FFu32 } else if big { [0xB02A33FFu32, 0x2F536EFFu32, 0x2B2E38FFu32, 0xB8AB97FFu32][page % 4u64] } else { 0x9A9AA4FFu32 }
+        for dy in 0u32..tall { for x in 7u32..7u32 + long { px[((y + dy) * SHEET_W + x).to_u64()] = ink } }
+        y = y + tall + 3u32
+        line = line + 1u64
+    }
+    px
 }
 
 /// Dialog `i` has its answer.
@@ -942,9 +1028,9 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     }
     for i in 0..s.splits.len() { if s.splits[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.tables.len() { if s.tables[i].on_key(mut s.h.tree, f, key) { done = true } }
-    for i in 0..s.trees.len() { if s.trees[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.trees.len() { if s.trees[i].on_key(mut s.h.tree, f, key) { done = true; s.say_entry(); s.moving = true } }
     for i in 0..s.scrolls.len() { if s.scrolls[i].on_key(mut s.h.tree, f, key) { done = true } }
-    for i in 0..s.grids.len() { if s.grids[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.grids.len() { if s.grids[i].on_key(mut s.h.tree, f, key) { done = true; s.fill_cells(); s.say_cell() } }
     for i in 0..s.chips.len() { if s.chips[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.lists.len() {
         if f == s.lists[i].view.node_id {
@@ -1012,6 +1098,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
             s.say_card()
         }
     }
+    if s.alive_key(key) { done = true }
     if key == ovel.input.KEY_ESCAPE {
         for i in 0..s.cards.len() {
             if s.cards[i].open {
@@ -1180,6 +1267,7 @@ pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
     }
     s.show_place(n)
     for i in 0..s.ratings.len() { s.ratings[i].hover(mut s.h.tree, n) }
+    s.alive_hover(n)
     if s.kind_of(n) != T_TRACK { s.point_away() }
     for i in 0..s.docks.len() { s.docks[i].on_move(mut s.h.tree, n) }
     for i in 0..s.sides.len() { s.sides[i].on_move(mut s.h.tree, n) }
@@ -1210,6 +1298,7 @@ pub fn Scene.point(mut s: Scene, n: u32, fx: f32, fy: f32) -> bool {
 pub fn Scene.grab(mut s: Scene, n: u32) {
     let (x, y) = s.spot(n, 0.5, 0.5)
     s.hold_at(x, y)
+    s.alive_press(n)
 }
 
 fn Scene.hold_at(mut s: Scene, x: f32, y: f32) {
@@ -1246,12 +1335,13 @@ fn Scene.point_to(mut s: Scene, x: f32, y: f32) {
     // Ovel takes a pointer in pixels of the tree's own units: scenes do not scroll.
     for i in 0..s.tilts.len() { let _ = s.tilts[i].on_move(s.h.tree, x, y) }
     for i in 0..s.lenses.len() { s.lenses[i].on_move(s.h.tree, x, y) }
+    s.alive_point(x, y)
     s.moving = true
 }
 
 /// The pointer is on no track: cards lie flat again and letters shrink.
 fn Scene.point_away(mut s: Scene) {
-    if s.tilts.len() > 0u64 || s.lenses.len() > 0u64 { s.point_to(-1000.0, -1000.0) }
+    if s.tilts.len() > 0u64 || s.lenses.len() > 0u64 || s.follows_pointer() { s.point_to(-1000.0, -1000.0) }
 }
 
 /// A press in plane or track `n`, at (`fx`, `fy`) of it, 0 to 1.
@@ -1263,6 +1353,7 @@ pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
     let (x, y) = s.spot(n, fx, fy)
     s.hold_at(x, y)
     s.aimed = true
+    s.alive_press(n)
     for i in 0..s.editors.len() {
         if s.editors[i].view == n {
             s.h.input.focus(n)
@@ -1290,7 +1381,10 @@ pub fn Scene.wheel(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
         if s.scrolls[i].view == n { done = s.scrolls[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.scrolls[i].layer, view: n, dx, dy }) }
     }
     for i in 0..s.grids.len() {
-        if s.grids[i].view == n { done = s.grids[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.grids[i].layer, view: n, dx, dy }) }
+        if s.grids[i].view() == n {
+            done = s.grids[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.grids[i].bar.layer, view: n, dx, dy })
+            s.fill_cells()
+        }
     }
     for i in 0..s.chats.len() {
         if s.chats[i].view == n {
@@ -1299,7 +1393,7 @@ pub fn Scene.wheel(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
             s.moving = true
         }
     }
-    done
+    done || s.alive_wheel(n, dy)
 }
 
 /// What a copy from node `n` takes: in the editor the selection or else the
@@ -1334,6 +1428,7 @@ pub fn Scene.release(mut s: Scene, n: u32) {
         }
     }
     for i in 0..s.editors.len() { s.editors[i].on_drop() }
+    s.alive_release()
     if s.lifted {
         let e = s.pulled(n)
         let _ = s.docks[0u64].on_drop(mut s.h.tree, e)
@@ -1342,9 +1437,10 @@ pub fn Scene.release(mut s: Scene, n: u32) {
         s.after_input()
     }
     // A finger that let go is nowhere. A mouse is back with its next move.
+    // The launch bar stays as it is under a mouse that has just pressed it.
     if s.kind_of(n) == T_TRACK {
         s.h.input.hovered = NONE
-        s.point_away()
+        if !s.follows_pointer() { s.point_away() }
     }
     s.slid = 0.0
 }
@@ -1362,7 +1458,10 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
         if s.scrolls[i].view == n { if s.scrolls[i].scroll_by(mut s.h.tree, -dy) { done = true } }
     }
     for i in 0..s.grids.len() {
-        if s.grids[i].view == n { if s.grids[i].scroll_by(mut s.h.tree, -dy) { done = true } }
+        if s.grids[i].view() == n && s.grids[i].scroll_by(mut s.h.tree, -dy) {
+            s.fill_cells()
+            done = true
+        }
     }
     for i in 0..s.splits.len() {
         if s.splits[i].owns_handle(n) {
@@ -1437,7 +1536,7 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
             done = true
         }
     }
-    done
+    done || s.alive_drag(n, dx, dy)
 }
 
 // ── Time ─────────────────────────────────────────────────────────────────────
@@ -1475,6 +1574,8 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
         for i in 0..s.rolls.len() { if s.rolls[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.slides.len() { if s.slides[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.cards.len() { if s.cards[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.trees.len() { if s.trees[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        if s.alive_tick(dt) { s.moving = true }
         for i in 0..s.sides.len() {
             if s.sides[i].tick(mut s.h.tree, dt) { s.moving = true }
             s.fit_beside()
@@ -1589,6 +1690,7 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
         // meant for what is under it.
         if s.drawers.len() > 0u64 && s.drawers[0u64].scrim == id && !s.drawers[0u64].is_open() { continue }
         if t.w[i] <= 0.0 || t.h[i] <= 0.0 { continue }
+        if s.trees.len() > 0u64 && contains(s.trees[0u64].chevrons, id) && !folds(s.trees[0u64], id) { continue }
         let kind = s.kind_of(id)
         let value = if kind == T_TEXT || kind == T_AREA || kind == T_CODE { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
         // A finger needs more than a gap or a small cross.
@@ -1644,15 +1746,27 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
     for i in 0..s.lists.len() { if s.lists[i].view.node_id == n { return T_SCROLL } }
     for i in 0..s.scrolls.len() { if s.scrolls[i].view == n { return T_SCROLL } }
-    for i in 0..s.grids.len() { if s.grids[i].view == n { return T_SCROLL } }
+    for i in 0..s.grids.len() { if s.grids[i].view() == n { return T_PAN } }
     for i in 0..s.splits.len() { if s.splits[i].owns_handle(n) { return T_DRAG } }
-    T_BUTTON
+    s.alive_kind(n)
+}
+
+/// The entry that node `n` of a tree is on has others under it.
+fn folds(tv: ovel.surfaces.TreeView, n: u32) -> bool {
+    let i = tv.row_of(n)
+    i < tv.count() && tv.has_kids(i)
 }
 
 /// Node `n` is an editor or a diff.
 pub fn Scene.is_code(s: Scene, n: u32) -> bool {
     let k = s.kind_of(n)
     k == T_CODE || k == T_ROWS
+}
+
+/// A press on node `n` gives it the page's focus, for the keys.
+pub fn Scene.wants_focus(s: Scene, n: u32) -> bool {
+    let k = s.kind_of(n)
+    s.is_code(n) || k == T_PAN || k == T_SLIDE
 }
 
 /// What node `n` of a dock is to the page: a tab, a gap, or a mere button.
@@ -1675,6 +1789,11 @@ pub fn label_of(s: Scene, n: u32) -> str {
     for k in 0..s.tip_nodes.len() { if s.tip_nodes[k] == n { return s.tip_texts[k].clone() } }
     for k in 0..s.named.len() { if s.named[k] == n { return s.names[k].clone() } }
     for k in 0..s.titled.len() { if s.titled[k] == n { return s.titles[k].clone() } }
+    for tv in s.trees {
+        let i = tv.row_of(n)
+        if i == tv.count() { continue }
+        return if contains(tv.chevrons, n) { "${if tv.open[i] { "Fold" } else { "Open" }} ${tv.names[i]}" } else { tv.names[i].clone() }
+    }
     if t.has_text(n) { return readable(t.text_str(n)) }
     let p = t.parents[n.to_u64()]
     let k = n.to_u64() + 1u64

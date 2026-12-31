@@ -1,0 +1,639 @@
+/// The scenes of the parts that move for a reason, and of the cards of a
+/// dashboard, with what the page's events mean to them. scene.blood asks here
+/// for each event after its own widgets had it.
+namespace ovel_app
+
+const HOME: str = "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
+const MAIL: str = "M3 6h18v12H3zM3 7l9 7 9-7"
+const MUSIC: str = "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+const BARS: str = "M4 20V10M10 20V4M16 20v-7M22 20H2"
+const PEN: str = "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"
+const HEART: str = "M12 20S3 14.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 14.500 12 20 12 20z"
+
+pub struct Moves {
+    pub bars: Vec<ovel.launch.LaunchBar>
+    /// A clear node over the launch bar, or over the row without an end: it
+    /// tells where the pointer is. `NONE` in the other scenes.
+    pub area: u32
+    /// The icon the pointer was last on.
+    pub near: u64
+    pub islands: Vec<ovel.launch.Island>
+    pub stories: Vec<ovel.launch.OpeningCard>
+    pub works: Vec<ovel.work.WorkButton>
+    /// Seconds until the work of a button or of a card is done; below 0 for none.
+    pub left: f32
+    pub runs: u64
+    pub holds: Vec<ovel.work.HoldButton>
+    pub busy: Vec<ovel.work.BusyCard>
+    pub ask: u32
+    /// What a busy card shows while it works, and then.
+    pub drafts: Vec<u32>
+    pub answer: Vec<u32>
+    pub drums: Vec<ovel.reel.WheelPicker>
+    pub reels: Vec<ovel.reel.EndlessRow>
+    pub photos: Vec<ovel.reel.BeforeAfter>
+    pub papers: Vec<ovel.reel.Confetti>
+    pub throw: u32
+    pub boards: Vec<Board>
+    /// The moving backgrounds, of which the `sky`th shows, and the buttons
+    /// to the one before it and the next.
+    pub skies: Vec<ovel.backdrop.Backdrop>
+    pub turns: Vec<u32>
+    pub sky_name: u32
+    pub sky: u64
+}
+
+/// The cards of the dashboard.
+pub struct Board {
+    pub disk: ovel.dashboard.Ring
+    pub clean: u32
+    pub heat: ovel.dashboard.Dial
+    pub readers: ovel.dashboard.Counter
+    pub line: ovel.dashboard.Sparkline
+    pub period: ovel.pickers.Segmented
+    pub levels: ovel.dashboard.Levels
+}
+
+pub fn no_moves() -> Moves {
+    Moves {
+        bars: [], area: NONE, near: 0u64, islands: [], stories: [], works: [], left: -1.0, runs: 0u64, holds: [], busy: [], ask: NONE,
+        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64,
+    }
+}
+
+// ── Scenes ───────────────────────────────────────────────────────────────────
+
+/// A word on a picture, from `x` on, or up to it.
+fn tag(mut t: ovel.core.Tree, parent: u32, layer: u16, theme: ovel.visual.Theme, s: str, x: f32, y: f32, to_left: bool) {
+    let w = ovel.widgets.text_width(t, s) + 9.0
+    let left = if to_left { x - w } else { x }
+    let id = t.add_node(parent, ovel.core.KIND_BOX, layer, left, y, w, 13.0, 0x0000008Cu32, theme.text)
+    t.set_radius(id, 6.5)
+    let words = t.add_node(id, ovel.core.KIND_TEXT, layer, left + 4.5, y + 1.0, w - 7.0, 11.0, 0u32, 0xFFFFFFF0u32)
+    t.set_text(words, s)
+}
+
+/// A clear node over a part that wants to know where the pointer is.
+fn Scene.cover(mut s: Scene, x: f32, y: f32, w: f32, h: f32, name: str) {
+    let id = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, y, w, h, 0u32, 0u32)
+    s.clicks.push(id)
+    s.title(id, name)
+    s.alive.area = id
+}
+
+fn d_launch_bar() -> Scene {
+    let s = blank_at("launch-bar", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("Good morning", 8.0, 6.0, 224.0, 123.0)
+    s.echo = s.muted("Nothing is open", 18.0, 28.0)
+    // sample: launch-bar
+    let bar = ovel.launch.launch_bar(mut s.h.tree, NONE, 0u16, theme, 34.0, 88.0)
+    for (name, icon) in [("Home", HOME), ("Mail", MAIL), ("Music", MUSIC), ("Charts", BARS), ("Notes", PEN), ("Saved", HEART)] {
+        let _ = bar.add(mut s.h.tree, name, theme.surface_alt)
+        // SVG path data, 24 wide, in lines 1.6 wide.
+        let _ = bar.picture(mut s.h.tree, icon, 24.0, 1.6, theme.text)
+    }
+    // end
+    for i in 0..bar.tiles.len() { s.title(bar.tiles[i], bar.names[i]) }
+    s.alive.bars.push(bar)
+    s.cover(34.0, 72.0, 172.0, 48.0, "A bar of six icons that grow near the pointer")
+    s
+}
+
+fn d_island() -> Scene {
+    let s = near("island")
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 176.0, 96.0)
+    let _ = s.muted("The loom runs. A song plays.", 48.0, 58.0)
+    let _ = s.muted("Press the pill to see more.", 48.0, 70.0)
+    let art = s.h.draw_list.images.add(200u32, 200u32, red_cloth(200u32, 200u32))
+    // sample: island
+    let song = ovel.launch.island(mut s.h.tree, NONE, 0u16, theme, 96.0, 14.0, (96.0, 22.0), (164.0, 62.0))
+    let _ = picture(mut s.h.tree, song.face, song.layer, art, 53.0, 19.0, 12.0, 12.0, 6.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, song.face, song.layer, theme, ovel.core.FONT_STRONG, "Red thread", 71.0, 19.5)
+    // What it shows open goes under `song.more`.
+    // end
+    let (x, y) = (14.0f32, 14.0f32)
+    let _ = picture(mut s.h.tree, song.more, song.layer, art, x + 9.0, y + 9.0, 32.0, 32.0, 5.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, song.more, song.layer, theme, ovel.core.FONT_STRONG, "Red thread", x + 50.0, y + 13.0)
+    let by = ovel.widgets.label(mut s.h.tree, song.more, song.layer, theme, "The Looms", x + 50.0, y + 25.0).node_id
+    s.h.tree.set_fg(by, theme.text_muted)
+    for k in 0..2u64 {
+        let bar = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 143.0 + k.to_f32() * 5.0, y + 19.0, 2.5, 12.0, theme.text, theme.text)
+        s.h.tree.set_radius(bar, 1.0)
+    }
+    for (wide, color) in [(146.0f32, theme.surface_alt), (62.0f32, theme.accent)] {
+        let line = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 9.0, y + 50.0, wide, 2.0, color, theme.text)
+        s.h.tree.set_radius(line, 1.0)
+    }
+    s.title(song.view, "Red thread plays")
+    s.alive.islands.push(song)
+    s
+}
+
+fn d_opening_card() -> Scene {
+    let s = blank_at("opening-card", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let _ = s.heading("Walks", 140.0, 18.0)
+    for i in 0..3u64 {
+        let line = ["Above the tree line", "Round the lake", "To the old mill"][i]
+        let y = 36.0 + i.to_f32() * 14.0
+        let _ = s.muted(line, 140.0, y)
+        let _ = s.muted(["3 d", "4 h", "1 h"][i], 214.0, y)
+    }
+    let view = s.h.draw_list.images.add(736u32, 304u32, develop(columns(COLD, 736u32, 304u32), 736u32, false))
+    // sample: opening-card
+    let walk = ovel.launch.opening_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 14.0, 114.0, 106.0)
+    let _ = picture(mut s.h.tree, walk.card, 0u16, view, 17.0, 19.0, 104.0, 64.0, 4.5)
+    let _ = ovel.widgets.label_in(mut s.h.tree, walk.card, 0u16, theme, ovel.core.FONT_STRONG, "Above the tree line", 21.0, 89.0)
+    let days = ovel.widgets.label(mut s.h.tree, walk.card, 0u16, theme, "Three days on foot", 21.0, 101.0).node_id
+    // Once the rest of the window is there: the page, in a window of 240 x 135.
+    walk.lay_page(mut s.h.tree, 0u16, theme, 240.0, 135.0, 200.0, 123.0)
+    // end
+    s.h.tree.set_fg(days, theme.text_muted)
+    let k = walk.page.to_u64()
+    let (x, y, own, page) = (s.h.tree.x[k], s.h.tree.y[k], walk.layer, walk.page)
+    let _ = picture(mut s.h.tree, page, own, view, x + 6.0, y + 6.0, 188.0, 64.0, 4.5)
+    let _ = ovel.widgets.label_in(mut s.h.tree, page, own, theme, ovel.core.FONT_TITLE, "Above the tree line", x + 12.0, y + 75.0)
+    let words = "The path climbs behind the mill for an hour. From the first ridge you see the lake, from the second the sea."
+    let text = ovel.widgets.text_block(mut s.h.tree, page, own, theme, words, 180.0, 26.0).node_id
+    s.h.tree.move_to(text, x + 12.0, y + 93.0)
+    s.h.tree.set_bg(text, 0u32)
+    s.h.tree.set_fg(text, theme.text_muted)
+    s.title(walk.card, "Above the tree line")
+    s.title(walk.shade, "Close the page")
+    s.title(walk.panel, words)
+    s.click_all([walk.shade, walk.panel])
+    s.alive.stories.push(walk)
+    s
+}
+
+fn d_work_button() -> Scene {
+    let s = near("work-button")
+    let theme = s.theme
+    s.sheet("Release 0.2", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("Ready since this morning", 26.0, 38.0)
+    // sample: work-button
+    let publish = ovel.work.work_button(mut s.h.tree, NONE, 0u16, theme, ["Publish", "Published", "Try again"], 26.0, 64.0)
+    // When it is pressed: publish.set(ovel.work.BUSY), and at the end
+    // publish.set(ovel.work.DONE) or publish.set(ovel.work.FAILED).
+    // end
+    s.title(publish.node, "Publish")
+    s.alive.works.push(publish)
+    s
+}
+
+fn d_hold_button() -> Scene {
+    let s = near("hold-button")
+    let theme = s.theme
+    s.sheet("Old drafts", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("12 files. This can not be undone.", 26.0, 38.0)
+    // sample: hold-button
+    let erase = ovel.work.hold_button(mut s.h.tree, NONE, 0u16, theme, "Hold to delete", 26.0, 64.0)
+    // Each frame, after erase.tick: if erase.take_confirmed() { delete them }
+    // end
+    s.title(erase.node, "Hold to delete")
+    s.alive.holds.push(erase)
+    s
+}
+
+fn d_busy_card() -> Scene {
+    let s = near("busy-card")
+    let theme = s.theme
+    // sample: busy-card
+    let card = ovel.work.busy_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 8.0, 168.0, 68.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, card.node, 0u16, theme, ovel.core.FONT_STRONG, "Why is the frame so short?", 22.0, 15.0)
+    // While the answer is written: card.set(true). Then card.set(false).
+    // end
+    for i in 0..3u64 {
+        let line = s.h.tree.add_node(card.node, ovel.core.KIND_BOX, 0u16, 22.0, 35.0 + i.to_f32() * 12.0, [146.0f32, 128.0, 74.0][i], 5.0, theme.surface_alt, theme.text)
+        s.h.tree.set_radius(line, 2.5)
+        s.alive.drafts.push(line)
+        let words = s.muted(["Only one row has changed, so only", "its letters are written again. The", "rest keeps its pixels."][i], 22.0, 32.0 + i.to_f32() * 12.0)
+        s.h.tree.set_visible(words, false)
+        s.alive.answer.push(words)
+    }
+    s.alive.ask = s.button("Ask", 12.0, 84.0)
+    s.alive.busy.push(card)
+    s
+}
+
+fn d_drum() -> Scene {
+    let s = near("drum")
+    let theme = s.theme
+    let hours: Vec<str> = []
+    for i in 0..36u64 { hours.push("${if i < 8u64 { "0" } else { "" }}${6u64 + i / 2u64}:${if i % 2u64 == 0u64 { "00" } else { "30" }}") }
+    let _ = s.heading("The loom starts", 112.0, 30.0)
+    s.echo = s.muted("at 07:30", 112.0, 44.0)
+    // sample: drum
+    let start = ovel.reel.wheel_picker(mut s.h.tree, NONE, 0u16, theme, hours, 16.0, 7.0, 3u64)
+    // end
+    s.title(start.view, "Start, 07:30")
+    s.alive.drums.push(start)
+    s
+}
+
+fn d_endless_row() -> Scene {
+    let s = blank_at("endless-row", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let _ = s.heading("What is new", 16.0, 16.0)
+    let _ = s.muted("They stand while the pointer is on them.", 16.0, 30.0)
+    // sample: endless-row
+    let news = ["Icons stay sharp", "Now on Linux", "Idle costs nothing", "Written in Blood", "One tree, every frame"]
+    let widths = Vec.new<f32>()
+    for line in news { widths.push(ovel.widgets.text_width(s.h.tree, line) + 18.0) }
+    // Two rows, one to the left and one to the right, in units a second.
+    let to_left = ovel.reel.endless_row(mut s.h.tree, NONE, 0u16, theme, widths, 16.0, 62.0, 208.0, 18.0, 24.0)
+    let to_right = ovel.reel.endless_row(mut s.h.tree, NONE, 0u16, theme, widths, 16.0, 90.0, 208.0, 18.0, -18.0)
+    for row in [to_left.clone(), to_right.clone()] {
+        for i in 0..news.len() {
+            let k = row.items[i].to_u64()
+            s.h.tree.set_bg(row.items[i], theme.border)
+            s.h.tree.set_radius(row.items[i], 9.0)
+            let fill = s.h.tree.add_node(row.items[i], ovel.core.KIND_BOX, row.layers[i], s.h.tree.x[k] + 0.5, s.h.tree.y[k] + 0.5, s.h.tree.w[k] - 1.0, 17.0, theme.surface, theme.text)
+            s.h.tree.set_radius(fill, 8.5)
+            let _ = ovel.widgets.label(mut s.h.tree, row.items[i], row.layers[i], theme, news[i], s.h.tree.x[k] + 9.0, s.h.tree.y[k] + 3.5)
+        }
+        row.cover(mut s.h.tree, theme.bg)
+    }
+    // end
+    to_right.gone = 70.0
+    let _ = to_right.tick(mut s.h.tree, 0.0)
+    s.alive.reels.push(to_left)
+    s.alive.reels.push(to_right)
+    s.cover(16.0, 58.0, 208.0, 54.0, "News that go by")
+    s.moving = true
+    s
+}
+
+fn d_backdrop() -> Scene {
+    let s = blank_at("backdrop", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    // sample: backdrop
+    let sky = ovel.backdrop.backdrop(mut s.h.tree, NONE, 0u16, ovel.backdrop.SATIN, 12.0, 8.0, 216.0, 119.0)
+    s.h.tree.set_radius(sky.node, 8.0)
+    // Other colors, from the folds to the light.
+    let look = ovel.backdrop.look(ovel.backdrop.SATIN)
+    look.colors = [0x14060AFFu32, 0x7A1622FFu32, 0xE5243BFFu32, 0xFFD9D2FFu32]
+    look.strength = 0.7
+    look.detail = 0.6
+    sky.set_look(look)
+    // Each frame, and nothing is made while it is out of view:
+    let _ = sky.tick(mut s.h.tree, mut s.h.draw_list.images, 0.016)
+    // end
+    s.alive.skies.push(sky)
+    for kind in 1u8..ovel.backdrop.KINDS {
+        let b = ovel.backdrop.backdrop(mut s.h.tree, NONE, 0u16, kind, 12.0, 8.0, 216.0, 119.0)
+        s.h.tree.set_radius(b.node, 8.0)
+        s.h.tree.set_visible(b.node, false)
+        s.alive.skies.push(b)
+    }
+    s.alive.sky_name = ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_TITLE, "Satin", 24.0, 101.0).node_id
+    s.h.tree.set_fg(s.alive.sky_name, 0xFFFFFFFFu32)
+    let _ = s.h.tree.set_rect(s.alive.sky_name, 24.0, 101.0, 120.0, 14.0)
+    for i in 0..2u64 {
+        let b = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 178.0 + i.to_f32() * 22.0, 101.0, 17.0, 17.0, 0x0000008Cu32, 0xFFFFFFFFu32)
+        s.h.tree.set_radius(b, 8.5)
+        s.h.tree.set_focusable(b, true)
+        let mark = s.h.tree.add_node(b, ovel.core.KIND_PATH, 0u16, 181.5 + i.to_f32() * 22.0, 104.5, 10.0, 10.0, 0u32, 0xFFFFFFFFu32)
+        let d = ovel.path.Path.new()
+        let _ = d.svg(if i == 0u64 { "M15 5l-7 7 7 7" } else { "M9 5l7 7-7 7" }, 24.0, 24.0, 10.0, 10.0, 2.0)
+        s.h.tree.set_path(mark, d)
+        s.title(b, if i == 0u64 { "The one before" } else { "The next one" })
+        s.alive.turns.push(b)
+    }
+    s.click_all(s.alive.turns)
+    s.cover(12.0, 8.0, 216.0, 88.0, "A background that moves")
+    s.moving = true
+    s
+}
+
+fn d_before_after() -> Scene {
+    let s = blank_at("before-after", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let light = mountains(MORNING, 576u32, 318u32)
+    let done = s.h.draw_list.images.add(576u32, 318u32, develop(light, 576u32, false))
+    let raw = s.h.draw_list.images.add(576u32, 318u32, develop(light, 576u32, true))
+    // sample: before-after
+    let photo = ovel.reel.before_after(mut s.h.tree, NONE, 0u16, theme, 12.0, 8.0, 216.0, 119.0, 0.5)
+    let _ = picture(mut s.h.tree, photo.after, 0u16, done, 12.0, 8.0, 216.0, 119.0, 8.0)
+    tag(mut s.h.tree, photo.after, 0u16, theme, "After", 222.0, 108.0, true)
+    let _ = picture(mut s.h.tree, photo.before, photo.before_layer, raw, 12.0, 8.0, 216.0, 119.0, 8.0)
+    tag(mut s.h.tree, photo.before, photo.before_layer, theme, "Before", 18.0, 108.0, false)
+    photo.cover(mut s.h.tree)
+    // end
+    s.title(photo.node, "Before and after: drag the line")
+    s.alive.photos.push(photo)
+    s
+}
+
+fn d_confetti() -> Scene {
+    let s = near("confetti")
+    let theme = s.theme
+    s.sheet("Order 1072", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("39 of 40 m are woven", 26.0, 38.0)
+    s.alive.throw = s.button("Weave the last one", 26.0, 64.0)
+    // sample: confetti
+    let party = ovel.reel.confetti(NONE, 0u16, theme, 0.0, 0.0, 192.0, 108.0)
+    // At the end of something long: party.burst(mut s.h.tree)
+    // end
+    s.alive.papers.push(party)
+    s
+}
+
+/// Readers a day over the last 7, 14 and 30 days.
+const WEEK: [f32; 7] = [120.0, 190.0, 90.0, 150.0, 260.0, 170.0, 290.0]
+const FORTNIGHT: [f32; 14] = [160.0, 200.0, 250.0, 150.0, 140.0, 150.0, 130.0, 240.0, 280.0, 300.0, 380.0, 310.0, 330.0, 270.0]
+const MONTH: [f32; 30] = [220.0, 260.0, 210.0, 215.0, 225.0, 190.0, 230.0, 245.0, 250.0, 248.0, 330.0, 340.0, 345.0, 360.0, 420.0, 390.0, 398.0, 405.0, 395.0, 380.0, 372.0, 392.0, 420.0, 455.0, 430.0, 440.0, 462.0, 470.0, 466.0, 474.0]
+
+fn d_dashboard() -> Scene {
+    let s = blank("dashboard", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: dashboard
+    let a = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 92.0, 78.0).body
+    let disk = ovel.dashboard.ring(mut s.h.tree, a, 0u16, theme, 14.0, 16.0, 44.0, 0.86)
+    let b = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 108.0, 8.0, 96.0, 164.0).body
+    let heat = ovel.dashboard.dial(mut s.h.tree, b, 0u16, theme, 114.0, 28.0, 84.0, 16.0, 28.0, 21.0, "\u{00b0}", "Weaving room")
+    let c = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 212.0, 8.0, 100.0, 164.0).body
+    let readers = ovel.dashboard.counter(mut s.h.tree, c, 0u16, theme, 220.0, 48.0, 2.0, 1270i64)
+    let line = ovel.dashboard.sparkline(mut s.h.tree, c, 0u16, theme, 220.0, 62.0, 84.0, 74.0, 48u64, WEEK)
+    let period = ovel.dashboard.period_switch(mut s.h.tree, c, 0u16, theme, ["7 d", "14 d", "30 d"], 220.0, 148.0, 84.0, 0u64)
+    let d = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 94.0, 92.0, 78.0).body
+    let levels = ovel.dashboard.levels(mut s.h.tree, d, 0u16, theme, [ovel.icons.MOON, ovel.icons.SUN], [0.3, 0.7], 22.0, 101.0, 24.0, 64.0, 16.0)
+    // end
+    let _ = s.heading("Disk", 64.0, 22.0)
+    s.echo = s.muted("full", 64.0, 34.0)
+    let clean = s.button("Clean", 58.0, 62.0)
+    let _ = s.heading("Heat", 114.0, 14.0)
+    let _ = s.muted("Turn the dial,", 120.0, 128.0)
+    let _ = s.muted("or use the arrows.", 114.0, 140.0)
+    let _ = s.heading("Readers", 220.0, 14.0)
+    s.click_all(period.segs)
+    s.title(heat.area, "Heat, 16 to 28 degrees")
+    s.title(levels.tracks[0u64], "Night light")
+    s.title(levels.tracks[1u64], "Day light")
+    s.alive.boards.push(Board { disk, clean, heat, readers, line, period, levels })
+    s
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+fn Scene.alive_click(mut s: Scene, n: u32) {
+    for i in 0..s.alive.bars.len() {
+        let hit = if n == s.alive.area { s.alive.bars[i].tiles[s.alive.near] } else { n }
+        if s.alive.bars[i].on_click(mut s.h.tree, hit) is .Some(k) { s.opened(k) }
+    }
+    for i in 0..s.alive.islands.len() { if s.alive.islands[i].on_click(s.h.tree, n) { s.moving = true } }
+    for i in 0..s.alive.stories.len() { if s.alive.stories[i].on_click(s.h.tree, mut s.h.input, n) { s.moving = true } }
+    for i in 0..s.alive.works.len() { if s.alive.works[i].on_click(s.h.tree, n) { s.publish() } }
+    if n != NONE && n == s.alive.ask { s.ask() }
+    if n != NONE && n == s.alive.throw {
+        for i in 0..s.alive.papers.len() { s.alive.papers[i].burst(mut s.h.tree) }
+        s.say("All 40 m are woven")
+        s.moving = true
+    }
+    for i in 0..s.alive.turns.len() { if n == s.alive.turns[i] { s.turn_sky(if i == 0u64 { s.alive.skies.len() - 1u64 } else { 1u64 }) } }
+    for i in 0..s.alive.boards.len() {
+        if n == s.alive.boards[i].clean {
+            s.alive.boards[i].disk.set(if s.alive.boards[i].disk.value() > 0.5 { 0.21 } else { 0.86 })
+            s.moving = true
+        }
+        if s.alive.boards[i].period.on_click(mut s.h.tree, n) { s.show_readers(i) }
+    }
+}
+
+/// Show the background `by` places on.
+fn Scene.turn_sky(mut s: Scene, by: u64) {
+    let was = s.alive.sky
+    let k = (was + by) % s.alive.skies.len()
+    s.h.tree.set_visible(s.alive.skies[was].node, false)
+    s.h.tree.set_visible(s.alive.skies[k].node, true)
+    s.alive.sky = k
+    let name = ovel.backdrop.name(k.to_u8())
+    s.h.tree.set_text(s.alive.sky_name, name)
+    s.title(s.alive.area, "${name}, a background that moves")
+    s.moving = true
+}
+
+fn Scene.opened(mut s: Scene, k: u64) {
+    s.say("${s.alive.bars[0u64].names[k]} is open")
+    s.moving = true
+}
+
+/// The work takes a while. The first time it ends well, and then every other time.
+fn Scene.publish(mut s: Scene) {
+    s.alive.works[0u64].set(ovel.work.BUSY)
+    s.alive.runs = s.alive.runs + 1u64
+    s.alive.left = 1.6
+    s.say("On its way")
+    s.moving = true
+}
+
+fn Scene.ask(mut s: Scene) {
+    s.alive.busy[0u64].set(true)
+    s.alive.left = 3.2
+    s.show_answer(false)
+    s.moving = true
+}
+
+fn Scene.show_answer(mut s: Scene, on: bool) {
+    for n in s.alive.drafts { s.h.tree.set_visible(n, !on) }
+    for n in s.alive.answer { s.h.tree.set_visible(n, on) }
+}
+
+fn Scene.work_ended(mut s: Scene) {
+    for i in 0..s.alive.works.len() {
+        let good = s.alive.runs % 2u64 == 1u64
+        s.alive.works[i].set(if good { ovel.work.DONE } else { ovel.work.FAILED })
+        s.title(s.alive.works[i].node, if good { "Published" } else { "Try again" })
+        s.say(if good { "It is out" } else { "No network: nothing was sent" })
+    }
+    for i in 0..s.alive.busy.len() {
+        s.alive.busy[i].set(false)
+        s.show_answer(true)
+    }
+}
+
+fn Scene.show_readers(mut s: Scene, i: u64) {
+    let k = s.alive.boards[i].period.selected
+    if k == 0u64 { s.alive.boards[i].line.set(WEEK) } else if k == 1u64 { s.alive.boards[i].line.set(FORTNIGHT) } else { s.alive.boards[i].line.set(MONTH) }
+    s.alive.boards[i].readers.set([1270i64, 2875i64, 6310i64][k])
+    s.moving = true
+}
+
+fn Scene.say_hour(mut s: Scene) {
+    let hour = s.alive.drums[0u64].options[s.alive.drums[0u64].chosen].clone()
+    s.title(s.alive.drums[0u64].view, "Start, ${hour}")
+    s.say("at ${hour}")
+}
+
+fn Scene.alive_key(mut s: Scene, key: u32) -> bool {
+    let f = s.h.input.focused
+    let done = false
+    for i in 0..s.alive.bars.len() {
+        let (took, launched) = s.alive.bars[i].on_key(mut s.h.tree, mut s.h.input, key)
+        if took { done = true }
+        if launched is .Some(k) { s.opened(k) }
+    }
+    for i in 0..s.alive.islands.len() { if s.alive.islands[i].on_key(s.h.tree, mut s.h.input, key) { done = true } }
+    for i in 0..s.alive.stories.len() { if s.alive.stories[i].on_key(mut s.h.input, key) { done = true } }
+    for i in 0..s.alive.works.len() {
+        if s.alive.works[i].on_key(f, key) {
+            s.publish()
+            done = true
+        }
+    }
+    for i in 0..s.alive.holds.len() { if s.alive.holds[i].on_key(f, key) { done = true } }
+    for i in 0..s.alive.drums.len() {
+        if s.alive.drums[i].on_key(f, key) {
+            s.say_hour()
+            done = true
+        }
+    }
+    for i in 0..s.alive.photos.len() { if s.alive.photos[i].on_key(mut s.h.tree, f, key) { done = true } }
+    for i in 0..s.alive.boards.len() {
+        if s.alive.boards[i].period.on_key(mut s.h.tree, mut s.h.input, key) {
+            s.show_readers(i)
+            done = true
+        }
+        if s.alive.boards[i].heat.on_key(f, key) || s.alive.boards[i].levels.on_key(f, key) { done = true }
+    }
+    if done { s.moving = true }
+    done
+}
+
+/// The pointer is on node `n` now.
+fn Scene.alive_hover(mut s: Scene, n: u32) {
+    for i in 0..s.alive.reels.len() {
+        let on = if n != NONE && n == s.alive.area { s.alive.reels[i].view } else { NONE }
+        s.alive.reels[i].on_move(s.h.tree, on)
+    }
+}
+
+/// The pointer is at (`x`, `y`), or far away.
+fn Scene.alive_point(mut s: Scene, x: f32, y: f32) {
+    if s.alive.sky < s.alive.skies.len() { s.alive.skies[s.alive.sky].on_move(s.h.tree, x, y) }
+    for i in 0..s.alive.bars.len() {
+        s.alive.bars[i].on_move(s.h.tree, x, y)
+        if !s.alive.bars[i].hovered { continue }
+        let (named, n) = (s.alive.bars[i].named, s.alive.bars[i].tiles.len())
+        // A finger presses a bar that has not grown yet: there the icons are
+        // where they rest.
+        let step = ovel.launch.bar_width(2u64) - ovel.launch.bar_width(1u64)
+        let at = std.f32.clamp((x - s.alive.bars[i].x) / step, 0.0, n.to_f32() - 1.0).to_u64()
+        s.alive.near = if named < n { named } else { at }
+    }
+}
+
+fn Scene.follows_pointer(s: Scene) -> bool { !s.alive.bars.is_empty() || !s.alive.skies.is_empty() }
+
+/// A press on `n`, at the place where the pointer took hold.
+fn Scene.alive_press(mut s: Scene, n: u32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    for i in 0..s.alive.holds.len() { if s.alive.holds[i].on_press(s.h.tree, n) { s.moving = true } }
+    for i in 0..s.alive.drums.len() { if s.alive.drums[i].on_press(s.h.tree, n) { s.moving = true } }
+    for i in 0..s.alive.photos.len() { let _ = s.alive.photos[i].on_press(mut s.h.tree, n, x) }
+    for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
+}
+
+/// Turn the dial or a level that `n` is to the pointer.
+fn Scene.turn(mut s: Scene, i: u64, n: u32) -> bool {
+    let (x, y) = (s.hold_x, s.hold_y)
+    if s.alive.boards[i].levels.drag_to(mut s.h.tree, n, y) { return true }
+    if !s.alive.boards[i].heat.owns(s.h.tree, n) { return false }
+    s.alive.boards[i].heat.drag_to(mut s.h.tree, x, y)
+    s.moving = true
+    true
+}
+
+fn Scene.alive_drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
+    let k = s.alive_kind(n)
+    if k != T_HOLD && k != T_PAN && k != T_SLIDE { return false }
+    s.hold_x = s.hold_x + dx
+    s.hold_y = s.hold_y + dy
+    let (x, y) = (s.hold_x, s.hold_y)
+    for i in 0..s.alive.holds.len() { s.alive.holds[i].on_drag(s.h.tree, x, y) }
+    for i in 0..s.alive.drums.len() {
+        s.alive.drums[i].on_drag(mut s.h.tree, dy)
+        s.say_hour()
+    }
+    for i in 0..s.alive.photos.len() { s.alive.photos[i].on_drag(mut s.h.tree, x) }
+    for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
+    true
+}
+
+fn Scene.alive_release(mut s: Scene) {
+    let y = s.hold_y
+    for i in 0..s.alive.holds.len() {
+        s.alive.holds[i].on_drop()
+        s.moving = true
+    }
+    for i in 0..s.alive.drums.len() {
+        let _ = s.alive.drums[i].on_drop(s.h.tree, y)
+        s.say_hour()
+        s.moving = true
+    }
+    for i in 0..s.alive.photos.len() { s.alive.photos[i].on_drop(mut s.h.tree) }
+}
+
+fn Scene.alive_wheel(mut s: Scene, n: u32, dy: f32) -> bool {
+    let done = false
+    for i in 0..s.alive.drums.len() { if s.alive.drums[i].on_wheel(mut s.h.tree, n, dy) { done = true } }
+    if done { s.moving = true }
+    done
+}
+
+/// True while something here moves.
+fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    if s.alive.left >= 0.0 {
+        s.alive.left = s.alive.left - dt
+        if s.alive.left < 0.0 { s.work_ended() }
+        moves = true
+    }
+    for i in 0..s.alive.bars.len() { if s.alive.bars[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.islands.len() { if s.alive.islands[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.stories.len() { if s.alive.stories[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.works.len() { if s.alive.works[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.holds.len() {
+        if s.alive.holds[i].tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.holds[i].take_confirmed() { s.say("Deleted") }
+    }
+    for i in 0..s.alive.busy.len() { if s.alive.busy[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.drums.len() {
+        let was = s.alive.drums[i].chosen
+        if s.alive.drums[i].tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.drums[i].chosen != was { s.say_hour() }
+    }
+    for i in 0..s.alive.reels.len() { if s.alive.reels[i].tick(mut s.h.tree, dt) { moves = true } }
+    if s.alive.sky < s.alive.skies.len() && s.alive.skies[s.alive.sky].tick(mut s.h.tree, mut s.h.draw_list.images, dt) { moves = true }
+    for i in 0..s.alive.papers.len() { if s.alive.papers[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.boards.len() {
+        if s.alive.boards[i].disk.tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.boards[i].heat.tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.boards[i].readers.tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.boards[i].line.tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.boards[i].period.tick(mut s.h.tree, dt) { moves = true }
+        if s.alive.boards[i].levels.tick(mut s.h.tree, dt) { moves = true }
+    }
+    // The focus ring goes along with what moves.
+    if (moves || !s.alive.stories.is_empty()) && s.h.input.focused != NONE && !s.quiet { s.after_input() }
+    moves
+}
+
+/// The kind of element node `n` needs, `T_BUTTON` for all that is not here.
+fn Scene.alive_kind(s: Scene, n: u32) -> u8 {
+    if n == NONE { return T_BUTTON }
+    if n == s.alive.area { return T_TRACK }
+    for h in s.alive.holds { if h.node == n { return T_HOLD } }
+    for d in s.alive.drums { if d.view == n { return T_PAN } }
+    for p in s.alive.photos { if p.node == n { return T_SLIDE } }
+    for b in s.alive.boards { if b.heat.area == n || contains(b.levels.tracks, n) { return T_SLIDE } }
+    T_BUTTON
+}
+
+/// A page lies over the node with the focus: no ring shows there.
+fn Scene.is_covered(s: Scene) -> bool {
+    for c in s.alive.stories { if c.open || c.share.value > 0.01 { return true } }
+    false
+}

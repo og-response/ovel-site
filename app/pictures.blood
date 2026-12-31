@@ -1,0 +1,180 @@
+/// Pictures for the scenes, worked out rather than stored: mountains in low
+/// sun, and a red cloth. Each is drawn once, and is then an image like any other.
+namespace ovel_app
+
+/// Where a view of the mountains stands, and the colors of its light.
+@derive(Copy)
+struct View {
+    x: f32
+    z: f32
+    /// The height of the eye, and of the horizon in the picture.
+    eye: f32
+    horizon: f32
+    /// To the sun.
+    sun: (f32, f32, f32)
+    high: u32
+    low: u32
+    light: u32
+    shade: u32
+}
+
+const MORNING: View = View { x: 27.7, z: 8.6, eye: 1.25, horizon: 0.42, sun: (-0.853, 0.448, 0.267), high: 0x2F4C7CFFu32, low: 0xEFC6A4FFu32, light: 0xFFD9A8FFu32, shade: 0x6A7FA8FFu32 }
+const COLD: View = View { x: 2.15, z: 0.75, eye: 1.25, horizon: 0.42, sun: (-0.853, 0.448, 0.267), high: 0x27405EFFu32, low: 0xC9D3DCFFu32, light: 0xF7E9D8FFu32, shade: 0x6F8BB4FFu32 }
+
+fn unit(c: u32) -> (f32, f32, f32) { ((c >> 24u32).to_f32() / 255.0, ((c >> 16u32) & 255u32).to_f32() / 255.0, ((c >> 8u32) & 255u32).to_f32() / 255.0) }
+
+fn mixed(a: (f32, f32, f32), b: (f32, f32, f32), k: f32) -> (f32, f32, f32) { (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k, a.2 + (b.2 - a.2) * k) }
+
+fn within(v: f32) -> f32 { std.f32.clamp(v, 0.0, 1.0) }
+
+fn roll(i: u32, j: u32) -> f32 {
+    let n = i.wrapping_mul(374761393u32).wrapping_add(j.wrapping_mul(668265263u32))
+    n = (n ^ (n >> 13u32)).wrapping_mul(1274126177u32)
+    ((n ^ (n >> 16u32)) & 65535u32).to_f32() / 65535.0
+}
+
+/// Smooth noise at (`x`, `y`), and how steep it is there both ways.
+fn noise(x: f32, y: f32) -> (f32, f32, f32) {
+    let (fx, fy) = (x.floor(), y.floor())
+    let (f, g) = (x - fx, y - fy)
+    let (i, j) = (fx.to_i32().cast_unsigned(), fy.to_i32().cast_unsigned())
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0)
+    let v = g * g * g * (g * (g * 6.0 - 15.0) + 10.0)
+    let (du, dv) = (30.0 * f * f * (f * (f - 2.0) + 1.0), 30.0 * g * g * (g * (g - 2.0) + 1.0))
+    let (a, b) = (roll(i, j), roll(i.wrapping_add(1u32), j))
+    let (c, d) = (roll(i, j.wrapping_add(1u32)), roll(i.wrapping_add(1u32), j.wrapping_add(1u32)))
+    let (p, q, r) = (b - a, c - a, a - b - c + d)
+    (a + p * u + q * v + r * u * v, du * (p + r * v), dv * (q + r * u))
+}
+
+/// How high the land is: rough where it is flat and smooth where it is
+/// steep, as water leaves it.
+fn land(x: f32, y: f32, detail: u32) -> f32 {
+    let (px, py, sum, size, sx, sy) = (x, y, 0.0f32, 0.95f32, 0.0f32, 0.0f32)
+    for _ in 0u32..detail {
+        let (n, nx, ny) = noise(px, py)
+        sx = sx + nx
+        sy = sy + ny
+        sum = sum + size * n / (1.0 + sx * sx + sy * sy)
+        size = 0.5 * size
+        let to = 1.6 * px - 1.2 * py + 3.1
+        py = 1.2 * px + 1.6 * py + 1.7
+        px = to
+    }
+    sum
+}
+
+/// Mountains, `w` x `h` pixels, each the mean of four, or the far peaks would flicker.
+fn mountains(o: View, w: u32, h: u32) -> Vec<(f32, f32, f32)> {
+    let fine = columns(o, 2u32 * w, 2u32 * h)
+    let out = Vec.with_capacity<(f32, f32, f32)>(w.to_u64() * h.to_u64())
+    let wide = 2u64 * w.to_u64()
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let at = 2u64 * (y * wide + x)
+            out.push(mixed(mixed(fine[at], fine[at + 1u64], 0.5), mixed(fine[at + wide], fine[at + wide + 1u64], 0.5), 0.5))
+        }
+    }
+    out
+}
+
+/// The mountains as they are seen: each column from the near land to the far
+/// one, with the sun's shadows and the mist between.
+fn columns(o: View, w: u32, h: u32) -> Vec<(f32, f32, f32)> {
+    let (wf, hf) = (w.to_f32(), h.to_f32())
+    let far = 1.75 * std.f32.max(hf, 0.5 * wf)
+    let (high, low, light, shade) = (unit(o.high), unit(o.low), unit(o.light), unit(o.shade))
+    let (rock, snow) = (unit(0x4D4844FFu32), unit(0xF6F3F0FFu32))
+    let (sx, sy, sz) = o.sun
+    let out = Vec.with_capacity<(f32, f32, f32)>(w.to_u64() * h.to_u64())
+    for y in 0u32..h {
+        let up = within(1.0 - (y.to_f32() + 0.5) / hf / (o.horizon + 0.02))
+        let sky = mixed(low, high, std.f32.pow(up, 0.7))
+        for _ in 0u32..w { out.push(sky) }
+    }
+    for i in 0u32..w {
+        let side = (i.to_f32() + 0.5 - 0.5 * wf) / far
+        let near_sun = (-std.f32.abs(side - sx / sz) * 0.35).exp()
+        let mist = mixed(low, light, 0.3 + 0.4 * near_sun)
+        let top = hf
+        let z: f32 = 0.35
+        while z < 24.0 && top > 0.0 {
+            let (x, d) = (o.x + side * z, o.z + z)
+            let detail = std.f32.clamp(10.5 - 1.6 * (z + 0.3).ln(), 5.0, 11.0).to_u32()
+            let up = land(x, d, detail)
+            let y = o.horizon * hf - (up - 0.92 * o.eye) / z * far
+            if y < top {
+                let e = 0.0012 * z + 0.002
+                let (nx, nz) = (land(x - e, d, detail) - land(x + e, d, detail), land(x, d - e, detail) - land(x, d + e, detail))
+                let long = (nx * nx + 4.0 * e * e + nz * nz).sqrt()
+                let flat = 2.0 * e / long
+                let lit = std.f32.max((nx * sx + nz * sz) / long + flat * sy, 0.0)
+                let open: f32 = 1.0
+                for q in [0.05f32, 0.12, 0.25, 0.5, 0.9] {
+                    open = std.f32.min(open, within(0.5 + (up + sy * q - land(x + sx * q, d + sz * q, 6u32)) * 9.0 / (4.0 * q + 0.6)))
+                }
+                let white = within((flat - 0.56) * 4.5) * within((up - 0.35) * 3.0)
+                let own = mixed(rock, snow, white)
+                let (dim, sun) = (0.45 + 0.55 * flat, 1.35 * lit * open)
+                let c = (own.0 * (shade.0 * dim + light.0 * sun), own.1 * (shade.1 * dim + light.1 * sun), own.2 * (shade.2 * dim + light.2 * sun))
+                let fog = 1.0 - (-std.f32.pow(0.23 * z, 1.4) * (-1.5 * std.f32.clamp(up - 0.3, 0.0, 2.0)).exp()).exp()
+                c = mixed(c, mist, fog)
+                let from = std.f32.max(y, 0.0).to_u32()
+                for k in from..top.ceil().to_u32() { out[(k * w + i).to_u64()] = c }
+                top = std.f32.max(y, 0.0)
+            }
+            z = z + 0.0016 * z + 0.0003 * z * z + 0.0015
+        }
+    }
+    out
+}
+
+fn tone(v: f32, raw: bool, grain: f32) -> f32 { within((if raw { 0.2 + 0.5 * v } else { 1.12 * v / (1.0 + 0.18 * v) }) + grain) }
+
+/// The picture's pixels. `raw` is how it looks before anyone has worked on it.
+fn develop(light: [(f32, f32, f32)], w: u32, raw: bool) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>(light.len())
+    for i in 0..light.len() {
+        let c = light[i]
+        // A little grain, or a clear sky would show its steps.
+        let grain = (roll((i % w.to_u64()).to_u32(), (i / w.to_u64()).to_u32()) - 0.5) * 0.008
+        let p = (tone(c.0, raw, grain), tone(c.1, raw, grain), tone(c.2, raw, grain))
+        if raw {
+            let grey = 0.3 * p.0 + 0.6 * p.1 + 0.1 * p.2
+            p = mixed(p, (grey, grey, grey), 0.72)
+        }
+        out.push(((255.0 * p.0 + 0.5).to_u32() << 24u32) | ((255.0 * p.1 + 0.5).to_u32() << 16u32) | ((255.0 * p.2 + 0.5).to_u32() << 8u32) | 255u32)
+    }
+    out
+}
+
+/// Folds of cloth, `w` x `h` pixels: its color in the folds, on them, and in the light.
+pub fn cloth(w: u32, h: u32, deep: u32, own: u32, light: u32) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>((w * h).to_u64())
+    let side = std.num.max(w, h).to_f32()
+    for y in 0u32..h {
+        for x in 0u32..w {
+            let (u, v) = ((x.to_f32() + 0.5) / side, (y.to_f32() + 0.5) / side)
+            let bend = (3.1 * v + 1.7 * u + 0.8 * (4.0 * v - 2.0 * u).sin()).sin()
+            let fold = 0.5 + 0.5 * (7.5 * (u + 0.3 * bend) + 2.6 * v).sin()
+            let c = mixed(unit(deep), unit(own), fold)
+            c = mixed(c, unit(light), 0.55 * std.f32.pow(fold, 9.0))
+            // A little grain, or the soft light would show its steps.
+            let grain = (roll(x, y) - 0.5) * 0.008
+            let p = (within(c.0 + grain), within(c.1 + grain), within(c.2 + grain))
+            out.push(((255.0 * p.0 + 0.5).to_u32() << 24u32) | ((255.0 * p.1 + 0.5).to_u32() << 16u32) | ((255.0 * p.2 + 0.5).to_u32() << 8u32) | 255u32)
+        }
+    }
+    out
+}
+
+pub fn red_cloth(w: u32, h: u32) -> Vec<u32> { cloth(w, h, 0x1E0709FFu32, 0xB02A33FFu32, 0xFFC9B0FFu32) }
+
+/// Image `image` over the rect at (`x`, `y`), cut to it, with round corners.
+fn picture(mut t: ovel.core.Tree, parent: u32, layer: u16, image: u32, x: f32, y: f32, w: f32, h: f32, r: f32) -> u32 {
+    let id = t.add_node(parent, ovel.core.KIND_IMAGE, layer, x, y, w, h, 0u32, 0xFFFFFFFFu32)
+    t.set_image(id, image)
+    t.set_fit(id, ovel.image.FIT_COVER)
+    t.set_radius(id, r)
+    id
+}

@@ -147,12 +147,16 @@ fn parse_u32(s: str) -> u32 {
     n
 }
 
-fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_LIFT || t.has_grid() }
+fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_LIFT || t.kind == T_HOLD || t.has_grid() }
 
-fn Target.has_grid(t: Target) -> bool { t.kind == T_PLANE || t.kind == T_TRACK || t.kind == T_GRAB || t.is_code() }
+fn Target.has_grid(t: Target) -> bool { t.kind == T_PLANE || t.kind == T_TRACK || t.kind == T_GRAB || t.by_lines() }
 
 /// Its grid says only how far down a press is.
 fn Target.is_code(t: Target) -> bool { t.kind == T_CODE || t.kind == T_ROWS }
+
+/// The grid over it gives the exact place of a press: rows of a line's part,
+/// and across it the way from the edge of the canvas.
+fn Target.by_lines(t: Target) -> bool { t.is_code() || t.kind == T_PAN || t.kind == T_SLIDE }
 
 /// The middle of cell `k` of a grid, 0 to 1 both ways.
 fn cell_at(k: u32, cols: u32, rows: u32) -> (f32, f32) {
@@ -228,7 +232,9 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     let targets = s.scene.targets()
     let unit = unit_of(mut v, targets, w)
     let is_code = s.scene.editors.len() > 0u64 || s.scene.diffs.len() > 0u64
-    let left = if is_code { measured(mut v, "left", .Left) } else { 0.0 }
+    let exact = false
+    for t in targets { if t.by_lines() { exact = true } }
+    let left = if exact { measured(mut v, "left", .Left) } else { 0.0 }
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.attr("data-rolled", "${s.rolled}")
@@ -369,11 +375,11 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     }
     let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else { "hit" }
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else if t.kind == T_PAN { "hit grid lines pan" } else if t.kind == T_SLIDE { "hit grid lines slide" } else if t.kind == T_HOLD { "hit hold" } else { "hit" }
     // Tab does not stop at a track, where there is nothing to press, nor at
     // the tab of a panel that does not show: the arrow keys go there.
     let stop = if t.kind == T_TRACK || (t.kind == T_GRAB && !t.tab) { web.TabStop.Skip } else if drags { web.TabStop.Yes } else { tab }
-    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else { "" }, label: t.label, tab: stop) { v =>
+    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else if t.kind == T_HOLD { "button" } else { "" }, label: t.label, tab: stop) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
         // A drag target's release lands on the layer over the window, so its
@@ -382,10 +388,10 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
         if t.is_code() { v.attr("data-copy", t.copy) }
-        if t.is_code() || t.kind == T_SCROLL {
+        if t.is_code() || t.kind == T_SCROLL || t.kind == T_PAN {
             v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
         }
-        if t.is_code() {
+        if t.by_lines() {
             draw_lines(mut v, t, unit, left)
         } else if t.has_grid() {
             let (cols, rows) = if t.kind == T_GRAB { (TAB_COLS, TAB_ROWS) } else { (PLANE_COLS, PLANE_ROWS) }
@@ -505,7 +511,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.scene.press_plane(n, fx, fy)
             // The press took the focus from the field, or never gave it. The
             // rows of a diff need it for the keys.
-            if s.scene.is_code(n) { cmds.focus(cmds.child_id("n${n}")) }
+            if s.scene.wants_focus(n) { cmds.focus(cmds.child_id("n${n}")) }
             true
         },
         .Down(n, x, y) => {

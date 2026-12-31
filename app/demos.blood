@@ -38,6 +38,9 @@ pub fn demos() -> Vec<Demo> {
         demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
+        demo("work-button", "Work button", "Input", "A button that shows how its work goes: an arc while it runs, then a check mark or a cross."),
+        demo("hold-button", "Hold button", "Input", "For what can not be undone: hold it until it is full, or press Enter twice."),
+        demo("drum", "Drum", "Input", "A drum with options, for an hour or a size. It always stops at a whole one."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
         demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
@@ -46,12 +49,16 @@ pub fn demos() -> Vec<Demo> {
         demo("menu", "Menu", "Navigation", "A list of commands that opens at a point, with shortcuts and separators."),
         demo("command-palette", "Command palette", "Navigation", "Type to rank every command by how well it matches."),
         demo("tree", "Tree", "Navigation", "Folders that open and close. The arrow keys walk the tree."),
+        demo("launch-bar", "Launch bar", "Navigation", "Icons that grow near the pointer and push the others aside. No icon is drawn again as they move."),
         demo("dialog", "Dialog", "Overlay", "A modal question over a dim scrim. Escape cancels it."),
         demo("drawer", "Drawer", "Overlay", "A side panel that slides in by its scroll layer."),
         demo("popover", "Popover", "Overlay", "A small panel that points at the button that opened it."),
         demo("tooltip", "Tooltip", "Overlay", "A short hint that shows while the pointer is over its anchor."),
         demo("hover-card", "Hover card", "Overlay", "A card about a name that comes when the pointer rests on it."),
         demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
+        demo("island", "Island", "Overlay", "A pill that says what goes on, and grows at a press to show more."),
+        demo("opening-card", "Opening card", "Overlay", "A card that opens to a page from where it stands, and closes to it again."),
+        demo("confetti", "Confetti", "Overlay", "For the end of something long. It takes no presses, and has no nodes before the first burst."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
@@ -71,7 +78,11 @@ pub fn demos() -> Vec<Demo> {
         demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
         demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
-        demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
+        demo("theme", "Theme", "Display", "Colors in one value. The same panel in eight themes."),
+        demo("busy-card", "Busy card", "Display", "A light runs round the card while something is on its way, such as an answer or a build."),
+        demo("endless-row", "Endless row", "Display", "News or names that go by without an end. The row stands while the pointer is on it."),
+        demo("backdrop", "Moving background", "Display", "Twelve pictures that move behind a page: satin, northern lights, dunes, a lagoon. The processor works them out, at most 30 times a second."),
+        demo("before-after", "Before and after", "Display", "Two pictures of one thing with a line between them. Drag it, or use the arrow keys."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
         demo("dock", "Dock", "Layout", "Panels that the user moves by their tabs, side by side or under each other."),
@@ -87,8 +98,9 @@ pub fn demos() -> Vec<Demo> {
         demo("diff", "Diff", "Data", "What changed between two texts, down to the words. Lines far from a change fold into a row that opens."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
-        demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
+        demo("virtual-grid", "Virtual grid", "Data", "100,000 pages with a picture each. Only those in view have nodes and pixels; press one to choose it."),
         demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
+        demo("dashboard", "Dashboard", "Data", "Cards that show one thing at a glance: a ring, a dial to turn, a counter, a small chart and levels. New values glide in."),
     ]
 }
 
@@ -170,6 +182,18 @@ fn build(slug: str) -> Scene {
     if slug == "chat" { return d_chat() }
     if slug == "code-editor" { return d_code_editor() }
     if slug == "diff" { return d_diff() }
+    if slug == "launch-bar" { return d_launch_bar() }
+    if slug == "island" { return d_island() }
+    if slug == "opening-card" { return d_opening_card() }
+    if slug == "work-button" { return d_work_button() }
+    if slug == "hold-button" { return d_hold_button() }
+    if slug == "busy-card" { return d_busy_card() }
+    if slug == "drum" { return d_drum() }
+    if slug == "backdrop" { return d_backdrop() }
+    if slug == "endless-row" { return d_endless_row() }
+    if slug == "before-after" { return d_before_after() }
+    if slug == "confetti" { return d_confetti() }
+    if slug == "dashboard" { return d_dashboard() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -195,13 +219,17 @@ fn Scene.button(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
     b.node_id
 }
 
+fn Scene.heading(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
+    let theme = s.theme
+    ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_STRONG, text, x, y).node_id
+}
+
 /// A sheet that a small part lies on, with its title.
 fn Scene.sheet(mut s: Scene, title: str, x: f32, y: f32, w: f32, h: f32) {
     let theme = s.theme
-    let p = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, w, h)
-    s.h.tree.move_to(p.node_id, x, y)
-    s.h.tree.set_radius(p.node_id, 5.0)
-    if !title.is_empty() { let _ = s.label(title, x + 10.0, y + 9.0) }
+    let _ = ovel.widgets.shadow(mut s.h.tree, NONE, 0u16, theme, x, y, w, h)
+    let _ = ovel.widgets.sheet(mut s.h.tree, NONE, 0u16, theme, x, y, w, h, 7.0, theme.surface)
+    if !title.is_empty() { let _ = s.heading(title, x + 10.0, y + 9.0) }
 }
 
 /// The line at the foot of the scene that says what the last press did.
@@ -586,9 +614,12 @@ fn d_tree() -> Scene {
     // sample: tree
     let names = ["src", "core.blood", "render.blood", "widgets", "button.blood", "list.blood", "tests", "core_tests.blood", "README.md"]
     let depths = [0u8, 1u8, 1u8, 1u8, 2u8, 2u8, 0u8, 1u8, 0u8]
-    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 14.0, 12.0, 104.0)
+    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 14.0, 12.0, 104.0, 111.0, ovel.surfaces.TreeSpec {})
+    tv.animate()
     // end
     s.click_all(tv.rows)
+    s.click_all(tv.chevrons)
+    s.title(tv.view(), "Files")
     s.trees.push(tv)
     let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 124.0, 6.0, 1.0, 123.0, theme.surface_alt, theme.text)
     s.echo = s.label("src", 134.0, 14.0)
@@ -732,8 +763,8 @@ fn d_avatar() -> Scene {
     ada.set_online(mut s.h.tree, true)
     // end
     s.avatars.push(ada)
-    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "JM", 26.0, 51.0, 18.0, 0x3D7BD6FFu32))
-    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "GH", 26.0, 74.0, 18.0, 0x8E6CF0FFu32))
+    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "JM", 26.0, 51.0, 18.0, 0x4A6B86FFu32))
+    s.avatars.push(ovel.display.avatar(mut s.h.tree, NONE, 0u16, theme, "GH", 26.0, 74.0, 18.0, 0x6E5566FFu32))
     for i in 0..3u64 {
         let y = 28.0 + i.to_f32() * 23.0
         let _ = s.label(["Ada Lovelace", "Joseph Marie", "Grace Hopper"][i], 52.0, y)
@@ -760,9 +791,8 @@ fn d_callout() -> Scene {
 fn d_card() -> Scene {
     let s = near("card")
     let theme = s.theme
-    let sky = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 100.0, 10.0, 84.0, 88.0, 0u32, theme.text)
-    s.h.tree.set_gradient(sky, theme.accent, theme.warn)
-    s.h.tree.set_radius(sky, 5.0)
+    let dawn = s.h.draw_list.images.add(420u32, 440u32, develop(columns(MORNING, 420u32, 440u32), 420u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, dawn, 100.0, 10.0, 84.0, 88.0, 7.0)
     // sample: card
     let card = ovel.widgets.panel(mut s.h.tree, NONE, 0u16, theme, 82.0, 88.0)
     s.h.tree.move_to(card.node_id, 8.0, 10.0)
@@ -774,7 +804,7 @@ fn d_card() -> Scene {
     let _ = s.muted("12 Loom Street", 18.0, 47.0)
     s.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, "At the door", 18.0, 74.0, false))
     let _ = s.label("Glass", 118.0, 52.0)
-    let _ = s.muted("over a sunset", 118.0, 64.0)
+    let _ = s.muted("over a morning", 118.0, 64.0)
     s
 }
 
@@ -944,18 +974,18 @@ pub fn with_japanese(size: f32) -> Option<ovel.font.Font> {
 
 fn d_theme() -> Scene {
     let s = blank("theme", SCENE_W, SCENE_H)
-    let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass()]
-    let names = ["crimson", "obsidian", "pearl", "glass"]
-    for k in 0..4u64 {
+    let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass(), ovel.visual.Theme.indigo(), ovel.visual.Theme.daylight(), ovel.visual.Theme.graphite(), ovel.visual.Theme.porcelain()]
+    let names = ["crimson", "obsidian", "pearl", "glass", "indigo", "daylight", "graphite", "porcelain"]
+    for k in 0..8u64 {
         let th = themes[k]
-        let x = 8.0 + k.to_f32() * 78.0
-        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 28.0, 72.0, 124.0, th.bg, th.text)
-        let _ = ovel.widgets.label(mut s.h.tree, card, 0u16, th, names[k], x + 6.0, 36.0)
-        s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 6.0, 54.0, k % 2u64 == 0u64))
-        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 74.0, k < 2u64))
-        let b = ovel.widgets.button(mut s.h.tree, card, 0u16, th, "Save", 40.0, 15.0)
-        s.h.tree.move_to(b.node_id, x + 6.0, 98.0)
-        let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 6.0, 126.0)
+        let (x, y) = (8.0 + (k % 4u64).to_f32() * 77.0, 8.0 + (k / 4u64).to_f32() * 84.0)
+        let card = ovel.widgets.sheet(mut s.h.tree, NONE, 0u16, th, x, y, 73.0, 80.0, 6.0, th.bg).node_id
+        let _ = ovel.widgets.label_in(mut s.h.tree, card, 0u16, th, ovel.core.FONT_STRONG, names[k], x + 7.0, y + 7.0)
+        s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 8.0, y + 24.0, k % 2u64 == 0u64))
+        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 44.0, y + 23.0, k % 4u64 < 2u64))
+        let b = ovel.widgets.button(mut s.h.tree, card, 0u16, th, "Save", 57.0, 15.0)
+        s.h.tree.move_to(b.node_id, x + 8.0, y + 41.0)
+        let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 8.0, y + 62.0)
     }
     // sample: theme
     let theme = ovel.visual.Theme.crimson()
@@ -1032,11 +1062,16 @@ fn d_grid() -> Scene {
     let s = blank("virtual-grid", SCENE_W, SCENE_H)
     let theme = s.theme
     // sample: virtual-grid
-    let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 6u64, 100000u64)
+    let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 5u64, 58.0, 100000u64)
+    // As it scrolls, photos.next_event() says which cells came: give each its
+    // picture with set_image and its label with set_text.
     // end
+    s.title(photos.view(), "Pages")
     s.grids.push(photos)
-    let _ = s.muted("100,000 tiles.", 226.0, 16.0)
+    s.fill_cells()
+    let _ = s.muted("100,000 pages.", 226.0, 16.0)
     let _ = s.muted("Drag to scroll.", 226.0, 28.0)
+    s.echo = s.muted("Page 1", 226.0, 52.0)
     s
 }
 
@@ -1102,8 +1137,8 @@ fn d_color_panel() -> Scene {
     let s = blank("color-panel", SCENE_W, SCENE_H)
     let theme = s.theme
     // sample: color-panel
-    let ready = [theme.accent, theme.accent_2, theme.warn, theme.ok, 0x3D7BE5FFu32, 0x8B5CF6FFu32]
-    let picker = ovel.color.color_panel(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 200.0, 0x3D7BE5FFu32, ready)
+    let ready = [theme.accent, theme.accent_2, theme.warn, theme.ok, 0x4A7FA8FFu32, 0x8A6F9EFFu32]
+    let picker = ovel.color.color_panel(mut s.h.tree, NONE, 0u16, theme, 16.0, 16.0, 200.0, 0x4A7FA8FFu32, ready)
     // end
     s.title(picker.area, "Saturation and brightness")
     s.title(picker.hue, "Hue")
@@ -1183,14 +1218,17 @@ fn d_carousel() -> Scene {
     let s = blank("carousel", SCENE_W, SCENE_H)
     let theme = s.theme
     let words = ["One tree, every frame", "A slide moves one layer", "No page is drawn again"]
-    let colors = [(theme.accent, theme.warn), (0x3D7BE5FFu32, 0x8B5CF6FFu32), (theme.ok, 0x3D7BE5FFu32)]
+    let art = [
+        s.h.draw_list.images.add(960u32, 496u32, red_cloth(960u32, 496u32)),
+        s.h.draw_list.images.add(960u32, 496u32, develop(columns(COLD, 960u32, 496u32), 960u32, false)),
+        s.h.draw_list.images.add(960u32, 496u32, cloth(960u32, 496u32, 0x08090CFFu32, 0x2B2E38FFu32, 0xAEB4C4FFu32)),
+    ]
     // sample: carousel
     let slides = ovel.motion.carousel(mut s.h.tree, NONE, 0u16, theme, 3u64, 40.0, 16.0, 240.0, 124.0)
     for i in 0..3u64 {
         let x = slides.page_x(i)
-        let page = s.h.tree.add_node(slides.view, ovel.core.KIND_BOX, slides.layer, x, 16.0, 240.0, 124.0, 0u32, theme.text)
-        s.h.tree.set_gradient(page, colors[i].0, colors[i].1)
-        let _ = ovel.widgets.label(mut s.h.tree, page, slides.layer, theme, words[i], x + 12.0, 120.0)
+        let page = picture(mut s.h.tree, slides.view, slides.layer, art[i], x, 16.0, 240.0, 124.0, 0.0)
+        let _ = ovel.widgets.label_in(mut s.h.tree, page, slides.layer, theme, ovel.core.FONT_TITLE, words[i], x + 14.0, 118.0)
     }
     // end
     s.title(slides.view, "Pages, drag to turn")
@@ -1230,8 +1268,8 @@ fn d_gradient_text() -> Scene {
     let title = ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree, in two colors", 14.0, 24.0, theme.accent, theme.warn)
     // end
     s.gradients.push(title.node_id)
-    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "A new pair writes the letters again", 14.0, 40.0, 0x3D7BE5FFu32, 0xD052E0FFu32).node_id)
-    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page", 14.0, 56.0, theme.ok, 0x3D7BE5FFu32).node_id)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "A new pair writes the letters again", 14.0, 40.0, theme.text, theme.accent_2).node_id)
+    s.gradients.push(ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "and leaves the rest of the page", 14.0, 56.0, theme.text_muted, theme.text).node_id)
     let next = s.button("Turn the colors", 14.0, 80.0)
     s.act(next, ACT_GRADIENT, 0i64)
     s
@@ -1243,9 +1281,10 @@ fn d_tilt_card() -> Scene {
     let s = blank_at("tilt-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
     let theme = s.theme
     // sample: tilt-card
-    let card = ovel.cards.tilt_card(mut s.h.tree, NONE, 0u16, theme, 65.0, 30.0, 190.0, 110.0, 0x3451E0FFu32, 0x6D4BD8FFu32)
+    let card = ovel.cards.tilt_card(mut s.h.tree, NONE, 0u16, theme, 65.0, 30.0, 190.0, 110.0, 0x1E0709FFu32, 0xB02A33FFu32)
+    s.weave(0u16, card.node, 0u64)
     let name = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "Weaving mill", 79.0, 42.0)
-    let title = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "One day at the loom", 79.0, 104.0)
+    let title = ovel.widgets.label_in(mut s.h.tree, card.node, 0u16, theme, ovel.core.FONT_STRONG, "One day at the loom", 79.0, 104.0)
     let date = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "14 January, 10:00", 79.0, 119.0)
     // end
     for id in [name.node_id, date.node_id] { s.h.tree.set_fg(id, 0xFFFFFFB0u32) }
@@ -1261,14 +1300,15 @@ fn d_flip_card() -> Scene {
     let s = blank_at("flip-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
     let theme = s.theme
     // sample: flip-card
-    let card = ovel.cards.flip_card(mut s.h.tree, NONE, 0u16, theme, 80.0, 36.0, 160.0, 96.0, (0xF5B02EFFu32, 0x3451E0FFu32))
+    let card = ovel.cards.flip_card(mut s.h.tree, NONE, 0u16, theme, 80.0, 36.0, 160.0, 96.0, (0xEDE8DEFFu32, 0x1E0709FFu32))
+    s.weave(0u16, card.back, 0u64)
     let word = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "la trame", 92.0, 96.0)
     let same = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "the weft", 92.0, 96.0)
     // end
     let hint = ovel.widgets.label(mut s.h.tree, card.front, 0u16, theme, "What is it in English?", 92.0, 112.0)
     let kind = ovel.widgets.label(mut s.h.tree, card.back, 0u16, theme, "noun, feminine", 92.0, 112.0)
-    s.h.tree.set_fg(word.node_id, 0x241800FFu32)
-    s.h.tree.set_fg(hint.node_id, 0x241800C0u32)
+    s.h.tree.set_fg(word.node_id, 0x1A1B1EFFu32)
+    s.h.tree.set_fg(hint.node_id, 0x1A1B1EB0u32)
     s.h.tree.set_fg(same.node_id, 0xFFFFFFFFu32)
     s.h.tree.set_fg(kind.node_id, 0xFFFFFFC0u32)
     s.title(card.front, "la trame")
@@ -1279,26 +1319,25 @@ fn d_flip_card() -> Scene {
     s
 }
 
-/// The names and colors of the cards.
-const CLOTHS: [(str, u32, u32); 8] = [
-    ("Coral", 0xF2555AFFu32, 0xF5A524FFu32),
-    ("Harbour", 0x1B6CA8FFu32, 0x38BDF8FFu32),
-    ("Moss", 0x2F6B3CFFu32, 0x8FC267FFu32),
-    ("Night", 0x312E81FFu32, 0x7C3AEDFFu32),
-    ("Honey", 0xB45309FFu32, 0xFBBF24FFu32),
-    ("Beet", 0x831843FFu32, 0xDB2777FFu32),
-    ("Slate", 0x334155FFu32, 0x64748BFFu32),
-    ("Lagoon", 0x0F766EFFu32, 0x2DD4BFFFu32),
+/// The names of the cards, and the colors of their cloth: in the folds, on them and in the light.
+const CLOTHS: [(str, u32, u32, u32); 8] = [
+    ("Madder", 0x1E0709FFu32, 0xB02A33FFu32, 0xFFC9B0FFu32),
+    ("Harbour", 0x0A131CFFu32, 0x2F536EFFu32, 0xCFE3EEFFu32),
+    ("Linen", 0x4A4238FFu32, 0xB8AB97FFu32, 0xFFF8EAFFu32),
+    ("Night", 0x08090CFFu32, 0x2B2E38FFu32, 0xAEB4C4FFu32),
+    ("Copper", 0x1F0F08FFu32, 0x96532FFFu32, 0xFFD9B0FFu32),
+    ("Moss", 0x0D130CFFu32, 0x4B5B3BFFu32, 0xDDE6C4FFu32),
+    ("Slate", 0x14161AFFu32, 0x5A626EFFu32, 0xE4EAF2FFu32),
+    ("Plum", 0x160A14FFu32, 0x5E2C4CFFu32, 0xEDC4DCFFu32),
 ]
 
-/// Threads across card `id` of `c`, the `i`th.
-fn Scene.threads(mut s: Scene, c: ovel.cards.Cards, id: u32, i: u64) {
-    for k in 0..5u64 {
-        let line = s.h.tree.add_node(id, ovel.core.KIND_LINE, c.layer, 0.0, 0.0, 0.0, 0.0, 0xFFFFFF30u32, s.theme.text)
-        let y = c.y + 14.0 + k.to_f32() * 9.0
-        let lean = 4.0 * (i % 5u64).to_f32() - 8.0
-        s.h.tree.set_line(line, c.x + 8.0, y + lean, c.x + c.w - 8.0, y - lean, 2.0)
-    }
+/// The cloth of the `i`th card over node `id`.
+fn Scene.weave(mut s: Scene, layer: u16, id: u32, i: u64) {
+    let k = id.to_u64()
+    let (x, y, w, h, r) = (s.h.tree.x[k], s.h.tree.y[k], s.h.tree.w[k], s.h.tree.h[k], std.f32.max(s.h.tree.radius[k], 7.0))
+    let (pw, ph) = ((2.0 * w).to_u32(), (2.0 * h).to_u32())
+    let art = s.h.draw_list.images.add(pw, ph, cloth(pw, ph, CLOTHS[i].1, CLOTHS[i].2, CLOTHS[i].3))
+    let _ = picture(mut s.h.tree, id, layer, art, x, y, w, h, r)
 }
 
 /// The scene shows `cards`, the first of `CLOTHS`.
@@ -1315,9 +1354,9 @@ fn d_card_flow() -> Scene {
     // sample: card-flow
     let row = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.FLOW, 0.0, 12.0, 320.0, 136.0, 84.0, 108.0)
     for i in 0..7u64 {
-        let (name, from, to) = CLOTHS[i]
+        let (name, from, to, _) = CLOTHS[i]
         let card = row.add(mut s.h.tree, theme, from, to)
-        s.threads(row, card, i)
+        s.weave(row.layer, card, i)
         let _ = ovel.widgets.label(mut s.h.tree, card, row.layer, theme, name, row.x + 8.0, row.y + row.h - 20.0)
     }
     row.go_to(3u64)
@@ -1333,9 +1372,9 @@ fn d_card_ring() -> Scene {
     // sample: card-ring
     let ring = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.RING, 0.0, 8.0, 320.0, 144.0, 72.0, 96.0)
     for i in 0..8u64 {
-        let (name, from, to) = CLOTHS[i]
+        let (name, from, to, _) = CLOTHS[i]
         let card = ring.add(mut s.h.tree, theme, from, to)
-        s.threads(ring, card, i)
+        s.weave(ring.layer, card, i)
         let _ = ovel.widgets.label(mut s.h.tree, card, ring.layer, theme, name, ring.x + 8.0, ring.y + ring.h - 20.0)
     }
     // end
@@ -1349,9 +1388,9 @@ fn d_card_pile() -> Scene {
     // sample: card-pile
     let pile = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.PILE, 40.0, 8.0, 240.0, 144.0, 92.0, 116.0)
     for i in 0..6u64 {
-        let (name, from, to) = CLOTHS[i]
+        let (name, from, to, _) = CLOTHS[i]
         let card = pile.add(mut s.h.tree, theme, from, to)
-        s.threads(pile, card, i)
+        s.weave(pile.layer, card, i)
         let _ = ovel.widgets.label(mut s.h.tree, card, pile.layer, theme, name, pile.x + 8.0, pile.y + pile.h - 20.0)
     }
     // end

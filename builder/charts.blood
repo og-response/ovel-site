@@ -227,7 +227,7 @@ pub fn rank_chart(id: str, title: str, note: str, names: [str], values: [Vec<f64
     let tones: Vec<Vec<str>> = []
     let ends: Vec<RowEnd> = []
     for i in order {
-        rows.push(names[i].lower())
+        rows.push(names[i].clone())
         sorted.push([values[i][0u64]])
         tones.push([tone(if i == 0u64 { 0u64 } else { 1u64 })])
         ends.push(if i == 0u64 { RowEnd { cls: "", text: "" } } else { against_ovel(values[0u64][0u64], values[i][0u64]) })
