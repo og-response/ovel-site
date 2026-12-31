@@ -101,16 +101,16 @@ test "a second press on the menu's button closes the menu" {
     assert !s.menus[0u64].is_open()
 }
 
-test "the pager says the page it shows" {
+test "the pager turns the orders it stands under" {
     let s = ovel_app.make("pager")
-    assert s.echo != ovel_app.NONE
+    let first = s.h.tree.text_str(s.lines[0u64]).clone()
     let next = s.pagers[0u64].next
-    let pages = s.pagers[0u64].pages
     s.click(next)
-    assert s.h.tree.text_str(s.echo) == "Page ${s.pagers[0u64].page} of ${pages}"
+    assert s.pagers[0u64].page == 2u64
+    assert s.h.tree.text_str(s.lines[0u64]) != first
     let prev = s.pagers[0u64].prev
     s.click(prev)
-    assert s.pagers[0u64].page == 1u64 && s.h.tree.text_str(s.echo) == "Page 1 of ${pages}"
+    assert s.h.tree.text_str(s.lines[0u64]) == first
 }
 
 test "a press on the drawer's scrim closes it and names no item" {

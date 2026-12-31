@@ -411,9 +411,9 @@ fn d_date_picker() -> Scene {
     let s = blank_at("date-picker", 256u32, 144u32, 5.0)
     let theme = s.theme
     s.sheet("", 10.0, 6.0, 236.0, 132.0)
-    let _ = s.label("Cut the blue cloth", 132.0, 18.0)
-    let _ = s.muted("The date is when it", 132.0, 32.0)
-    let _ = s.muted("has to be done.", 132.0, 43.0)
+    let _ = s.label("Cut the blue cloth", 148.0, 18.0)
+    let _ = s.muted("The date is when it", 148.0, 32.0)
+    let _ = s.muted("has to be done.", 148.0, 43.0)
     // sample: date-picker
     let due = ovel.pickers.date_picker(mut s.h.tree, NONE, 0u16, theme, 20.0, 14.0, 90.0, 2026u32, 12u32, 30u32)
     // end

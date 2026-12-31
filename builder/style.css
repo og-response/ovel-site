@@ -140,6 +140,10 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 
 /* A live scene */
 .live { max-width: 640px; }
+.again { display: inline-block; margin: 10px 0 0; padding: 4px 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.again:hover { border-color: var(--red); }
+.again[hidden] { display: none; }
+.again.films { margin-top: 18px; }
 .stage {
   position: relative;
   width: 100%;
@@ -213,7 +217,7 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .stats span { color: var(--muted); font-size: 12px; }
 
 /* Thumbnails of every component */
-.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
 .thumbs a { display: block; color: var(--muted); font-size: 12px; }
 .thumbs img, .card img {
   display: block;
@@ -254,7 +258,7 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .jump b { color: var(--red-2); font-weight: 600; margin-left: 4px; }
 .group { padding: 28px 0 8px; }
 .group h2 { font-size: 22px; margin: 0 0 18px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
 .card { display: block; background: var(--bg-2); padding: 0 0 16px; color: var(--muted); }
 .card .name { display: block; padding: 12px 14px 2px; color: var(--bright); font: 700 17px/1.2 var(--label); font-stretch: condensed; text-transform: uppercase; letter-spacing: .03em; }
 .card .blurb { display: block; padding: 0 14px; font-size: 12px; line-height: 1.6; }
@@ -364,11 +368,13 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
   .hbar.hn { display: block; }
   .chart { padding: 16px 14px 10px; }
   .top, .home, .wide, .doc, .foot { padding-left: 18px; padding-right: 18px; }
+  .top { gap: 16px; }
+  .nav { gap: 6px 14px; font-size: 13px; justify-content: flex-end; }
   .hero { padding: 32px 0 48px; }
   .hero .mark { height: 44px; margin-bottom: 28px; }
   .pagehead h1, .article h1 { font-size: 34px; }
   .stats { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .thumbs { grid-template-columns: minmax(0, 1fr); }
   .cmd { padding: 14px; }
 }
 

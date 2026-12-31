@@ -1,0 +1,38 @@
+namespace ovel_app
+
+test "every script finds its parts, changes the picture and ends" {
+    let bad = ""
+    for d in demos() {
+        let s = make(d.slug)
+        let hand = player(d.slug, s.width().to_f32(), s.height().to_f32())
+        if hand.is_empty() { continue }
+        let t: f32 = 0.0
+        let painted = false
+        let going = true
+        while going && t < 14.0 {
+            going = hand[0u64].tick(mut s, 0.05)
+            let _ = s.tick(0.05)
+            let _ = s.step()
+            if t > 0.2 && s.h.damage.len() > 0u64 { painted = true }
+            t = t + 0.05
+        }
+        if !hand[0u64].lost.is_empty() { bad = "${bad}${d.slug} has no part ${hand[0u64].lost}; " }
+        if !painted { bad = "${bad}${d.slug} does not change; " }
+        if going { bad = "${bad}${d.slug} does not end; " }
+    }
+    std.test.assert_eq("scripts", bad, "")
+}
+
+test "only the parts that stand still have no script" {
+    let quiet = ""
+    for d in demos() { if script(d.slug).is_empty() { quiet = "${quiet}${d.slug} " } }
+    std.test.assert_eq("scripts", quiet, "badge divider text ")
+}
+
+test "the hand plays from the start, with a frame for every tick" {
+    let s = init(Props { scene: "switch", still: "" })
+    assert s.hand.is_empty()
+    s.show()
+    assert s.hand.len() == 1u64
+    assert s.wait_ms() <= 16i64
+}

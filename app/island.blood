@@ -232,7 +232,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.attr("data-rolled", "${s.rolled}")
-        v.attr("data-hand", if s.hand.is_empty() { "off" } else { "on" })
+        v.attr("data-hand", if !s.hand.is_empty() { "on" } else if script(s.scene.name).is_empty() { "none" } else { "off" })
         v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
             if e.key == "play" { .Some(Msg.Play) } else if e.key == "rest" { .Some(Msg.Rest) } else { .None }
         })

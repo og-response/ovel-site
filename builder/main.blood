@@ -49,7 +49,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let wasm = site.add_asset("ovel.wasm", WASM)?
     let hands_js = site.add_asset("hands.js", "builder/hands.js")?
     let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
-    let film = site.add_asset("ovel-night.mp4", "film/web/ovel-night.mp4")?
+    let night = site.add_asset("ovel-night.mp4", "film/web/ovel-night.mp4")?
     let poster = site.add_asset("ovel-night.jpg", "film/web/poster.jpg")?
     let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
     // Ovel's README, at the rev the packages pin: the compare and guide pages
@@ -59,9 +59,14 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
 
     let demos = ovel_app.demos()
     let stills: Vec<str> = []
+    let films: Vec<str> = []
     for d in demos {
         let png = still(ovel_app.make(d.slug))?
         stills.push(site.add_asset_bytes("${d.slug}.png", move png))
+        match film(d.slug) {
+            .Some(f) => { films.push(site.add_asset_bytes("${d.slug}-film.png", f.png.clone())) },
+            .None => { films.push("") },
+        }
     }
     let home_stills: Vec<str> = []
     for name in ["settings", "feed"] {
@@ -78,7 +83,8 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         demos: move demos,
         stills: move stills,
         home_stills: move home_stills,
-        film, poster,
+        films: move films,
+        film: night, poster,
         src: move src,
         ovel_tests,
         site_tests: count_tests("app")? + count_tests("builder")?,
