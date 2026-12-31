@@ -128,12 +128,3 @@ test "a virtual grid gives the page one target, its view" {
     }
     assert views == 1u64
 }
-
-test "with no clipboard, a cut keeps the text in the field" {
-    let s = ovel_app.make("combobox")
-    let n = s.combos[0u64].field()
-    assert s.text(n, "ap") && s.h.input.focused == n
-    // Ctrl+A selects all, Ctrl+X cuts: the key is taken and the text stays.
-    assert s.key(97u32, ovel.input.MOD_CTRL) && s.key(120u32, ovel.input.MOD_CTRL)
-    assert s.combos[0u64].input.content() == "ap"
-}

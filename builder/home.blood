@@ -52,7 +52,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; text has kerning but no shaping yet; the gpu host is direct3d 11 on windows only.</p>"))
         v.html(web.Html.trusted(tab_bar("start", ["clone", "test", "site"], ["start-clone", "start-test", "start-site"])))
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
-        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>on debian and ubuntu, install libx11-dev and xvfb first. the window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
+        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>linux needs the x11 headers and xvfb: libx11-dev and xvfb on debian and ubuntu. the window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
         v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
@@ -96,7 +96,7 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Blood core
         v.html(web.Html.trusted(row_open("blood", "blood core", "<p>the core, the rasterizer, the font and the widgets are blood. each window host is one native file: c on windows and linux, objective-c on macos.</p>")))
-        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 490 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of ${c.wasm_kb} KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
         v.html(web.Html.trusted("</main>"))
         v.html(web.Html.trusted(foot(c)))

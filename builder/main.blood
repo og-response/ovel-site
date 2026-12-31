@@ -73,6 +73,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         src: move src,
         ovel_tests,
         site_tests: count_tests("app")? + count_tests("builder")?,
+        wasm_kb: (std.sys.Fs.read(WASM)?.len() + 512u64) / 1024u64,
     }
 
     site.add_html("/", home(c, readme))
