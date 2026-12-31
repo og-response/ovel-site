@@ -40,7 +40,9 @@ pub fn demos() -> Vec<Demo> {
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
         demo("work-button", "Work button", "Input", "A button that shows how its work goes: an arc while it runs, then a check mark or a cross."),
         demo("hold-button", "Hold button", "Input", "For what can not be undone: hold it until it is full, or press Enter twice."),
+        demo("raised-button", "Raised button", "Input", "It stands out of the page like a key, goes down on the side that is pressed and springs back."),
         demo("drum", "Drum", "Input", "A drum with options, for an hour or a size. It always stops at a whole one."),
+        demo("prompt-box", "Prompt box", "Input", "Where one writes to an assistant. It grows with its lines, holds files, and two lights run round it while the assistant works."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
         demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
@@ -58,11 +60,14 @@ pub fn demos() -> Vec<Demo> {
         demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
         demo("island", "Island", "Overlay", "A pill that says what goes on, and grows at a press to show more."),
         demo("opening-card", "Opening card", "Overlay", "A card that opens to a page from where it stands, and closes to it again."),
+        demo("loading-screen", "Loading screen", "Overlay", "It covers what is not ready with a wave of tiles, and opens like a blind when all is there."),
         demo("confetti", "Confetti", "Overlay", "For the end of something long. It takes no presses, and has no nodes before the first burst."),
+        demo("pointer-effects", "Pointer effects", "Overlay", "A trail behind the pointer, a ring that goes round what can be pressed, and sparks at a click. None of them takes a press."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
         demo("card", "Card", "Display", "A panel that groups content; glass blurs what is under it."),
+        demo("glass", "Frosted glass", "Display", "A pane that blurs what is behind it. The blur is made again only when something behind the pane changes."),
         demo("tilt-card", "Tilt card", "Display", "A card that leans to the pointer and catches the light."),
         demo("flip-card", "Flip card", "Display", "A card with two sides. A press, Enter or Space turns it over."),
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
@@ -77,9 +82,15 @@ pub fn demos() -> Vec<Demo> {
         demo("gradient-text", "Gradient text", "Display", "Letters that run from one color to another."),
         demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
         demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
+        demo("stream-text", "Answer text", "Display", "The answer of a model as it comes: each new word fades in softly. It is one node, however long it gets."),
+        demo("shimmer", "Shimmer text", "Display", "A light that runs over a line while something goes on."),
+        demo("decode-text", "Decode text", "Display", "A line whose letters run through others until each is found."),
+        demo("morph-text", "Morph text", "Display", "A line that turns into another. The letters that both have glide to their new places."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in eight themes."),
         demo("busy-card", "Busy card", "Display", "A light runs round the card while something is on its way, such as an answer or a build."),
+        demo("thinking-steps", "Thinking steps", "Display", "What an assistant does before it answers, step by step. At the end the list folds up under its title."),
+        demo("voice-ball", "Voice ball", "Display", "A ball of glass for an assistant one speaks with. It moves with the voice, and costs nothing while it is idle."),
         demo("endless-row", "Endless row", "Display", "News or names that go by without an end. The row stands while the pointer is on it."),
         demo("backdrop", "Moving background", "Display", "Twelve pictures that move behind a page: satin, northern lights, dunes, a lagoon. The processor works them out, at most 30 times a second."),
         demo("before-after", "Before and after", "Display", "Two pictures of one thing with a line between them. Drag it, or use the arrow keys."),
@@ -100,6 +111,7 @@ pub fn demos() -> Vec<Demo> {
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
         demo("virtual-grid", "Virtual grid", "Data", "100,000 pages with a picture each. Only those in view have nodes and pixels; press one to choose it."),
         demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
+        demo("assistant", "Assistant", "Data", "A question, the steps, an answer that comes in word by word, and the box for the next question, in one scene."),
         demo("dashboard", "Dashboard", "Data", "Cards that show one thing at a glance: a ring, a dial to turn, a counter, a small chart and levels. New values glide in."),
     ]
 }
@@ -194,6 +206,18 @@ fn build(slug: str) -> Scene {
     if slug == "before-after" { return d_before_after() }
     if slug == "confetti" { return d_confetti() }
     if slug == "dashboard" { return d_dashboard() }
+    if slug == "glass" { return d_glass() }
+    if slug == "raised-button" { return d_raised_button() }
+    if slug == "loading-screen" { return d_loading_screen() }
+    if slug == "prompt-box" { return d_prompt_box() }
+    if slug == "thinking-steps" { return d_thinking_steps() }
+    if slug == "stream-text" { return d_stream_text() }
+    if slug == "voice-ball" { return d_voice_ball() }
+    if slug == "shimmer" { return d_shimmer() }
+    if slug == "decode-text" { return d_decode_text() }
+    if slug == "morph-text" { return d_morph_text() }
+    if slug == "pointer-effects" { return d_pointer_effects() }
+    if slug == "assistant" { return d_assistant() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }

@@ -210,7 +210,7 @@ pub fn board(theme: ovel.visual.Theme, lens: Lens, move ui: ovel.font.Font, move
     s.h.tree.set_group(s.palettes[0u64].panel, true)
     s.h.tree.set_visible(s.palettes[0u64].panel, false)
     s.finish()
-    for id in [s.ring[0u64].top, s.ring[0u64].bottom, s.ring[0u64].left, s.ring[0u64].right] { s.h.tree.set_bg(id, 0u32) }
+    for id in [s.ring[0u64].outer, s.ring[0u64].inner] { s.h.tree.set_edge(id, 0u32) }
 
     let b = Board {
         s: move s, lens, rows: move rows, selected: 0u64, title, pill, due, today: 29u32
@@ -252,10 +252,9 @@ fn Board.inks(mut b: Board) {
     for k in first..first + 31u64 {
         b.s.h.tree.set_fg(b.s.calendars[0u64].cells[k], if k == day { WHITE } else { theme.text })
     }
-    let hot = b.s.palettes[0u64].popup.hot
     for k in 0..b.s.palettes[0u64].popup.rows.len() {
-        b.s.h.tree.set_fg(b.s.palettes[0u64].popup.rows[k], if k == hot { WHITE } else { theme.text })
-        b.s.h.tree.set_fg(b.s.palettes[0u64].hints[k], if k == hot { WHITE } else { theme.text_muted })
+        b.s.h.tree.set_fg(b.s.palettes[0u64].popup.rows[k], theme.text)
+        b.s.h.tree.set_fg(b.s.palettes[0u64].hints[k], theme.text_muted)
     }
 }
 

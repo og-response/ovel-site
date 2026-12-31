@@ -1,0 +1,691 @@
+/// The scenes around an assistant: the box one writes in, the steps it thinks
+/// in, the ball one speaks with, text that lives, and what follows the
+/// pointer. alive.blood asks here for each event after its own parts had it.
+namespace ovel_app
+
+const QUESTION: str = "Which red is right for the hall?"
+const ADVICE: str = "Take the madder red, sample 14. It keeps its color in evening light, and it is woven tightly enough for a floor that many people cross. Sample 9 costs less, but it turns brown at dusk."
+/// What the assistant does, and what it finds.
+const FINDS: [(str, str); 3] = [("Looking through the samples", "212 cloths, 9 of them red"), ("Comparing them in evening light", "Two of them keep their color"), ("Asking how many people cross the hall", "About 300 a day")]
+/// Seconds a step takes, and letters of the answer that come in one.
+const STEP_S: f32 = 1.1
+const LETTERS_S: f32 = 70.0
+const MOODS: [str; 4] = ["Ready", "Listening", "Thinking", "Speaking"]
+const SAVING: [str; 3] = ["Save changes", "Saving changes", "Changes saved"]
+const GREETINGS: [str; 3] = ["Welcome back, Ada", "The loom is ready", "Thread found: 40 m"]
+
+pub struct Talk {
+    pub asks: Vec<ovel.assistant.PromptBox>
+    /// The button that attaches a file.
+    pub clip: u32
+    pub thoughts: Vec<ovel.assistant.ThinkingSteps>
+    pub answers: Vec<ovel.living.StreamText>
+    /// Begins anew, in the scenes without a box to write in.
+    pub again: u32
+    pub balls: Vec<ovel.backdrop.VoiceBall>
+    pub moods: Vec<ovel.pickers.Segmented>
+    pub morphs: Vec<ovel.living.MorphText>
+    pub decodes: Vec<ovel.living.DecodeText>
+    pub lights: Vec<ovel.living.Shimmer>
+    pub trails: Vec<ovel.pointer.Trail>
+    pub rings: Vec<ovel.pointer.Ring>
+    pub sparks: Vec<ovel.pointer.Sparks>
+    /// Where the pointer is, and where the trail is on its way there. The page
+    /// knows the place only to within a cell, and this makes a line of it.
+    pub to: (f32, f32)
+    pub pen: (f32, f32)
+    /// The pane one can drag, and what is on it.
+    pub lens: Vec<u32>
+    pub keys: Vec<ovel.raised.RaisedButton>
+    /// What covers a scene until it is loaded, and how much of it is.
+    pub covers: Vec<ovel.loading.LoadingScreen>
+    pub load: f32
+    /// The question, and what is around it.
+    pub question: u32
+    pub bubble: u32
+    /// Seconds since the question, or below 0 when nothing goes on, how many
+    /// steps it is to take, how many it took, and the letters that came.
+    pub since: f32
+    pub steps: u64
+    pub took: u64
+    pub said: u64
+    /// Which text of a few shows, and the time of the ball's voice.
+    pub at: u64
+    pub time: f32
+}
+
+pub fn no_talk() -> Talk {
+    Talk {
+        asks: [], clip: NONE, thoughts: [], answers: [], again: NONE, balls: [], moods: [], morphs: [], decodes: [], lights: [], trails: [], rings: [], sparks: [], to: (-1.0, 0.0), pen: (-1.0, 0.0), lens: [], keys: [], covers: [], load: 1.0
+        question: NONE, bubble: NONE, since: -1.0, steps: 0u64, took: 0u64, said: 0u64, at: 0u64, time: 0.0
+    }
+}
+
+// ── Scenes ───────────────────────────────────────────────────────────────────
+
+/// The user's words at the right edge `x`.
+fn Scene.bubble(mut s: Scene, words: str, x: f32, y: f32) {
+    let theme = s.theme
+    let w = ovel.widgets.text_width(s.h.tree, words)
+    s.alive.talk.bubble = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x - w - 14.0, y, w + 14.0, 17.0, theme.surface_alt, theme.text)
+    s.h.tree.set_radius(s.alive.talk.bubble, 7.0)
+    s.alive.talk.question = s.label(words, x - w - 7.0, y + 3.0)
+}
+
+fn d_prompt_box() -> Scene {
+    let s = blank_at("prompt-box", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let title = "What shall we weave today?"
+    let w = ovel.widgets.face_width(s.h.tree, ovel.core.FONT_TITLE, title)
+    let _ = ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_TITLE, title, 120.0 - 0.5 * w, 14.0)
+    // sample: prompt-box
+    let ask = ovel.assistant.prompt_box(mut s.h.tree, NONE, 0u16, theme, "Ask anything", 6.0, 124.0, 228.0)
+    let clip = ask.tool(mut s.h.tree, ovel.icons.LINK, "")
+    let quick = ask.tool(mut s.h.tree, ovel.icons.BOLT, "Quick answer")
+    let _ = ask.attach(mut s.h.tree, ovel.icons.IMAGE, "hall.jpg", "2.4 MB")
+    // While the assistant works: ask.set_busy(mut s.h.tree, true)
+    // end
+    s.title(clip, "Attach a file")
+    s.title(quick, "Quick answer")
+    s.alive.talk.clip = clip
+    s.alive.talk.asks.push(ask)
+    s.name_box()
+    s
+}
+
+fn d_thinking_steps() -> Scene {
+    let s = blank_at("thinking-steps", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: thinking-steps
+    let thought = ovel.assistant.thinking_steps(mut s.h.tree, NONE, 0u16, theme, "Thinking", 14.0, 10.0, 212.0)
+    // When it begins something new, and when it has found something:
+    thought.push(mut s.h.tree, FINDS[0u64].0)
+    thought.note(mut s.h.tree, FINDS[0u64].1)
+    // At the end the list folds up under its title:
+    // thought.finish(mut s.h.tree, "Thought for")
+    // end
+    s.alive.talk.thoughts.push(thought)
+    s.alive.talk.steps = 3u64
+    s.think_all(true)
+    s.alive.talk.again = s.button("Think again", 173.0, 107.0)
+    s
+}
+
+fn d_stream_text() -> Scene {
+    let s = blank_at("stream-text", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    s.bubble(QUESTION, 222.0, 14.0)
+    // sample: stream-text
+    let answer = ovel.living.stream_text(mut s.h.tree, NONE, 0u16, theme, 18.0, 42.0, 204.0)
+    // For each piece that the model sends, whole words or not:
+    answer.push(mut s.h.tree, "Take the madder red, ")
+    // end
+    answer.clear(mut s.h.tree)
+    answer.push(mut s.h.tree, ADVICE)
+    answer.finish(mut s.h.tree)
+    s.alive.talk.answers.push(answer)
+    s.alive.talk.again = s.button("Ask again", 18.0, 106.0)
+    s
+}
+
+fn d_voice_ball() -> Scene {
+    let s = blank_at("voice-ball", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: voice-ball
+    let ball = ovel.backdrop.voice_ball(mut s.h.tree, NONE, 0u16, 4.0, 12.0, 111.0)
+    // As often as you measure the voice, from 0 to 1:
+    ball.set(.Listening, 0.4)
+    // end
+    let mood = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, MOODS[1u64], 112.0, 44.0, 2.0, 12u64)
+    let pick = ovel.pickers.segmented_wide(mut s.h.tree, NONE, 0u16, theme, ["Idle", "Listen", "Think", "Speak"], 111.0, 74.0, 114.0, 1u64)
+    pick.animate()
+    s.click_all(pick.segs)
+    for _ in 0..40u64 { let _ = ball.tick(mut s.h.tree, mut s.h.draw_list.images, 0.04) }
+    s.alive.talk.balls.push(ball)
+    s.alive.talk.morphs.push(mood)
+    s.alive.talk.moods.push(pick)
+    s.moving = true
+    s
+}
+
+fn d_shimmer() -> Scene {
+    let s = near("shimmer")
+    let theme = s.theme
+    s.sheet("Red cloth, 40 m", 16.0, 14.0, 160.0, 80.0)
+    let state = s.muted("Reading the pattern, thread by thread", 26.0, 38.0)
+    // sample: shimmer
+    let light = ovel.living.shimmer(mut s.h.tree, state, theme.text_muted, theme.text)
+    // When it is done: light.set(mut s.h.tree, false)
+    // end
+    s.echo = state
+    s.alive.talk.again = s.button("Pause", 26.0, 64.0)
+    s.alive.talk.lights.push(light)
+    s.moving = true
+    s
+}
+
+fn d_decode_text() -> Scene {
+    let s = blank_at("decode-text", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: decode-text
+    let line = ovel.living.decode_text(mut s.h.tree, NONE, 0u16, theme, 24.0, 38.0, 2.6, 24u64)
+    line.set(mut s.h.tree, GREETINGS[0u64])
+    // end
+    line.finish(mut s.h.tree)
+    let _ = s.muted("Each letter runs through others until it is found.", 24.0, 66.0)
+    s.alive.talk.again = s.button("Find another", 24.0, 90.0)
+    s.alive.talk.decodes.push(line)
+    s
+}
+
+fn d_morph_text() -> Scene {
+    let s = blank_at("morph-text", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: morph-text
+    let state = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, SAVING[0u64], 24.0, 38.0, 2.6, 16u64)
+    // Later: state.set(mut s.h.tree, "Saving changes")
+    // end
+    let _ = s.muted("The letters that both have glide to their places.", 24.0, 66.0)
+    s.alive.talk.again = s.button("Go on", 24.0, 90.0)
+    s.alive.talk.morphs.push(state)
+    s
+}
+
+fn d_pointer_effects() -> Scene {
+    let s = blank_at("pointer-effects", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    s.cover(8.0, 6.0, 224.0, 123.0, "A page where the pointer has a trail, a ring and sparks")
+    let _ = s.heading("Move over the page, and click", 20.0, 16.0)
+    s.echo = s.muted("The ring goes round what can be pressed.", 20.0, 28.0)
+    let _ = s.button("Warp", 58.0, 98.0)
+    let _ = s.button("Weft", 106.0, 98.0)
+    let _ = s.button("Selvedge", 153.0, 98.0)
+    // sample: pointer-effects
+    let trail = ovel.pointer.trail(mut s.h.tree, 0u16, theme)
+    let ring = ovel.pointer.ring(mut s.h.tree, 0u16, theme)
+    let sparks = ovel.pointer.sparks(mut s.h.tree, 0u16, theme)
+    // The trail goes over to the color of what it lies on.
+    trail.ground = theme.surface
+    // At each move: trail.on_move(x, y), ring.on_move(tree, node, x, y),
+    // and at each press: ring.on_press(), sparks.on_press(x, y).
+    // end
+    // How it looks in the middle of a move, until the pointer comes.
+    for i in 0..14u64 {
+        let a = i.to_f32() / 13.0
+        trail.on_move(42.0 + 118.0 * a, 84.0 - 74.0 * a * (1.0 - a) * (1.0 + a) - 16.0 * a)
+        let _ = trail.tick(mut s.h.tree, 0.02)
+    }
+    ring.on_move(s.h.tree, NONE, 160.0, 68.0)
+    ring.finish(mut s.h.tree)
+    s.alive.talk.trails.push(trail)
+    s.alive.talk.rings.push(ring)
+    s.alive.talk.sparks.push(sparks)
+    s
+}
+
+fn d_assistant() -> Scene {
+    let s = blank("assistant", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    s.bubble(QUESTION, 302.0, 14.0)
+    // sample: assistant
+    let thought = ovel.assistant.thinking_steps(mut s.h.tree, NONE, 0u16, theme, "Thinking", 16.0, 34.0, 288.0)
+    let answer = ovel.living.stream_text(mut s.h.tree, NONE, 0u16, theme, 18.0, 60.0, 280.0)
+    let ask = ovel.assistant.prompt_box(mut s.h.tree, NONE, 0u16, theme, "Ask anything", 16.0, 166.0, 288.0)
+    // The answer stands under the steps, and goes up as they fold:
+    // tree.move_to(answer.node, x, y + thought.height())
+    // end
+    let clip = ask.tool(mut s.h.tree, ovel.icons.LINK, "")
+    s.title(clip, "Attach a file")
+    s.title(ask.tool(mut s.h.tree, ovel.icons.BOLT, "Quick answer"), "Quick answer")
+    answer.push(mut s.h.tree, ADVICE)
+    answer.finish(mut s.h.tree)
+    s.alive.talk.clip = clip
+    s.alive.talk.thoughts.push(thought)
+    s.alive.talk.answers.push(answer)
+    s.alive.talk.asks.push(ask)
+    s.alive.talk.steps = 2u64
+    s.think_all(false)
+    s.under_steps()
+    s.name_box()
+    s
+}
+
+// ── What it does ─────────────────────────────────────────────────────────────
+
+/// All steps taken, as after a question some time ago.
+fn Scene.think_all(mut s: Scene, open: bool) {
+    s.alive.talk.thoughts[0u64].begin(mut s.h.tree, "Thinking")
+    for i in 0..s.alive.talk.steps {
+        s.alive.talk.thoughts[0u64].push(mut s.h.tree, FINDS[i].0)
+        s.alive.talk.thoughts[0u64].note(mut s.h.tree, FINDS[i].1)
+    }
+    s.alive.talk.thoughts[0u64].finish(mut s.h.tree, "Thought for")
+    s.h.tree.set_text(s.alive.talk.thoughts[0u64].clock, "0:0${s.alive.talk.steps + 1u64}")
+    s.alive.talk.thoughts[0u64].set_open(mut s.h.tree, open)
+    s.alive.talk.thoughts[0u64].settle(mut s.h.tree)
+    s.name_steps()
+}
+
+fn Scene.name_steps(mut s: Scene) {
+    for i in 0..s.alive.talk.thoughts.len() {
+        let on = s.alive.talk.thoughts[i].open
+        let head = s.alive.talk.thoughts[i].head
+        s.title(head, "${if on { "Fold" } else { "Show" }} the steps it thought in")
+    }
+}
+
+/// The names of the parts of the box that change.
+fn Scene.name_box(mut s: Scene) {
+    for i in 0..s.alive.talk.asks.len() {
+        let p = s.alive.talk.asks[i].button
+        s.title(p, if s.alive.talk.asks[i].busy { "Stop" } else { "Send" })
+        s.title(s.alive.talk.asks[i].field.box_id, "Ask anything")
+        for k in 0..s.alive.talk.asks[i].files.len() {
+            let f = s.alive.talk.asks[i].files[k]
+            let name = s.h.tree.text_str(f.name)
+            s.title(f.close, "Remove ${name}")
+        }
+    }
+}
+
+/// The answer stands under the steps.
+fn Scene.under_steps(mut s: Scene) {
+    if s.alive.talk.thoughts.is_empty() || s.alive.talk.answers.is_empty() { return }
+    let id = s.alive.talk.answers[0u64].node
+    let x = s.h.tree.x[id.to_u64()]
+    s.h.tree.move_to(id, x, s.alive.talk.thoughts[0u64].y + s.alive.talk.thoughts[0u64].height() + 5.0)
+}
+
+/// Think and answer from the start.
+fn Scene.begin_talk(mut s: Scene) {
+    for i in 0..s.alive.talk.thoughts.len() { s.alive.talk.thoughts[i].begin(mut s.h.tree, "Thinking") }
+    for i in 0..s.alive.talk.answers.len() { s.alive.talk.answers[i].clear(mut s.h.tree) }
+    for i in 0..s.alive.talk.asks.len() { s.alive.talk.asks[i].set_busy(mut s.h.tree, true) }
+    s.alive.talk.since = 0.0
+    s.alive.talk.took = 0u64
+    s.alive.talk.said = 0u64
+    s.name_steps()
+    s.name_box()
+    s.moving = true
+}
+
+fn Scene.end_talk(mut s: Scene, title: str) {
+    s.alive.talk.since = -1.0
+    for i in 0..s.alive.talk.thoughts.len() { s.alive.talk.thoughts[i].finish(mut s.h.tree, title) }
+    for i in 0..s.alive.talk.asks.len() { s.alive.talk.asks[i].set_busy(mut s.h.tree, false) }
+    s.name_steps()
+    s.name_box()
+    s.moving = true
+}
+
+/// What a model would send, `dt` seconds later.
+fn Scene.go_on(mut s: Scene, dt: f32) {
+    s.alive.talk.since = s.alive.talk.since + dt
+    let due = ((s.alive.talk.since - 0.25) / STEP_S + 1.0).to_u64()
+    let all = s.alive.talk.steps
+    while s.alive.talk.took < due && s.alive.talk.took <= all && !s.alive.talk.thoughts.is_empty() {
+        let k = s.alive.talk.took
+        if k > 0u64 { s.alive.talk.thoughts[0u64].note(mut s.h.tree, FINDS[k - 1u64].1) }
+        if k < all { s.alive.talk.thoughts[0u64].push(mut s.h.tree, FINDS[k].0) } else { s.alive.talk.thoughts[0u64].finish(mut s.h.tree, "Thought for") }
+        s.alive.talk.took = k + 1u64
+        s.name_steps()
+    }
+    let start = if s.alive.talk.thoughts.is_empty() { 0.3f32 } else { 0.5 + all.to_f32() * STEP_S }
+    if s.alive.talk.answers.is_empty() {
+        // Only the box works, or only the steps show.
+        if s.alive.talk.since > start + 1.9 { s.end_talk("Thought for") }
+        return
+    }
+    if s.alive.talk.since < start { return }
+    let b: [u8] = ADVICE
+    let to = std.num.min(((s.alive.talk.since - start) * LETTERS_S).to_u64(), b.len())
+    if to > s.alive.talk.said + 5u64 || (to == b.len() && to > s.alive.talk.said) {
+        let from = s.alive.talk.said
+        s.alive.talk.answers[0u64].push(mut s.h.tree, ADVICE[from..to])
+        s.alive.talk.said = to
+    }
+    if s.alive.talk.said == b.len() { s.end_talk("Thought for") }
+}
+
+/// The words in the box go to the assistant.
+fn Scene.send_ask(mut s: Scene) {
+    let words = s.alive.talk.asks[0u64].take(mut s.h.tree)
+    if s.alive.talk.question != NONE && words != "" {
+        let shown = ovel.widgets.ellipsized(s.h.tree, words, 220.0)
+        let w = ovel.widgets.text_width(s.h.tree, shown)
+        let (q, b) = (s.alive.talk.question, s.alive.talk.bubble)
+        let _ = s.h.tree.set_rect(q, 295.0 - w, s.h.tree.y[q.to_u64()], w, s.h.tree.h[q.to_u64()])
+        let _ = s.h.tree.set_rect(b, 288.0 - w, s.h.tree.y[b.to_u64()], w + 14.0, 17.0)
+        s.h.tree.set_text(q, shown)
+    }
+    s.begin_talk()
+}
+
+/// What the box says to a press or a key. True when it was for the box.
+fn Scene.asked(mut s: Scene, move r: ovel.assistant.PromptReply) -> bool {
+    let took = match r {
+        .Ignored => false
+        .Send => { s.send_ask(); true }
+        .Stop => { s.end_talk("Stopped after"); true }
+        .Field(k) => k.took()
+        _ => true
+    }
+    if took {
+        s.name_box()
+        s.moving = true
+    }
+    took
+}
+
+fn Scene.show_mood(mut s: Scene) {
+    let i = s.alive.talk.moods[0u64].selected
+    s.alive.talk.morphs[0u64].set(mut s.h.tree, MOODS[i])
+    s.alive.talk.balls[0u64].set(if i == 0u64 { .Idle } else if i == 1u64 { .Listening } else if i == 2u64 { .Thinking } else { .Speaking }, 0.4)
+    s.moving = true
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+fn Scene.talk_click(mut s: Scene, n: u32) {
+    if n == NONE { return }
+    for i in 0..s.alive.talk.asks.len() {
+        let r = s.alive.talk.asks[i].on_click(mut s.h.tree, n)
+        let _ = s.asked(move r)
+        if n == s.alive.talk.clip {
+            let k = s.alive.talk.asks[i].keys
+            let _ = s.alive.talk.asks[i].attach(mut s.h.tree, ovel.icons.FILE, ["notes.txt", "samples.pdf", "budget.xlsx"][k % 3u64], ["3 KB", "1.1 MB", "18 KB"][k % 3u64])
+            s.name_box()
+            s.moving = true
+        }
+    }
+    for i in 0..s.alive.talk.thoughts.len() {
+        if s.alive.talk.thoughts[i].on_click(mut s.h.tree, n) {
+            s.name_steps()
+            s.moving = true
+        }
+    }
+    for i in 0..s.alive.talk.moods.len() { if s.alive.talk.moods[i].on_click(mut s.h.tree, n) { s.show_mood() } }
+    for i in 0..s.alive.talk.sparks.len() {
+        let k = n.to_u64()
+        let (x, y) = if n == s.alive.area { (s.hold_x, s.hold_y) } else { (s.h.tree.x[k] + 0.5 * s.h.tree.w[k], s.h.tree.y[k] + 0.5 * s.h.tree.h[k]) }
+        s.alive.talk.sparks[i].on_press(x, y)
+        s.alive.talk.rings[i].on_press()
+        if n != s.alive.area { s.say("Pressed ${label_of(s, n)}") }
+        s.moving = true
+    }
+    if s.is_key(n) {
+        s.alive.talk.at = s.alive.talk.at + 1u64
+        let at = s.alive.talk.at
+        s.say(if at == 1u64 { "The map is open" } else { "Opened ${at} times" })
+        s.moving = true
+    }
+    if n != s.alive.talk.again { return }
+    for i in 0..s.alive.talk.covers.len() {
+        s.alive.talk.covers[i].set(mut s.h.tree, 0.0)
+        s.alive.talk.load = 0.0
+    }
+    s.alive.talk.at = s.alive.talk.at + 1u64
+    let at = s.alive.talk.at
+    if !s.alive.talk.thoughts.is_empty() || !s.alive.talk.answers.is_empty() { s.begin_talk() }
+    for i in 0..s.alive.talk.decodes.len() { s.alive.talk.decodes[i].set(mut s.h.tree, GREETINGS[at % 3u64]) }
+    if s.alive.talk.moods.is_empty() { for i in 0..s.alive.talk.morphs.len() { s.alive.talk.morphs[i].set(mut s.h.tree, SAVING[at % 3u64]) } }
+    for i in 0..s.alive.talk.lights.len() {
+        let on = at % 2u64 == 0u64
+        s.say(if on { "Reading the pattern, thread by thread" } else { "Paused at thread 1,072" })
+        s.alive.talk.lights[i].measure(s.h.tree)
+        s.alive.talk.lights[i].set(mut s.h.tree, on)
+        let b = s.alive.talk.again
+        s.write_button(b, if on { "Pause" } else { "Go on" })
+    }
+    s.moving = true
+}
+
+/// Another word on a button, in the middle of it.
+fn Scene.write_button(mut s: Scene, b: u32, words: str) {
+    let t = b
+    let kids = b.to_u64() + 1u64
+    if !s.h.tree.has_text(b) && kids < s.h.tree.len() && s.h.tree.parents[kids] == b { t = kids.to_u32() }
+    s.h.tree.set_text(t, words)
+}
+
+fn Scene.talk_key(mut s: Scene, key: u32) -> bool {
+    let f = s.h.input.focused
+    let done = false
+    for i in 0..s.alive.talk.keys.len() {
+        if s.alive.talk.keys[i].on_key(f, key) {
+            s.talk_click(f)
+            done = true
+        }
+    }
+    if s.is_lens(f) {
+        let dx: f32 = if key == ovel.input.KEY_LEFT { -8.0 } else if key == ovel.input.KEY_RIGHT { 8.0 } else { 0.0 }
+        let dy: f32 = if key == ovel.input.KEY_UP { -8.0 } else if key == ovel.input.KEY_DOWN { 8.0 } else { 0.0 }
+        if dx != 0.0 || dy != 0.0 {
+            s.push_lens(dx, dy)
+            done = true
+        }
+    }
+    for i in 0..s.alive.talk.asks.len() {
+        let r = s.alive.talk.asks[i].on_key(mut s.h.tree, f, key, 0u8)
+        if s.asked(move r) { done = true }
+    }
+    for i in 0..s.alive.talk.thoughts.len() {
+        if s.alive.talk.thoughts[i].on_key(mut s.h.tree, f, key) {
+            s.name_steps()
+            done = true
+        }
+    }
+    for i in 0..s.alive.talk.moods.len() {
+        if s.alive.talk.moods[i].on_key(mut s.h.tree, mut s.h.input, key) {
+            s.show_mood()
+            done = true
+        }
+    }
+    done
+}
+
+/// The pointer is on node `n` now: the ring goes round what it can press.
+fn Scene.talk_hover(mut s: Scene, n: u32) {
+    for i in 0..s.alive.talk.rings.len() {
+        if n == NONE {
+            s.alive.talk.rings[i].on_leave()
+            s.alive.talk.to = (-1.0, 0.0)
+        } else if n != s.alive.area {
+            let k = n.to_u64()
+            s.alive.talk.rings[i].on_move(s.h.tree, n, s.h.tree.x[k] + 0.5 * s.h.tree.w[k], s.h.tree.y[k] + 0.5 * s.h.tree.h[k])
+        }
+        s.moving = true
+    }
+}
+
+fn Scene.talk_point(mut s: Scene, x: f32, y: f32) {
+    if x < 0.0 { return }
+    if s.alive.talk.to.0 < 0.0 { s.alive.talk.pen = (x, y) }
+    s.alive.talk.to = (x, y)
+    for i in 0..s.alive.talk.rings.len() { s.alive.talk.rings[i].on_move(s.h.tree, NONE, x, y) }
+}
+
+fn Scene.talk_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    if s.alive.talk.since >= 0.0 {
+        s.go_on(dt)
+        moves = true
+    }
+    s.alive.talk.time = s.alive.talk.time + dt
+    if s.load_more(dt) { moves = true }
+    for i in 0..s.alive.talk.keys.len() { if s.alive.talk.keys[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.balls.len() {
+        // A voice, as a microphone would measure it.
+        let t = s.alive.talk.time
+        let who = s.alive.talk.balls[i].voice
+        if who == .Listening || who == .Speaking { s.alive.talk.balls[i].set(who, (0.5 + 0.3 * (t * 7.3).sin() + 0.2 * (t * 17.1).sin()) * (0.6 + 0.4 * (t * 1.7).sin())) }
+        if s.alive.talk.balls[i].tick(mut s.h.tree, mut s.h.draw_list.images, dt) { moves = true }
+    }
+    for i in 0..s.alive.talk.moods.len() { if s.alive.talk.moods[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.morphs.len() { if s.alive.talk.morphs[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.decodes.len() { if s.alive.talk.decodes[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.lights.len() { if s.alive.talk.lights[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.thoughts.len() { if s.alive.talk.thoughts[i].tick(mut s.h.tree, dt) { moves = true } }
+    s.under_steps()
+    for i in 0..s.alive.talk.answers.len() { if s.alive.talk.answers[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.asks.len() { if s.alive.talk.asks[i].tick(mut s.h.tree, dt) { moves = true } }
+    if s.alive.talk.to.0 >= 0.0 && !s.alive.talk.trails.is_empty() {
+        let (a, b, k) = (s.alive.talk.pen, s.alive.talk.to, std.f32.min(26.0 * dt, 1.0))
+        let c = (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k)
+        s.alive.talk.pen = c
+        s.alive.talk.trails[0u64].on_move(c.0, c.1)
+        if std.f32.abs(b.0 - c.0) + std.f32.abs(b.1 - c.1) > 0.2 { moves = true }
+    }
+    for i in 0..s.alive.talk.trails.len() { if s.alive.talk.trails[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.rings.len() { if s.alive.talk.rings[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.talk.sparks.len() { if s.alive.talk.sparks[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}
+
+/// `n` is the field one writes to the assistant in.
+fn Scene.is_ask(s: Scene, n: u32) -> bool {
+    for p in s.alive.talk.asks { if p.field.box_id == n { return true } }
+    false
+}
+
+// ── Glass, a key and a blind ─────────────────────────────────────────────────
+
+/// Words on a pane of glass, white whatever the theme.
+fn Scene.on_glass(mut s: Scene, pane: u32, face: u64, words: str, x: f32, y: f32, ink: u32) -> u32 {
+    let theme = s.theme
+    let id = ovel.widgets.label_in(mut s.h.tree, pane, 0u16, theme, face, words, x, y).node_id
+    s.h.tree.set_fg(id, ink)
+    id
+}
+
+fn d_glass() -> Scene {
+    let s = blank("glass", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let view = s.h.draw_list.images.add(608u32, 328u32, develop(columns(MORNING, 608u32, 328u32), 608u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 8.0, 8.0, 304.0, 164.0, 8.0)
+    let tall = ovel.widgets.text_height(s.h.tree, 1u64)
+    let place = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, ovel.widgets.face_width(s.h.tree, ovel.core.FONT_STRONG, "Three Peaks") + 27.0, 20.0).node_id
+    s.h.tree.move_to(place, 18.0, 18.0)
+    s.h.tree.set_radius(place, 10.0)
+    let _ = ovel.display.smooth_icon(mut s.h.tree, place, 0u16, ovel.icons.SUN, 24.0, 23.0, 10.0, 0xFFD9A0FFu32)
+    let _ = s.on_glass(place, ovel.core.FONT_STRONG, "Three Peaks", 37.0, 28.0 - 0.5 * tall, 0xFFFFFFFFu32)
+    // The day ahead, at the foot of the picture.
+    let day = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 284.0, 66.0).node_id
+    s.h.tree.move_to(day, 18.0, 96.0)
+    s.h.tree.set_radius(day, 9.0)
+    let _ = s.on_glass(day, ovel.core.FONT_TITLE, "Clear until evening", 28.0, 102.0, 0xFFFFFFFFu32)
+    let _ = s.on_glass(day, ovel.core.FONT_UI, "The path to the hut is open", 28.0, 117.0, 0xFFFFFFB0u32)
+    for i in 0..8u64 {
+        let (x, h) = (150.0 + i.to_f32() * 18.0, 6.0 + 26.0 * [0.25f32, 0.45, 0.7, 0.95, 1.0, 0.75, 0.45, 0.3][i])
+        let bar = s.h.tree.add_node(day, ovel.core.KIND_BOX, 0u16, x, 142.0 - h, 13.0, h, if i == 4u64 { 0xFFD9A0FFu32 } else { 0xFFFFFF38u32 }, theme.text)
+        s.h.tree.set_radius(bar, 3.0)
+        let hour = ["07", "09", "11", "13", "15", "17", "19", "21"][i]
+        let wide = ovel.widgets.text_width(s.h.tree, hour)
+        let _ = s.on_glass(day, ovel.core.FONT_UI, hour, x + 6.5 - 0.5 * wide, 145.0, if i == 4u64 { 0xFFFFFFFFu32 } else { 0xFFFFFFA0u32 })
+    }
+    // sample: glass
+    let pane = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 104.0, 58.0).node_id
+    s.h.tree.move_to(pane, 150.0, 24.0)
+    s.h.tree.set_radius(pane, 12.0)
+    // The fill is its tint, and `set_blur` says how far the blur reaches.
+    s.h.tree.set_bg(pane, 0x20222A48u32)
+    s.h.tree.set_edge(pane, 0xFFFFFF50u32)
+    s.h.tree.set_blur(pane, 8.0)
+    // end
+    let lock = ovel.display.smooth_icon(mut s.h.tree, pane, 0u16, ovel.icons.LOCK, 160.0, 34.0, 11.0, 0xFFFFFFFFu32)
+    let name = s.on_glass(pane, ovel.core.FONT_STRONG, "Hut key", 159.0, 52.0, 0xFFFFFFFFu32)
+    let more = s.on_glass(pane, ovel.core.FONT_UI, "Room 4, two beds", 159.0, 63.0, 0xFFFFFFD0u32)
+    s.alive.talk.lens = [pane, lock, name, more]
+    s.h.tree.set_focusable(pane, true)
+    s.title(pane, "A pane of glass: drag it over the picture")
+    s
+}
+
+fn d_raised_button() -> Scene {
+    let s = near("raised-button")
+    let theme = s.theme
+    s.sheet("Ready when you are", 16.0, 14.0, 160.0, 80.0)
+    s.echo = s.muted("It goes down where you press it", 26.0, 38.0)
+    // sample: raised-button
+    let open = ovel.raised.raised_button(mut s.h.tree, NONE, 0u16, theme, "Open the map", 26.0, 62.0)
+    // On a press: open.on_press(tree, node, x, y), and then on_drag and on_release.
+    // end
+    s.title(open.node, "Open the map")
+    s.alive.talk.keys.push(open)
+    s
+}
+
+fn d_loading_screen() -> Scene {
+    let s = blank_at("loading-screen", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    let view = s.h.draw_list.images.add(576u32, 324u32, develop(columns(COLD, 576u32, 324u32), 576u32, false))
+    let _ = picture(mut s.h.tree, NONE, 0u16, view, 0.0, 0.0, 240.0, 135.0, 0.0)
+    tag(mut s.h.tree, NONE, 0u16, theme, "The map is here", 10.0, 112.0, false)
+    s.alive.talk.again = s.button("Load again", 180.0, 111.0)
+    // sample: loading-screen
+    let cover = ovel.loading.loading_screen(mut s.h.tree, NONE, 0u16, theme, "Loading the map", 0.0, 0.0, 240.0, 135.0)
+    // As much as is ready, from 0 to 1. At 1 it opens.
+    cover.set(mut s.h.tree, 0.4)
+    // end
+    for _ in 0..40u64 { let _ = cover.tick(mut s.h.tree, 0.02) }
+    s.alive.talk.load = 0.4
+    s.alive.talk.covers.push(cover)
+    s.moving = true
+    s
+}
+
+/// The pane goes along with the pointer, and stays in the picture.
+fn Scene.push_lens(mut s: Scene, dx: f32, dy: f32) {
+    if s.alive.talk.lens.is_empty() { return }
+    let i = s.alive.talk.lens[0u64].to_u64()
+    let x = std.f32.clamp(s.h.tree.x[i] + dx, 12.0, 308.0 - s.h.tree.w[i])
+    let y = std.f32.clamp(s.h.tree.y[i] + dy, 12.0, 168.0 - s.h.tree.h[i])
+    let (ax, ay) = (x - s.h.tree.x[i], y - s.h.tree.y[i])
+    for id in s.alive.talk.lens { s.h.tree.move_to(id, s.h.tree.x[id.to_u64()] + ax, s.h.tree.y[id.to_u64()] + ay) }
+}
+
+fn Scene.talk_press(mut s: Scene, n: u32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    for i in 0..s.alive.talk.keys.len() { if s.alive.talk.keys[i].on_press(s.h.tree, n, x, y) { s.moving = true } }
+}
+
+fn Scene.talk_drag(mut s: Scene, n: u32, dx: f32, dy: f32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    if s.is_lens(n) { s.push_lens(dx, dy) }
+    for i in 0..s.alive.talk.keys.len() {
+        s.alive.talk.keys[i].on_drag(s.h.tree, x, y)
+        s.moving = true
+    }
+}
+
+fn Scene.talk_release(mut s: Scene) {
+    for i in 0..s.alive.talk.keys.len() {
+        s.alive.talk.keys[i].on_release()
+        s.moving = true
+    }
+}
+
+fn Scene.is_lens(s: Scene, n: u32) -> bool { !s.alive.talk.lens.is_empty() && s.alive.talk.lens[0u64] == n }
+
+fn Scene.is_key(s: Scene, n: u32) -> bool {
+    for b in s.alive.talk.keys { if b.node == n { return true } }
+    false
+}
+
+/// The made-up download goes on, in pieces.
+fn Scene.load_more(mut s: Scene, dt: f32) -> bool {
+    if s.alive.talk.covers.is_empty() { return false }
+    if s.alive.talk.load < 1.0 {
+        s.alive.talk.load = s.alive.talk.load + 0.4 * dt
+        let share = std.f32.min((s.alive.talk.load * 7.0).floor() / 7.0, 1.0)
+        if share > s.alive.talk.covers[0u64].share { s.alive.talk.covers[0u64].set(mut s.h.tree, share) }
+    }
+    s.alive.talk.covers[0u64].tick(mut s.h.tree, dt)
+}
