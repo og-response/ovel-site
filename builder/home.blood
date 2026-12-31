@@ -62,9 +62,9 @@ fn library_range(readme: str) -> (f64, f64) {
 pub fn home(c: Ctx, readme: str) -> str {
     let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. ${c.demos.len()} components, each live on this site in WebAssembly."
     let (lo, hi) = organza_range(readme)
-    let vs_organza = if hi > 0.0 { "<p>on organza's own benchmark scenes, ovel's median frame is ${times_text(lo)}&times; to ${times_text(hi)}&times; shorter.</p>" } else { "" }
+    let vs_organza = if hi > 0.0 { "<p>on organza's own benchmark scenes, ovel prepares its median frame in ${times_text(lo)}&times; to ${times_text(hi)}&times; less time.</p>" } else { "" }
     let (lib_lo, lib_hi) = library_range(readme)
-    let vs_libraries = if lib_hi > 0.0 { "<p>a frame that changes one row is ${times_text(lib_lo)}&times; to ${times_text(lib_hi)}&times; shorter than in clay, iced, dear imgui, egui, masonry and gpui.</p>" } else { "" }
+    let vs_libraries = if lib_hi > 0.0 { "<p>a frame that changes one row is prepared in ${times_text(lib_lo)}&times; to ${times_text(lib_hi)}&times; less time than in clay, iced, dear imgui, egui, masonry and gpui.</p>" } else { "" }
     web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
@@ -105,7 +105,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         // Fast
         v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_libraries}${vs_organza}<p><a href='${c.url("/compare/")}'>charts and every number &rarr;</a></p>")))
         v.html(web.Html.trusted(bench_rows()))
-        v.html(web.Html.trusted("<p class='cap'>both stop at gpu-ready instance buffers. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
+        v.html(web.Html.trusted("<p class='cap'>all of these are times to prepare a frame, until the gpu has its data; drawing it comes on top. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
         v.html(web.Html.trusted("<div class='stats'><div><b>44 B</b><span>a node</span></div><div><b>89 KB</b><span>to the first frame, vs 20,905 KB</span></div><div><b>0</b><span>allocations on a warm frame</span></div></div>"))
         v.html(web.Html.trusted(row_close()))
 
