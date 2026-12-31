@@ -102,6 +102,14 @@ pub fn player(name: str, w: f32, h: f32) -> Vec<Player> {
             let code = if key == "Up" || key == "Down" || key == "Left" || key == "Right" { key_code("Arrow${key}") } else if key == "Space" { key_code(" ") } else { key_code(key) }
             ops.push(Op.Key(code, if shift { ovel.input.MOD_SHIFT } else { 0u8 }))
         }
+        else if verb == "hold" {
+            ops.push(Op.Name(rest))
+            ops.push(Op.Wait(0.12))
+            ops.push(Op.Press)
+            ops.push(Op.Wait(1.15))
+            ops.push(Op.Release)
+            ops.push(Op.Wait(0.2))
+        }
         else if verb == "wheel" { ops.push(Op.Wheel(number(rest))) }
         else if verb == "away" { ops.push(Op.Away) }
         else { ops.push(Op.Wait(number(rest))) }

@@ -59,7 +59,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
     let night = site.add_asset("ovel-night.mp4", "film/web/ovel-night.mp4")?
     let poster = site.add_asset("ovel-night.jpg", "film/web/poster.jpg")?
-    let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
+    let src = "${std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/alive.blood")?)}"
     // Ovel's README, at the rev the packages pin: the compare and guide pages
     // are its sections, so the site and the README cannot disagree.
     // Its line about this site is left out: the guide has a section of its own.

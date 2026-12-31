@@ -38,6 +38,9 @@ pub fn demos() -> Vec<Demo> {
         demo("date-picker", "Date picker", "Input", "A date field that opens a calendar."),
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
+        demo("work-button", "Work button", "Input", "A button that shows how its work goes: an arc while it runs, then a check mark or a cross."),
+        demo("hold-button", "Hold button", "Input", "For what can not be undone: hold it until it is full, or press Enter twice."),
+        demo("drum", "Drum", "Input", "A drum with options, for an hour or a size. It always stops at a whole one."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
         demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
@@ -46,12 +49,16 @@ pub fn demos() -> Vec<Demo> {
         demo("menu", "Menu", "Navigation", "A list of commands that opens at a point, with shortcuts and separators."),
         demo("command-palette", "Command palette", "Navigation", "Type to rank every command by how well it matches."),
         demo("tree", "Tree", "Navigation", "Folders that open and close. The arrow keys walk the tree."),
+        demo("launch-bar", "Launch bar", "Navigation", "Icons that grow near the pointer and push the others aside. No icon is drawn again as they move."),
         demo("dialog", "Dialog", "Overlay", "A modal question over a dim scrim. Escape cancels it."),
         demo("drawer", "Drawer", "Overlay", "A side panel that slides in by its scroll layer."),
         demo("popover", "Popover", "Overlay", "A small panel that points at the button that opened it."),
         demo("tooltip", "Tooltip", "Overlay", "A short hint that shows while the pointer is over its anchor."),
         demo("hover-card", "Hover card", "Overlay", "A card about a name that comes when the pointer rests on it."),
         demo("toast", "Toast", "Overlay", "A note that fades in, waits and fades out as one group."),
+        demo("island", "Island", "Overlay", "A pill that says what goes on, and grows at a press to show more."),
+        demo("opening-card", "Opening card", "Overlay", "A card that opens to a page from where it stands, and closes to it again."),
+        demo("confetti", "Confetti", "Overlay", "For the end of something long. It takes no presses, and has no nodes before the first burst."),
         demo("badge", "Badge", "Display", "A small count or state next to a label."),
         demo("avatar", "Avatar", "Display", "Initials on a tile, with a dot for who is online."),
         demo("callout", "Callout", "Display", "A message with a tone: info, ok, warning or danger."),
@@ -72,6 +79,9 @@ pub fn demos() -> Vec<Demo> {
         demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
         demo("rolling-number", "Rolling number", "Display", "Digits that roll to the next value, like those of a counter."),
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
+        demo("busy-card", "Busy card", "Display", "A light runs round the card while something is on its way, such as an answer or a build."),
+        demo("endless-row", "Endless row", "Display", "News or names that go by without an end. The row stands while the pointer is on it."),
+        demo("before-after", "Before and after", "Display", "Two pictures of one thing with a line between them. Drag it, or use the arrow keys."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
         demo("dock", "Dock", "Layout", "Panels that the user moves by their tabs, side by side or under each other."),
@@ -87,8 +97,9 @@ pub fn demos() -> Vec<Demo> {
         demo("diff", "Diff", "Data", "What changed between two texts, down to the words. Lines far from a change fold into a row that opens."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
-        demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
+        demo("virtual-grid", "Virtual grid", "Data", "100,000 pages with a picture each. Only those in view have nodes and pixels; press one to choose it."),
         demo("effects", "Effects", "Data", "Opacity on a node or on a group, and glass over color."),
+        demo("dashboard", "Dashboard", "Data", "Cards that show one thing at a glance: a ring, a dial to turn, a counter, a small chart and levels. New values glide in."),
     ]
 }
 
@@ -170,6 +181,17 @@ fn build(slug: str) -> Scene {
     if slug == "chat" { return d_chat() }
     if slug == "code-editor" { return d_code_editor() }
     if slug == "diff" { return d_diff() }
+    if slug == "launch-bar" { return d_launch_bar() }
+    if slug == "island" { return d_island() }
+    if slug == "opening-card" { return d_opening_card() }
+    if slug == "work-button" { return d_work_button() }
+    if slug == "hold-button" { return d_hold_button() }
+    if slug == "busy-card" { return d_busy_card() }
+    if slug == "drum" { return d_drum() }
+    if slug == "endless-row" { return d_endless_row() }
+    if slug == "before-after" { return d_before_after() }
+    if slug == "confetti" { return d_confetti() }
+    if slug == "dashboard" { return d_dashboard() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -586,9 +608,12 @@ fn d_tree() -> Scene {
     // sample: tree
     let names = ["src", "core.blood", "render.blood", "widgets", "button.blood", "list.blood", "tests", "core_tests.blood", "README.md"]
     let depths = [0u8, 1u8, 1u8, 1u8, 2u8, 2u8, 0u8, 1u8, 0u8]
-    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 14.0, 12.0, 104.0)
+    let tv = ovel.surfaces.tree_view(mut s.h.tree, NONE, 0u16, theme, names, depths, 14.0, 12.0, 104.0, 111.0, ovel.surfaces.TreeSpec {})
+    tv.animate()
     // end
     s.click_all(tv.rows)
+    s.click_all(tv.chevrons)
+    s.title(tv.view(), "Files")
     s.trees.push(tv)
     let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 124.0, 6.0, 1.0, 123.0, theme.surface_alt, theme.text)
     s.echo = s.label("src", 134.0, 14.0)
@@ -944,15 +969,15 @@ pub fn with_japanese(size: f32) -> Option<ovel.font.Font> {
 
 fn d_theme() -> Scene {
     let s = blank("theme", SCENE_W, SCENE_H)
-    let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass()]
-    let names = ["crimson", "obsidian", "pearl", "glass"]
-    for k in 0..4u64 {
+    let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass(), ovel.visual.Theme.indigo(), ovel.visual.Theme.daylight()]
+    let names = ["crimson", "obsidian", "pearl", "glass", "indigo", "daylight"]
+    for k in 0..6u64 {
         let th = themes[k]
-        let x = 8.0 + k.to_f32() * 78.0
-        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 28.0, 72.0, 124.0, th.bg, th.text)
+        let x = 8.0 + k.to_f32() * 51.0
+        let card = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, x, 28.0, 48.0, 124.0, th.bg, th.text)
         let _ = ovel.widgets.label(mut s.h.tree, card, 0u16, th, names[k], x + 6.0, 36.0)
         s.checks.push(ovel.controls.checkbox(mut s.h.tree, card, 0u16, th, "On", x + 6.0, 54.0, k % 2u64 == 0u64))
-        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 74.0, k < 2u64))
+        s.switches.push(ovel.controls.switch(mut s.h.tree, card, 0u16, th, x + 6.0, 74.0, k % 4u64 < 2u64))
         let b = ovel.widgets.button(mut s.h.tree, card, 0u16, th, "Save", 40.0, 15.0)
         s.h.tree.move_to(b.node_id, x + 6.0, 98.0)
         let _ = ovel.widgets.badge(mut s.h.tree, card, 0u16, th, "beta", x + 6.0, 126.0)
@@ -1032,11 +1057,16 @@ fn d_grid() -> Scene {
     let s = blank("virtual-grid", SCENE_W, SCENE_H)
     let theme = s.theme
     // sample: virtual-grid
-    let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 6u64, 100000u64)
+    let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 5u64, 58.0, 100000u64)
+    // As it scrolls, photos.next_event() says which cells came: give each its
+    // picture with set_image and its label with set_text.
     // end
+    s.title(photos.view(), "Pages")
     s.grids.push(photos)
-    let _ = s.muted("100,000 tiles.", 226.0, 16.0)
+    s.fill_cells()
+    let _ = s.muted("100,000 pages.", 226.0, 16.0)
     let _ = s.muted("Drag to scroll.", 226.0, 28.0)
+    s.echo = s.muted("Page 1", 226.0, 52.0)
     s
 }
 

@@ -2,7 +2,7 @@
 namespace ovel_site
 
 /// The parts whose moving pictures the first page shows; the rest are one link away.
-const SHOWN: [str; 12] = ["command-palette", "date-picker", "chat", "tree", "chart", "code-editor", "dock", "toast", "color-panel", "slider", "card-flow", "diff"]
+const SHOWN: [str; 12] = ["command-palette", "date-picker", "chat", "tree", "chart", "code-editor", "dock", "launch-bar", "color-panel", "dashboard", "card-flow", "before-after"]
 
 /// Frame kinds from the README's benchmark against pkg/ui, window variant:
 /// median microseconds per frame.
@@ -122,7 +122,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Components
-        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a chat, a dock, a code editor, a diff, cards in depth and letters that move.</p><p>each page runs the part live, with the code that builds it.</p><p><a href='${c.url("/components/")}'>all ${c.demos.len()} components &rarr;</a></p>${stop_films()}")))
+        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a chat, a dock, a dashboard, a code editor, a diff, cards in depth, and parts that move for a reason.</p><p>each page runs the part live, with the code that builds it.</p><p><a href='${c.url("/components/")}'>all ${c.demos.len()} components &rarr;</a></p>${stop_films()}")))
         let grid = "<div class='thumbs'>"
         for name in SHOWN {
             for i in 0..c.demos.len() {

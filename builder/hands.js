@@ -13,7 +13,7 @@
     const fresh = e.timeStamp - last > PAUSE;
     last = e.timeStamp;
     if (e.ctrlKey || e.defaultPrevented) return;
-    const part = e.target.closest?.(".hit.scroll, .hit.lines");
+    const part = e.target.closest?.(".hit.scroll, .hit.lines:not(.slide)");
     if (!part || (!fresh && owner !== part)) {
       if (fresh) owner = null;
       return;

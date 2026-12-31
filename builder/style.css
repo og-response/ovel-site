@@ -190,7 +190,8 @@ h1, h2, h3 { font-weight: 700; color: var(--bright); }
 .hit.handle { cursor: ew-resize; touch-action: none; }
 .hit.lift { cursor: ns-resize; }
 .hit.lines { cursor: text; touch-action: none; grid-template: repeat(60, 1fr) / 1fr; }
-.hit.rows { cursor: grab; }
+.hit.rows, .hit.pan, .hit.slide { cursor: grab; }
+.hit.hold { touch-action: none; -webkit-touch-callout: none; }
 
 /* Benchmark bars */
 .bench { display: grid; gap: 12px; max-width: 760px; font-size: 13px; }
