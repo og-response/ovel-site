@@ -103,7 +103,7 @@ fn write_right(mut t: ovel.core.Tree, id: u32, text: str, x: f32) {
 fn settle(mut t: ovel.core.Tree, text: u32, caret: u32, empty: bool) {
     let (i, k) = (text.to_u64(), caret.to_u64())
     let _ = t.set_rect(text, t.x[i] + INSET, t.y[i], t.w[i], t.h[i])
-    let _ = t.set_rect(caret, t.x[k] + INSET + (if empty { 0.0 } else { 0.75 }), t.y[k] + 1.0, 0.75, t.h[k])
+    let _ = t.set_rect(caret, t.x[k] + INSET + (if empty { 0.0 } else { 0.75 }), t.y[k], 0.75, t.h[k])
 }
 
 /// A line in the second font, big and bold.
