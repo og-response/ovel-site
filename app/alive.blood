@@ -45,6 +45,8 @@ pub struct Moves {
     pub talk: Talk
     /// Small things: a countdown, a sound, a way and who is on it.
     pub trip: Trip
+    /// What a window is made of: fields, bars, panes and settings.
+    pub room: Room
 }
 
 /// The cards of the dashboard.
@@ -61,7 +63,7 @@ pub struct Board {
 pub fn no_moves() -> Moves {
     Moves {
         bars: [], area: NONE, near: 0u64, islands: [], stories: [], works: [], left: -1.0, runs: 0u64, holds: [], busy: [], ask: NONE,
-        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64, talk: no_talk(), trip: no_trip(),
+        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64, talk: no_talk(), trip: no_trip(), room: no_room(),
     }
 }
 
@@ -406,6 +408,7 @@ fn Scene.alive_click(mut s: Scene, n: u32) {
     }
     s.talk_click(n)
     s.trip_click(n)
+    s.room_click(n)
 }
 
 /// Show the background `by` places on.
@@ -506,6 +509,7 @@ fn Scene.alive_key(mut s: Scene, key: u32) -> bool {
     }
     if s.talk_key(key) { done = true }
     if s.trip_key(key) { done = true }
+    if s.room_key(key) { done = true }
     if done { s.moving = true }
     done
 }
@@ -518,6 +522,7 @@ fn Scene.alive_hover(mut s: Scene, n: u32) {
     }
     s.talk_hover(n)
     s.trip_hover(n)
+    s.room_hover(n)
 }
 
 /// The pointer is at (`x`, `y`), or far away.
@@ -548,6 +553,7 @@ fn Scene.alive_press(mut s: Scene, n: u32) {
     for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
     s.talk_press(n)
     s.trip_seek(n)
+    s.room_press(n)
 }
 
 /// Turn the dial or a level that `n` is to the pointer.
@@ -562,7 +568,7 @@ fn Scene.turn(mut s: Scene, i: u64, n: u32) -> bool {
 
 fn Scene.alive_drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
     let k = s.alive_kind(n)
-    if k != T_HOLD && k != T_PAN && k != T_SLIDE && k != T_KEY { return false }
+    if k != T_HOLD && k != T_PAN && k != T_SLIDE && k != T_KEY && k != T_DRAG { return false }
     s.hold_x = s.hold_x + dx
     s.hold_y = s.hold_y + dy
     let (x, y) = (s.hold_x, s.hold_y)
@@ -575,6 +581,7 @@ fn Scene.alive_drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
     for i in 0..s.alive.boards.len() { let _ = s.turn(i, n) }
     s.talk_drag(n, dx, dy)
     s.trip_seek(n)
+    s.room_drag(n)
     true
 }
 
@@ -591,6 +598,7 @@ fn Scene.alive_release(mut s: Scene) {
     }
     for i in 0..s.alive.photos.len() { s.alive.photos[i].on_drop(mut s.h.tree) }
     s.talk_release()
+    s.room_release()
 }
 
 fn Scene.alive_wheel(mut s: Scene, n: u32, dy: f32) -> bool {
@@ -635,6 +643,7 @@ fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
     }
     if s.talk_tick(dt) { moves = true }
     if s.trip_tick(dt) { moves = true }
+    if s.room_tick(dt) { moves = true }
     // The focus ring goes along with what moves.
     if (moves || !s.alive.stories.is_empty()) && s.h.input.focused != NONE && !s.quiet { s.after_input() }
     moves
@@ -644,7 +653,9 @@ fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
 fn Scene.alive_kind(s: Scene, n: u32) -> u8 {
     if n == NONE { return T_BUTTON }
     if n == s.alive.area { return T_TRACK }
-    if s.is_ask(n) { return T_TEXT }
+    if s.is_time(n) { return T_TIME }
+    if s.is_ask(n) || s.is_room_field(n) { return T_TEXT }
+    if s.is_grip(n) { return T_DRAG }
     if s.is_lens(n) || s.is_wave(n) { return T_SLIDE }
     if s.is_key(n) { return T_KEY }
     for h in s.alive.holds { if h.node == n { return T_HOLD } }

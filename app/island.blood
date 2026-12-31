@@ -156,7 +156,7 @@ fn Target.is_code(t: Target) -> bool { t.kind == T_CODE || t.kind == T_ROWS }
 
 /// The grid over it gives the exact place of a press: rows of a line's part,
 /// and across it the way from the edge of the canvas.
-fn Target.by_lines(t: Target) -> bool { t.is_code() || t.kind == T_PAN || t.kind == T_SLIDE || t.kind == T_KEY }
+fn Target.by_lines(t: Target) -> bool { t.is_code() || t.kind == T_TIME || t.kind == T_PAN || t.kind == T_SLIDE || t.kind == T_KEY }
 
 /// The middle of cell `k` of a grid, 0 to 1 both ways.
 fn cell_at(k: u32, cols: u32, rows: u32) -> (f32, f32) {
@@ -311,6 +311,14 @@ fn hand_key(e: web.KeyEv, node: u32, unit: f32) -> Option<Msg> {
     .Some(Msg.Wheel(node, parse_px(parts[1u64]) / unit, parse_px(parts[2u64]) / unit))
 }
 
+/// A key with those held beside it; none while only such are down.
+fn chord(e: web.KeyEv) -> Option<Msg> {
+    let code = key_code(e.key)
+    if code == 0u32 { return .None }
+    let mods = (if e.shift { ovel.input.MOD_SHIFT } else { 0u8 }) | (if e.ctrl { ovel.input.MOD_CTRL } else { 0u8 }) | (if e.alt { ovel.input.MOD_ALT } else { 0u8 }) | (if e.meta { ovel.input.MOD_META } else { 0u8 })
+    .Some(Msg.Chord(code, mods))
+}
+
 /// A whole number that may be negative.
 fn parse_px(s: str) -> f32 {
     if s.starts_with("-") { -parse_u32(s[1u64..s.len()]).to_f32() } else { parse_u32(s).to_f32() }
@@ -327,8 +335,8 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     let style = "left:${pct(t.x, w)};top:${pct(t.y, h)};width:${pct(t.w, w)};height:${pct(t.h, h)}"
     let tab = if t.tab || node == focused { web.TabStop.Natural } else { web.TabStop.Skip }
     let key = "n${node}"
-    if t.kind == T_TEXT || t.kind == T_AREA || t.kind == T_CODE {
-        let tag = if t.kind != T_TEXT { "textarea" } else { "input" }
+    if t.kind == T_TEXT || t.kind == T_AREA || t.kind == T_CODE || t.kind == T_TIME {
+        let tag = if t.kind != T_TEXT && t.kind != T_TIME { "textarea" } else { "input" }
         v.el(tag, key: key, class: "hit field", label: t.label) { v =>
             v.attr("style", style)
             v.attr("spellcheck", "false")
@@ -343,13 +351,19 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
             v.value(t.value)
             v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Text(node, e.value.clone())) })
             v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
+            if t.kind == T_TIME {
+                v.attr("inputmode", "numeric")
+                v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
+                    if e.key == "Enter" || e.key == "Home" || e.key == "End" || e.key.starts_with("Arrow") { .Some(Msg.Key(e.key.clone())) } else { .None }
+                })
+            }
             if t.kind == T_TEXT {
                 v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
                     if e.key == "Enter" || e.key == "ArrowUp" || e.key == "ArrowDown" || e.key == "Escape" { .Some(Msg.Key(e.key.clone())) } else { .None }
                 })
             }
         }
-        if t.kind == T_CODE {
+        if t.kind == T_CODE || t.kind == T_TIME {
             // The field takes what is typed; the presses come to this.
             let grid = "g${node}"
             v.el("div", key: grid, class: "hit grid lines", decorative: true) { v =>
@@ -382,6 +396,10 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else if t.kind == T_HOLD || t.kind == T_KEY { "button" } else { "" }, label: t.label, tab: stop) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
+        if t.kind == T_BUTTON && t.value == "waits" {
+            // The next keys are the shortcut, whatever they do elsewhere.
+            v.on(web.KEY_DOWN, web.Listen { prevent: true, stop: true }, |e: web.KeyEv| -> Option<Msg> { chord(e) })
+        }
         // A drag target's release lands on the layer over the window, so its
         // press comes from `Up`, not from a click.
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
@@ -479,6 +497,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     let changed = match msg {
         .Press(n) => {
             s.scene.click(n)
+            let f = s.scene.field_of(n)
+            if f != NONE { cmds.focus(cmds.child_id("n${f}")) }
             true
         },
         .Focus(n) => {

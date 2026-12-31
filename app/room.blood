@@ -1,0 +1,588 @@
+/// The scenes of what the window of an app is made of: fields that know what
+/// goes into them, a toolbar, two panes, a status bar and a page of settings.
+/// alive.blood asks here for each event after its own parts had it.
+namespace ovel_app
+
+const NOTES: [str; 5] = ["Hut at dawn", "Packing list", "Trail closures", "Bread, twice", "Letters"]
+const NOTE_WORDS: [str; 5] = [
+    "Frost on the inside of the window. The kettle took eleven minutes, and nobody minded.",
+    "Rope, stove, two spoons. The good map, not the pretty one. Socks, then more socks.",
+    "North ridge until May. The lake path is open, but the bridge is out: go round by the mill.",
+    "First loaf flat. Second loaf left overnight by the stove, and that is the whole secret.",
+    "One to Ada about the thread. One to the hut warden, with thanks and the missing spoon.",
+]
+const READERS: [str; 6] = ["Ada Kern", "Mira Jansen", "Sven Olsen", "Lea Tamm", "Rob Berg", "Eva Nord"]
+const PLACES: [str; 3] = ["Finse hut, 1,222 m", "On the train to Bergen, somewhere between the third tunnel and the fourth", "At home"]
+
+pub struct Room {
+    pub times: Vec<ovel.fields.TimeField>
+    pub keys: Vec<ovel.fields.ShortcutField>
+    pub many: Vec<ovel.fields.MultiSelect>
+    pub bars: Vec<ovel.bars.Toolbar>
+    pub feet: Vec<ovel.bars.StatusBar>
+    pub lists: Vec<ovel.bars.DescriptionList>
+    pub panes: Vec<ovel.bars.Panes>
+    pub pages: Vec<ovel.settings.Settings>
+    /// The tools that stay on, and what each says.
+    pub styles: Vec<u32>
+    /// The notes of a window, the mark of the open one, and what it says.
+    pub notes: Vec<u32>
+    pub mark: u32
+    pub title: u32
+    pub body: u32
+    pub go: u32
+    pub times_gone: u64
+    /// Turns with each change of a field. The page's own field then gets
+    /// another content each time, and so is written again.
+    pub even: bool
+}
+
+pub fn no_room() -> Room {
+    Room { times: [], keys: [], many: [], bars: [], feet: [], lists: [], panes: [], pages: [], styles: [], notes: [], mark: NONE, title: NONE, body: NONE, go: NONE, times_gone: 0u64, even: false }
+}
+
+// ── Scenes ───────────────────────────────────────────────────────────────────
+
+fn d_time_field() -> Scene {
+    let s = near("time-field")
+    let theme = s.theme
+    s.sheet("Quiet hours", 16.0, 8.0, 160.0, 92.0)
+    let _ = s.label("From", 26.0, 38.0)
+    let _ = s.label("Until", 26.0, 60.0)
+    // sample: time-field
+    let half = ovel.fields.TimeSpec { twelve: true }
+    let w = ovel.fields.time_width(s.h.tree, half)
+    // The time is in seconds since midnight.
+    let from = ovel.fields.time_field(mut s.h.tree, NONE, 0u16, theme, 81000i32, half, 166.0 - w, 34.0)
+    let to = ovel.fields.time_field(mut s.h.tree, NONE, 0u16, theme, 25200i32, half, 166.0 - w, 56.0)
+    // end
+    s.title(from.node, "From")
+    s.title(to.node, "Until")
+    s.alive.room.times.push(from)
+    s.alive.room.times.push(to)
+    s.echo = s.muted("8 h 30 min without a sound", 26.0, 82.0)
+    s
+}
+
+fn d_shortcut_field() -> Scene {
+    let s = near("shortcut-field")
+    let theme = s.theme
+    s.sheet("Shortcuts", 16.0, 8.0, 160.0, 92.0)
+    let _ = s.label("New note", 26.0, 38.0)
+    let _ = s.label("Search", 26.0, 60.0)
+    // sample: shortcut-field
+    let note = ovel.fields.shortcut_field(mut s.h.tree, NONE, 0u16, theme, "Meta", 76.0, 34.0, 90.0)
+    note.set(mut s.h.tree, 110u32, ovel.input.MOD_CTRL | ovel.input.MOD_ALT)
+    let find = ovel.fields.shortcut_field(mut s.h.tree, NONE, 0u16, theme, "Meta", 76.0, 56.0, 90.0)
+    // end
+    s.own_keys(note, "New note")
+    s.own_keys(find, "Search")
+    s.echo = s.muted("Press a field, then the keys", 26.0, 82.0)
+    s
+}
+
+fn Scene.own_keys(mut s: Scene, move f: ovel.fields.ShortcutField, name: str) {
+    s.title(f.node, name)
+    s.title(f.cross, "No shortcut for ${name}")
+    s.clicks.push(f.cross)
+    s.alive.room.keys.push(f)
+}
+
+fn d_multi_select() -> Scene {
+    let s = blank("multi-select", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    let _ = s.big("Who reads this note", 20.0, 16.0)
+    s.echo = s.muted("3 people", 20.0, 32.0)
+    // sample: multi-select
+    let who = ovel.fields.multi_select(mut s.h.tree, NONE, 0u16, theme, "Add a person", READERS, [0u64, 2, 5], 20.0, 50.0, 280.0)
+    // After a change: who.take_changed(), and then who.chosen
+    // end
+    s.title(who.field.box_id, "Add a person")
+    let crosses: Vec<u32> = []
+    for g in who.tags { crosses.push(g.cross) }
+    for i in 0..crosses.len() { s.title(crosses[i], "Remove ${READERS[i]}") }
+    s.click_all(crosses)
+    s.click_all(who.popup.rows)
+    s.alive.room.many.push(who)
+    s
+}
+
+fn d_toolbar() -> Scene {
+    let s = blank_at("toolbar", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: toolbar
+    let bar = ovel.bars.toolbar(mut s.h.tree, NONE, 0u16, theme, 8.5, 6.5, 223.0)
+    let add = bar.tool(mut s.h.tree, ovel.icons.PLUS, "New")
+    bar.divider(mut s.h.tree)
+    let star = bar.tool(mut s.h.tree, ovel.icons.STAR, "")
+    bar.set_on(mut s.h.tree, star, true)
+    // end
+    let lock = bar.tool(mut s.h.tree, ovel.icons.LOCK, "")
+    let bell = bar.tool(mut s.h.tree, ovel.icons.BELL, "")
+    bar.to_right()
+    let more = bar.tool(mut s.h.tree, ovel.icons.TRASH, "")
+    let copy = bar.tool(mut s.h.tree, ovel.icons.COPY, "")
+    s.h.tree.set_radius(bar.node, 7.0)
+    for (n, name) in [(add, "New note"), (star, "Star it"), (lock, "Lock it"), (bell, "Remind me"), (more, "Throw it away"), (copy, "Copy it")] { s.title(n, name) }
+    s.alive.room.styles = [star, lock, bell]
+    s.alive.room.bars.push(bar)
+    let _ = s.big(NOTES[0u64], 20.0, 46.0)
+    let text = ovel.widgets.text_block(mut s.h.tree, NONE, 0u16, theme, NOTE_WORDS[0u64], 196.0, 40.0).node_id
+    s.h.tree.set_bg(text, 0u32)
+    s.h.tree.move_to(text, 20.0, 66.0)
+    s.echo = s.muted("Starred", 20.0, 108.0)
+    s
+}
+
+fn d_status_bar() -> Scene {
+    let s = blank_at("status-bar", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    let _ = s.big(NOTES[0u64], 20.0, 16.0)
+    let text = ovel.controls.text_area(mut s.h.tree, NONE, 0u16, theme, "Write a note", 20.0, 36.0, 200.0, 5u64)
+    text.set_content(mut s.h.tree, "Frost on the inside of the window.")
+    s.title(text.box_id, "Note")
+    s.inputs.push(text)
+    s.areas.push(true)
+    // sample: status-bar
+    let foot = ovel.bars.status_bar(mut s.h.tree, NONE, 0u16, theme, ["Saved", "7 words"], ["English", "UTF-8"], 8.5, 114.5, 223.0)
+    // Later: foot.set_left(tree, 1, "8 words"). The others make room.
+    // end
+    s.h.tree.set_radius(foot.node, 7.0)
+    s.alive.room.feet.push(foot)
+    s
+}
+
+fn d_description_list() -> Scene {
+    let s = blank_at("description-list", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    let _ = s.big("About this note", 20.0, 15.0)
+    // sample: description-list
+    let about = ovel.bars.description_list(mut s.h.tree, NONE, 0u16, theme, [("Written", "30 December, 6:40"), ("Place", PLACES[0u64]), ("Shared with", "3 people"), ("Size", "1.2 KB")], 20.0, 42.0, 196.0)
+    // Another value: about.set(tree, 1, "At home"). The rows under it make room.
+    // end
+    s.alive.room.go = s.button_to("Move on", 220.0, 15.0)
+    s.alive.room.lists.push(about)
+    s
+}
+
+/// A pane with the notes, and one with what the open note says.
+fn Scene.own_panes(mut s: Scene, move p: ovel.bars.Panes) {
+    let theme = s.theme
+    let (x, y) = (p.x + 4.0, p.y + 5.0)
+    let mark = s.h.tree.add_node(p.first, ovel.core.KIND_BOX, p.first_layer, x, y, p.size - 8.0, 17.0, ovel.display.with_alpha(theme.text, 28u32), theme.text)
+    s.h.tree.set_radius(mark, theme.radius)
+    let up = 0.5 * (17.0 - ovel.widgets.text_height(s.h.tree, 1u64))
+    for i in 0..NOTES.len() {
+        let top = y + 18.0 * i.to_f32()
+        let row = s.h.tree.add_node(p.first, ovel.core.KIND_BOX, p.first_layer, x, top, p.w - 8.0, 17.0, 0u32, theme.text)
+        let _ = ovel.widgets.label(mut s.h.tree, row, p.first_layer, theme, NOTES[i], x + 6.0, top + up)
+        s.title(row, NOTES[i])
+        s.clicks.push(row)
+        s.alive.room.notes.push(row)
+    }
+    let left = p.x + p.size + 14.0
+    let title = ovel.widgets.label_in(mut s.h.tree, p.second, p.second_layer, theme, ovel.core.FONT_TITLE, NOTES[0u64], left, y + 1.0).node_id
+    let body = ovel.widgets.text_block(mut s.h.tree, p.second, p.second_layer, theme, NOTE_WORDS[0u64], p.w - p.size - 22.0, p.h - 28.0).node_id
+    s.h.tree.set_bg(body, 0u32)
+    s.h.tree.move_to(body, left - 2.0, y + 19.0)
+    s.alive.room.mark = mark
+    s.alive.room.title = title
+    s.alive.room.body = body
+    s.title(p.grip, "The line between the notes and the text")
+    s.alive.room.panes.push(p)
+    s.fit_panes()
+}
+
+fn d_panes() -> Scene {
+    let s = blank_at("panes", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 224.0, 123.0)
+    // sample: panes
+    let panes = ovel.bars.panes(mut s.h.tree, NONE, 0u16, theme, false, 82.0, 56.0, 8.5, 6.5, 223.0, 122.0)
+    // What is in a pane has it as its parent, and is on its layer:
+    // label(tree, panes.first, panes.first_layer, …)
+    // end
+    s.own_panes(panes)
+    s
+}
+
+fn d_app_window() -> Scene {
+    let s = blank("app-window", SCENE_W, SCENE_H)
+    let theme = s.theme
+    s.sheet("", 8.0, 6.0, 304.0, 168.0)
+    // sample: app-window
+    let bar = ovel.bars.toolbar(mut s.h.tree, NONE, 0u16, theme, 8.5, 6.5, 303.0)
+    let high = 167.0 - ovel.bars.TOOLBAR_H - ovel.bars.STATUS_H
+    let panes = ovel.bars.panes(mut s.h.tree, NONE, 0u16, theme, false, 94.0, 60.0, 8.5, 6.5 + ovel.bars.TOOLBAR_H, 303.0, high)
+    let foot = ovel.bars.status_bar(mut s.h.tree, NONE, 0u16, theme, ["Saved", "15 words"], ["English", "5 notes"], 8.5, 173.5 - ovel.bars.STATUS_H, 303.0)
+    // end
+    let add = bar.tool(mut s.h.tree, ovel.icons.PLUS, "New")
+    bar.divider(mut s.h.tree)
+    let star = bar.tool(mut s.h.tree, ovel.icons.STAR, "")
+    let lock = bar.tool(mut s.h.tree, ovel.icons.LOCK, "")
+    let bell = bar.tool(mut s.h.tree, ovel.icons.BELL, "")
+    bar.set_on(mut s.h.tree, star, true)
+    bar.to_right()
+    let more = bar.tool(mut s.h.tree, ovel.icons.TRASH, "")
+    for (n, name) in [(add, "New note"), (star, "Star it"), (lock, "Lock it"), (bell, "Remind me"), (more, "Throw it away")] { s.title(n, name) }
+    s.h.tree.set_radius(bar.node, 7.0)
+    s.h.tree.set_radius(foot.node, 7.0)
+    s.alive.room.styles = [star, lock, bell]
+    s.alive.room.bars.push(bar)
+    s.alive.room.feet.push(foot)
+    s.own_panes(panes)
+    s
+}
+
+fn d_settings_page() -> Scene {
+    let s = blank("settings-page", SCENE_W, SCENE_H)
+    let theme = s.theme
+    let _ = ovel.widgets.shadow(mut s.h.tree, NONE, 0u16, theme, 8.0, 6.0, 304.0, 168.0)
+    // sample: settings-page
+    let places = [
+        ovel.sidebar.Item { icon: ovel.icons.GEAR, title: "General" },
+        ovel.sidebar.Item { icon: ovel.icons.SUN, title: "Look" },
+        ovel.sidebar.Item { icon: ovel.icons.BELL, title: "Alerts" },
+    ]
+    let list = [
+        ovel.settings.Setting { page: 0u64, group: "Startup", title: "Open at login", hint: "Quietly, in the menu bar", keywords: "autostart boot" },
+        ovel.settings.Setting { page: 0u64, group: "Startup", title: "Restore the last window" },
+        ovel.settings.Setting { page: 0u64, group: "Shortcuts", title: "New note", keywords: "keyboard hotkey" },
+        ovel.settings.Setting { page: 1u64, group: "Windows", title: "Tone", keywords: "dark light theme" },
+        ovel.settings.Setting { page: 1u64, group: "Windows", title: "Calm motion", hint: "Nothing slides", keywords: "animation" },
+        ovel.settings.Setting { page: 2u64, group: "Quiet hours", title: "From", hint: "No sounds, no banners", keywords: "time night silence" },
+        ovel.settings.Setting { page: 2u64, group: "Quiet hours", title: "Until", keywords: "time morning silence" },
+        ovel.settings.Setting { page: 2u64, group: "Sounds", title: "Sound for a mention", keywords: "ring noise" },
+    ]
+    let page = ovel.settings.settings(mut s.h.tree, NONE, 0u16, theme, places, list, 88.0, 8.0, 6.0, 304.0, 168.0)
+    // Each setting gets its control on page.row(i) and page.row_layer(i),
+    // at page.control_x(width) and page.control_y(i).
+    // end
+    for (i, on) in [(0u64, true), (1u64, false), (4u64, false), (7u64, true)] {
+        let c = ovel.controls.switch(mut s.h.tree, page.row(i), page.row_layer(i), theme, 0.0, 0.0, on)
+        let k = c.track.to_u64()
+        s.h.tree.move_to(c.track, page.control_x(s.h.tree.w[k]), page.control_y(i) - 0.5 * s.h.tree.h[k])
+        c.set(mut s.h.tree, on)
+        s.title(c.track, list[i].title)
+        s.switches.push(c)
+    }
+    let note = ovel.fields.shortcut_field(mut s.h.tree, page.row(2u64), page.row_layer(2u64), theme, "Meta", page.control_x(92.0), page.control_y(2u64) - 0.5 * ovel.fields.FIELD_H, 92.0)
+    note.set(mut s.h.tree, 110u32, ovel.input.MOD_CTRL | ovel.input.MOD_ALT)
+    s.own_keys(note, "New note")
+    let tone = ovel.pickers.segmented_wide(mut s.h.tree, page.row(3u64), page.row_layer(3u64), theme, ["Dark", "Light"], page.control_x(84.0), page.control_y(3u64) - 7.5, 84.0, 0u64)
+    s.click_all(tone.segs)
+    s.segs.push(tone)
+    let half = ovel.fields.TimeSpec { twelve: true }
+    let w = ovel.fields.time_width(s.h.tree, half)
+    for (i, at) in [(5u64, 81000i32), (6u64, 25200i32)] {
+        let f = ovel.fields.time_field(mut s.h.tree, page.row(i), page.row_layer(i), theme, at, half, page.control_x(w), page.control_y(i) - 0.5 * ovel.fields.FIELD_H)
+        s.title(f.node, list[i].title)
+        s.alive.room.times.push(f)
+    }
+    s.title(page.search.box_id, "Search settings")
+    for i in 0..places.len() {
+        s.title(page.side.rows[i].id, places[i].title)
+        s.clicks.push(page.side.rows[i].id)
+    }
+    s.alive.room.pages.push(page)
+    s
+}
+
+// ── What it does ─────────────────────────────────────────────────────────────
+
+fn count_words(text: str) -> u64 {
+    let b: [u8] = text
+    let n: u64 = 0u64
+    let inside = false
+    for c in b {
+        let is_gap = c == 32u8 || c == 10u8
+        if !is_gap && !inside { n = n + 1u64 }
+        inside = !is_gap
+    }
+    n
+}
+
+fn Scene.tell_words(mut s: Scene, text: str) {
+    let n = count_words(text)
+    for i in 0..s.alive.room.feet.len() { s.alive.room.feet[i].set_left(mut s.h.tree, 1u64, if n == 1u64 { "1 word" } else { "${n} words" }) }
+}
+
+fn Scene.open_note(mut s: Scene, i: u64) {
+    let (mark, row, title, body) = (s.alive.room.mark, s.alive.room.notes[i], s.alive.room.title, s.alive.room.body)
+    s.h.tree.move_to(mark, s.h.tree.x[mark.to_u64()], s.h.tree.y[row.to_u64()])
+    s.write(title, NOTES[i])
+    s.h.tree.set_text(body, NOTE_WORDS[i])
+    s.tell_words(NOTE_WORDS[i])
+}
+
+/// The mark of the open note and its words are as wide as their panes let them.
+fn Scene.fit_panes(mut s: Scene) {
+    let p = s.alive.room.panes[0u64]
+    let (m, b) = (s.alive.room.mark.to_u64(), s.alive.room.body.to_u64())
+    let (size, w) = (p.size, p.w)
+    let _ = s.h.tree.set_rect(s.alive.room.mark, s.h.tree.x[m], s.h.tree.y[m], size - 8.0, 17.0)
+    let _ = s.h.tree.set_rect(s.alive.room.body, s.h.tree.x[b], s.h.tree.y[b], w - size - 22.0, s.h.tree.h[b])
+}
+
+/// Say what the fields hold now.
+fn Scene.tell_fields(mut s: Scene) {
+    if s.alive.room.pages.is_empty() && s.alive.room.times.len() == 2u64 {
+        let (a, b) = (s.alive.room.times[0u64].value, s.alive.room.times[1u64].value)
+        let long = (b - a + 86400i32) % 86400i32 / 60i32
+        s.say(if a < 0i32 || b < 0i32 { "Not set yet" } else if long % 60i32 == 0i32 { "${long / 60i32} h without a sound" } else { "${long / 60i32} h ${long % 60i32} min without a sound" })
+    }
+    for i in 0..s.alive.room.keys.len() {
+        if !s.alive.room.keys[i].take_changed() || !s.alive.room.pages.is_empty() { continue }
+        let name = ["New note", "Search"][i]
+        s.say(if s.alive.room.keys[i].key == 0u32 { "${name} has no shortcut" } else { "${name} has new keys" })
+    }
+    for i in 0..s.alive.room.many.len() {
+        if !s.alive.room.many[i].take_changed() { continue }
+        let n = s.alive.room.many[i].chosen.len()
+        s.say(if n == 0u64 { "Nobody" } else if n == 1u64 { "1 person" } else { "${n} people" })
+    }
+    s.moving = true
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+fn Scene.room_click(mut s: Scene, n: u32) {
+    if n == NONE { return }
+    for i in 0..s.alive.room.keys.len() {
+        if s.alive.room.keys[i].on_click(mut s.h.tree, n) {
+            s.h.input.focus(s.alive.room.keys[i].node)
+            s.tell_fields()
+        }
+    }
+    for i in 0..s.alive.room.many.len() {
+        if s.alive.room.many[i].on_press(mut s.h.tree, n) {
+            s.h.input.focus(s.alive.room.many[i].field.box_id)
+            s.tell_fields()
+        }
+    }
+    for i in 0..s.alive.room.pages.len() { if s.alive.room.pages[i].on_click(mut s.h.tree, n) { s.moving = true } }
+    for i in 0..s.alive.room.notes.len() { if s.alive.room.notes[i] == n { s.open_note(i) } }
+    for i in 0..s.alive.room.bars.len() {
+        let k = s.alive.room.bars[i].tool_of(n)
+        if k == NONE { continue }
+        s.moving = true
+        let words = ["Starred", "Locked", "You will be reminded"]
+        for j in 0..s.alive.room.styles.len() {
+            if s.alive.room.styles[j] != k { continue }
+            let on = false
+            for b in s.alive.room.bars[i].tools { if b.node == k { on = !b.on } }
+            s.alive.room.bars[i].set_on(mut s.h.tree, k, on)
+            s.say(if on { words[j] } else { ["Not starred", "Open to all", "No reminder"][j] })
+        }
+        if !contains(s.alive.room.styles, k) { s.say("Pressed ${label_of(s, k)}") }
+    }
+    if n == s.alive.room.go {
+        s.alive.room.times_gone = s.alive.room.times_gone + 1u64
+        let k = s.alive.room.times_gone % 3u64
+        s.alive.room.lists[0u64].set(mut s.h.tree, 1u64, PLACES[k])
+    }
+}
+
+/// A key that a waiting field takes before anything else does.
+fn Scene.room_chord(mut s: Scene, key: u32, mods: u8) -> bool {
+    let f = s.h.input.focused
+    for i in 0..s.alive.room.keys.len() {
+        if s.alive.room.keys[i].node != f { continue }
+        if key == ovel.input.KEY_TAB {
+            // The next one leaves the field.
+            s.alive.room.keys[i].show_focus(mut s.h.tree, NONE)
+            return true
+        }
+        if s.alive.room.keys[i].on_key(mut s.h.tree, f, key, mods) {
+            s.tell_fields()
+            return true
+        }
+    }
+    false
+}
+
+fn Scene.room_key(mut s: Scene, key: u32) -> bool {
+    let f = s.h.input.focused
+    let done = false
+    for i in 0..s.alive.room.times.len() { if s.alive.room.times[i].on_key(mut s.h.tree, f, key, 0u8) { done = true } }
+    for i in 0..s.alive.room.many.len() { if s.alive.room.many[i].on_key(mut s.h.tree, f, key, 0u8).took() { done = true } }
+    for i in 0..s.alive.room.pages.len() {
+        if s.alive.room.pages[i].on_field_key(mut s.h.tree, f, key, 0u8).took() { done = true }
+        if s.alive.room.pages[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true }
+    }
+    if done { s.tell_fields() }
+    for i in 0..s.alive.room.panes.len() {
+        if s.alive.room.panes[i].on_key(mut s.h.tree, f, key) {
+            s.fit_panes()
+            done = true
+        }
+    }
+    for i in 0..s.alive.room.bars.len() { if s.alive.room.bars[i].on_key(s.h.tree, mut s.h.input, key) { done = true } }
+    if done { s.alive.room.even = !s.alive.room.even }
+    done
+}
+
+fn Scene.room_text(mut s: Scene, n: u32, text: str) -> bool {
+    let done = false
+    for i in 0..s.alive.room.times.len() { if s.alive.room.times[i].on_text(mut s.h.tree, n, text) { done = true } }
+    for i in 0..s.alive.room.many.len() { if s.alive.room.many[i].on_text(mut s.h.tree, n, text) { done = true } }
+    for i in 0..s.alive.room.pages.len() { if s.alive.room.pages[i].on_text(mut s.h.tree, n, text) { done = true } }
+    if done { s.tell_fields() }
+    s.alive.room.even = !s.alive.room.even
+    done
+}
+
+fn Scene.is_tag_field(s: Scene, n: u32) -> bool {
+    for m in s.alive.room.many { if m.field.box_id == n { return true } }
+    false
+}
+
+/// The page's field over the tags holds `typed` now. Where only a guard
+/// is gone, that was a Backspace: with no text it takes the last tag.
+fn Scene.tag_text(mut s: Scene, n: u32, typed: str) -> bool {
+    let value = typed.replace(GUARD, "")
+    let cur = s.content_of(n).replace(GUARD, "")
+    let k = common_prefix(cur, value)
+    let gone = count_chars(cur[k..cur.len()])
+    if cur == value {
+        if typed.len() >= s.content_of(n).len() { return false }
+        gone = 1
+    }
+    for _ in 0..gone { let _ = s.key_to(n, ovel.input.KEY_BACKSPACE) }
+    if k < value.len() { let _ = s.type_to(n, value[k..value.len()].clone()) }
+    s.after_input()
+    true
+}
+
+/// What the page's field over `n` holds. The guard at the end gives a
+/// backspace something to delete where the field shows no text.
+fn Scene.room_content(s: Scene, n: u32) -> str {
+    let end = if s.alive.room.even { "${GUARD}${GUARD}" } else { GUARD.clone() }
+    for f in s.alive.room.times {
+        if f.node != n { continue }
+        let out = ""
+        for i in 0..f.texts.len() { out = "${out}${if i == 0u64 { "" } else if f.parts[i] == 3u8 { " " } else { ":" }}${s.h.tree.text_str(f.texts[i])}" }
+        return "${out}${end}"
+    }
+    for m in s.alive.room.many { if m.field.box_id == n { return "${m.field.content()}${end}" } }
+    for p in s.alive.room.pages { if p.search.box_id == n { return p.search.content() } }
+    ""
+}
+
+/// `n` is a field here that the page lays one of its own over.
+fn Scene.is_room_field(s: Scene, n: u32) -> bool {
+    for m in s.alive.room.many { if m.field.box_id == n { return true } }
+    for p in s.alive.room.pages { if p.search.box_id == n { return true } }
+    s.is_time(n)
+}
+
+fn Scene.is_time(s: Scene, n: u32) -> bool {
+    for f in s.alive.room.times { if f.node == n { return true } }
+    false
+}
+
+/// `n` waits for the keys of a shortcut.
+pub fn Scene.awaits_keys(s: Scene, n: u32) -> bool {
+    for f in s.alive.room.keys { if f.node == n { return f.waits } }
+    false
+}
+
+/// The field that has the keys after a press on `n`, a part of it.
+pub fn Scene.field_of(s: Scene, n: u32) -> u32 {
+    for f in s.alive.room.keys { if f.node == n || f.cross == n { return f.node } }
+    for m in s.alive.room.many {
+        if contains(m.popup.rows, n) { return m.field.box_id }
+        for g in m.tags { if g.cross == n { return m.field.box_id } }
+    }
+    NONE
+}
+
+/// A small cross in a field.
+fn Scene.is_cross(s: Scene, n: u32) -> bool {
+    for m in s.alive.room.many { for g in m.tags { if g.cross == n { return true } } }
+    false
+}
+
+/// The fields learn where the focus is.
+fn Scene.room_focus(mut s: Scene, f: u32) {
+    for i in 0..s.alive.room.times.len() { s.alive.room.times[i].show_focus(mut s.h.tree, f) }
+    for i in 0..s.alive.room.keys.len() { s.alive.room.keys[i].show_focus(mut s.h.tree, f) }
+    for i in 0..s.alive.room.many.len() {
+        // The page says that the focus is nowhere while a press on the list
+        // is on its way: the list stays for it.
+        if f == NONE { s.alive.room.many[i].field.show_focus(mut s.h.tree, f) } else { s.alive.room.many[i].show_focus(mut s.h.tree, f) }
+    }
+    for i in 0..s.alive.room.pages.len() { s.alive.room.pages[i].search.show_focus(mut s.h.tree, f) }
+    if !s.alive.room.feet.is_empty() && !s.inputs.is_empty() {
+        let text = s.inputs[0u64].content()
+        s.tell_words(text)
+    }
+}
+
+/// The pointer is on node `n` now.
+fn Scene.room_hover(mut s: Scene, n: u32) {
+    for i in 0..s.alive.room.many.len() { s.alive.room.many[i].on_hover(mut s.h.tree, n) }
+    for i in 0..s.alive.room.bars.len() { s.alive.room.bars[i].touch.on_hover(s.h.tree, n); s.moving = true }
+    for i in 0..s.alive.room.panes.len() { s.alive.room.panes[i].on_hover(n); s.moving = true }
+    for i in 0..s.alive.room.pages.len() { s.alive.room.pages[i].side.on_move(mut s.h.tree, n); s.moving = true }
+}
+
+fn Scene.room_press(mut s: Scene, n: u32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    for i in 0..s.alive.room.times.len() {
+        let f = s.alive.room.times[i].node
+        if f != n { continue }
+        // The two arrows are at the right end of the field.
+        let (fx, fy) = s.spot(f, 1.0, 0.5)
+        let hit = if x < fx - 14.0 { f } else if y < fy { s.alive.room.times[i].up } else { s.alive.room.times[i].down }
+        s.h.input.focus(f)
+        let _ = s.alive.room.times[i].on_press(mut s.h.tree, hit, x)
+        s.tell_fields()
+        s.alive.room.even = !s.alive.room.even
+    }
+    for i in 0..s.alive.room.panes.len() { if s.alive.room.panes[i].on_press(mut s.h.tree, n, 1u32) { s.moving = true } }
+}
+
+fn Scene.room_drag(mut s: Scene, n: u32) {
+    let (x, y) = (s.hold_x, s.hold_y)
+    if !s.is_grip(n) { return }
+    s.alive.room.panes[0u64].drag_to(mut s.h.tree, x, y)
+    s.fit_panes()
+}
+
+fn Scene.room_release(mut s: Scene) {
+    for i in 0..s.alive.room.panes.len() { s.alive.room.panes[i].on_release(); s.moving = true }
+}
+
+fn Scene.is_grip(s: Scene, n: u32) -> bool {
+    for p in s.alive.room.panes { if p.grip == n { return true } }
+    false
+}
+
+/// Things here lie on layers that move: how far those of node `n` did.
+fn Scene.moved_by(s: Scene, n: u32) -> (f32, f32) {
+    if s.alive.room.panes.is_empty() && s.alive.room.pages.is_empty() { return (0.0, 0.0) }
+    let v = s.h.tree.layer_view(s.h.tree.layer_ids[n.to_u64()])
+    (v.dx, v.dy)
+}
+
+/// How far to the right node `n` shows: a pane cuts what is in it.
+fn Scene.cut_at(s: Scene, n: u32) -> f32 {
+    if s.alive.room.panes.is_empty() { return 100000.0 }
+    s.h.tree.layer_view(s.h.tree.layer_ids[n.to_u64()]).x1
+}
+
+fn Scene.room_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.alive.room.times.len() { if s.alive.room.times[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.room.keys.len() { if s.alive.room.keys[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.room.many.len() { if s.alive.room.many[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.room.bars.len() { if s.alive.room.bars[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.room.panes.len() { if s.alive.room.panes[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.alive.room.pages.len() { if s.alive.room.pages[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}
