@@ -39,6 +39,7 @@ pub fn demos() -> Vec<Demo> {
         demo("calendar", "Calendar", "Input", "A month grid. The arrow keys move the day across months."),
         demo("key-cap", "Key cap", "Input", "A key that shows a shortcut and sinks when pressed."),
         demo("tabs", "Tabs", "Navigation", "Pages of one panel. The bar slides to the chosen tab."),
+        demo("sidebar", "Sidebar", "Navigation", "The places of an app. It folds to a narrow one with the icons alone."),
         demo("breadcrumb", "Breadcrumb", "Navigation", "Where you are, level by level. Each level above is a link."),
         demo("pager", "Pager", "Navigation", "Pages of a long list, with gaps for the pages between."),
         demo("steps", "Steps", "Navigation", "The steps of a flow: done, current and still to come."),
@@ -73,6 +74,7 @@ pub fn demos() -> Vec<Demo> {
         demo("theme", "Theme", "Display", "Colors in one value. The same panel in four themes."),
         demo("accordion", "Accordion", "Layout", "Sections with a header each; one opens at a time."),
         demo("split-pane", "Split pane", "Layout", "Two panes and a handle to move the line between them."),
+        demo("dock", "Dock", "Layout", "Panels that the user moves by their tabs, side by side or under each other."),
         demo("carousel", "Carousel", "Layout", "Pages side by side. A slide moves one layer and draws no page again."),
         demo("card-flow", "Card flow", "Layout", "Cards in a row, seen in depth. Drag them, press one or use the arrow keys."),
         demo("card-ring", "Card ring", "Layout", "Cards on a ring that goes round without an end."),
@@ -80,6 +82,7 @@ pub fn demos() -> Vec<Demo> {
         demo("scroll-area", "Scroll area", "Layout", "Content taller than its box, with a thumb that shows where you are."),
         demo("chart", "Chart", "Data", "Bars, lines and areas over one axis that ends at round numbers."),
         demo("ring-chart", "Ring chart", "Data", "Shares of a whole as a ring, with a list beside it."),
+        demo("chat", "Chat", "Data", "Messages that stay at the newest one, or where you read. Answers come word by word."),
         demo("table", "Table", "Data", "Rows and columns. Click a header to sort; the sort is stable."),
         demo("virtual-list", "Virtual list", "Data", "10,000 rows; only the rows on screen have nodes."),
         demo("virtual-grid", "Virtual grid", "Data", "100,000 tiles in a ring of rows that rebinds as it scrolls."),
@@ -160,6 +163,9 @@ fn build(slug: str) -> Scene {
     if slug == "card-pile" { return d_card_pile() }
     if slug == "lens-text" { return d_lens_text() }
     if slug == "reveal-text" { return d_reveal_text() }
+    if slug == "dock" { return d_dock() }
+    if slug == "sidebar" { return d_sidebar() }
+    if slug == "chat" { return d_chat() }
     if slug == "feed" { return d_feed() }
     d_settings()
 }
@@ -1273,6 +1279,102 @@ fn d_reveal_text() -> Scene {
     s.reveals.push(move pop)
     let again = s.button("Play again", 16.0, 156.0)
     s.act(again, ACT_REVEAL, 0i64)
+    s
+}
+
+// ── An app at work ───────────────────────────────────────────────────────────
+
+/// Where the panels of the dock are at first, as `Dock.layout` writes it.
+pub const DOCK_LAYOUT: str = "row 300 (0*) column 600 (1* 3) (2*)"
+
+fn d_dock() -> Scene {
+    let s = blank("dock", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: dock
+    let dock = ovel.dock.dock(mut s.h.tree, NONE, 0u16, theme, ["Files", "Code", "Log", "Notes"], 8.0, 8.0, 304.0, 144.0, true)
+    let _ = dock.set_layout(mut s.h.tree, "row 300 (0*) column 600 (1* 3) (2*)")
+    for i in 0..4u64 {
+        let file = ["src", "  dock.blood", "  chat.blood", "README.md"][i]
+        let _ = ovel.widgets.label(mut s.h.tree, dock.body(0u64), dock.layer_of(0u64), theme, file, 6.0, 5.0 + 11.0 * i.to_f32())
+    }
+    // end
+    let code = ["let d = dock(mut t, titles)", "d.split(mut t, LOG, CODE, DOWN, 0.4)", "save(d.layout())"]
+    let log = ["10:02  built in 0.4 s", "10:03  104 tests passed", "10:07  layout saved"]
+    for (panel, lines) in [(1u64, code), (2u64, log)] {
+        for i in 0..3u64 {
+            let id = ovel.widgets.label(mut s.h.tree, dock.body(panel), dock.layer_of(panel), theme, lines[i], 6.0, 5.0 + 11.0 * i.to_f32()).node_id
+            if panel == 2u64 { s.h.tree.set_fg(id, theme.text_muted) }
+        }
+    }
+    let notes = s.h.tree.add_node(dock.body(3u64), ovel.core.KIND_TEXT, dock.layer_of(3u64), 6.0, 5.0, 10.0, 10.0, 0u32, theme.text)
+    s.h.tree.set_text(notes, "Drag a tab to a side of a panel, among other tabs or to an edge. Drag a gap to move it. Shift and an arrow move the panel of a focused tab.")
+    s.wrapped.push((notes, 3u64))
+    for p in dock.panels {
+        let name = s.h.tree.text_str(p.title).clone()
+        s.title(p.tab, "Panel ${name}")
+        s.title(p.cross, "Close ${name}")
+        s.click_all([p.tab, p.cross])
+    }
+    for g in dock.grips { s.title(g, "Edge between panels") }
+    s.docks.push(move dock)
+    let back = s.button("Put back", 268.0, 158.0)
+    s.act(back, ACT_DOCK, 0i64)
+    s.echo = s.muted("", 8.0, 160.0)
+    s.docked()
+    s
+}
+
+fn d_sidebar() -> Scene {
+    let s = blank("sidebar", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: sidebar
+    let items = [
+        ovel.sidebar.Item { icon: ovel.icons.HOME, title: "Overview" },
+        ovel.sidebar.Item { icon: ovel.icons.MAIL, title: "Inbox", badge: "12" },
+        ovel.sidebar.Item { icon: ovel.icons.CALENDAR, title: "Calendar" },
+        ovel.sidebar.Item { icon: ovel.icons.FOLDER, title: "Atelier", section: "Projects" },
+        ovel.sidebar.Item { icon: ovel.icons.IMAGE, title: "Swatches", badge: "new" },
+        ovel.sidebar.Item { icon: ovel.icons.GEAR, title: "Settings", section: "Team" },
+    ]
+    let side = ovel.sidebar.sidebar(mut s.h.tree, NONE, 0u16, theme, items, 8.0, 8.0, 116.0, 164.0, 1u64)
+    // end
+    for i in 0..items.len() {
+        s.places_of.push(items[i].title.clone())
+        s.title(side.rows[i].id, if items[i].badge.is_empty() { items[i].title.clone() } else { "${items[i].title}, ${items[i].badge}" })
+        s.clicks.push(side.rows[i].id)
+    }
+    let fold = ovel.pickers.icon_button(mut s.h.tree, NONE, 0u16, theme, ovel.icons.MENU, 138.0, 8.0, false)
+    s.title(fold.node, "Fold the sidebar")
+    s.act(fold.node, ACT_FOLD, 0i64)
+    s.sides.push(move side)
+    s.echo = s.label("Inbox", 138.0, 34.0)
+    let note = s.muted("Up and Down move the choice.", 138.0, 48.0)
+    for n in [fold.node, fold.icon_id, s.echo, note] { s.beside.push((n, s.h.tree.x[n.to_u64()] - 124.0)) }
+    s
+}
+
+fn d_chat() -> Scene {
+    let s = blank("chat", SCENE_W, SCENE_H)
+    let theme = s.theme
+    // sample: chat
+    let chat = ovel.chat.chat(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 304.0, 144.0)
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Joseph", text: "The warp for the grey cloth is ready.", time: "09:41" })
+    chat.push(mut s.h.tree, ovel.chat.Message { text: "Thanks. I start it after the blue one.", time: "09:44" })
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Ada", text: "Is the new pattern on the loom?", time: "10:02" })
+    chat.push(mut s.h.tree, ovel.chat.Message { author: "Ada", text: "And how is the thread holding up at the edges? It broke twice last week.", time: "10:03" })
+    chat.push(mut s.h.tree, ovel.chat.Message { text: "Not once today.", time: "10:15" })
+    chat.settle(mut s.h.tree)
+    // end
+    s.h.tree.set_bg(chat.view, theme.surface)
+    s.title(chat.view, "Messages, drag to scroll")
+    s.title(chat.pill, "To the newest message")
+    s.chats.push(move chat)
+    let field = ovel.controls.text_input(mut s.h.tree, NONE, 0u16, theme, "Write a message", 8.0, 158.0, 264.0)
+    s.title(field.box_id, "Write a message")
+    s.inputs.push(field)
+    s.areas.push(false)
+    let send = s.button("Send", 280.0, 158.0)
+    s.act(send, ACT_SEND, 0i64)
     s
 }
 

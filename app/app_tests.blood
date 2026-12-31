@@ -311,3 +311,72 @@ test "the letters come again under the pointer, but not while they come" {
     s.click(s.actions[0u64].node)
     assert s.reveals[0u64].time == 0.0 && s.reveals[1u64].time == 0.0
 }
+
+test "a tab of the dock goes where it is dropped, and a drag that is taken away leaves it" {
+    let s = ovel_app.make("dock")
+    let d = s.docks[0u64].clone()
+    let log = d.panels[2u64].tab
+    // From the lower right place to the left side of the files.
+    s.press_plane(log, 0.5, 0.5)
+    assert !s.drag(log, -2.0, 0.0)
+    assert s.drag(log, -85.0, 20.0)
+    s.release(log)
+    assert s.h.tree.text_str(s.echo) == s.docks[0u64].layout() && s.docks[0u64].layout() != ovel_app.DOCK_LAYOUT
+    let there = s.docks[0u64].layout()
+    s.press_plane(log, 0.5, 0.5)
+    assert s.drag(log, 180.0, 0.0)
+    s.let_go(log)
+    assert s.docks[0u64].layout() == there
+    s.click(s.actions[0u64].node)
+    assert s.docks[0u64].layout() == ovel_app.DOCK_LAYOUT
+}
+
+test "the dock's gaps, tabs and crosses take the pointer and the keys" {
+    let s = ovel_app.make("dock")
+    let gap = s.docks[0u64].grips[0u64]
+    s.grab(gap)
+    let from = s.h.tree.x[gap.to_u64()]
+    for _ in 0..40u64 { let _ = s.drag(gap, 0.5, 0.0) }
+    s.release(gap)
+    assert std.f32.abs(s.h.tree.x[gap.to_u64()] - from - 20.0) <= 1.0
+    let notes = s.docks[0u64].panels[3u64].tab
+    s.click(notes)
+    assert s.docks[0u64].shows(3u64) && s.h.input.focused == notes
+    assert s.key(ovel.input.KEY_DOWN, ovel.input.MOD_SHIFT)
+    assert s.docks[0u64].place_count() == 4u64
+    s.click(s.docks[0u64].panels[3u64].cross)
+    assert !s.docks[0u64].is_open(3u64)
+    for t in s.targets() { assert t.node != notes }
+}
+
+test "the sidebar chooses a place and folds, and its targets fold with it" {
+    let s = ovel_app.make("sidebar")
+    let row = s.sides[0u64].rows[3u64].id
+    s.click(row)
+    settle(mut s)
+    assert s.h.tree.text_str(s.echo) == "Atelier"
+    assert s.key(ovel.input.KEY_DOWN, 0u8) && s.h.tree.text_str(s.echo) == "Swatches"
+    s.click(s.actions[0u64].node)
+    settle(mut s)
+    for t in s.targets() { if t.node == row { assert t.w <= ovel.sidebar.RAIL } }
+    assert s.h.tree.x[s.echo.to_u64()] < 60.0
+}
+
+test "a message is sent and answered, and reading back brings older ones" {
+    let s = ovel_app.make("chat")
+    let field = s.inputs[0u64].box_id
+    assert s.focus(field) && s.text(field, "Hello") && s.key(ovel.input.KEY_ENTER, 0u8)
+    assert s.chats[0u64].len() == 6u64 && s.inputs[0u64].content() == ""
+    // An empty field sends nothing.
+    assert s.key(ovel.input.KEY_ENTER, 0u8) && s.chats[0u64].len() == 6u64
+    settle(mut s)
+    assert s.chats[0u64].len() == 7u64 && s.chats[0u64].message(6u64).text.ends_with("changes here.")
+    let view = s.chats[0u64].view
+    for _ in 0..200u64 { let _ = s.drag(view, 0.0, 10.0) }
+    assert s.chats[0u64].len() == 22u64 && !s.chats[0u64].is_at_end()
+    let pill = s.chats[0u64].pill
+    assert s.h.tree.can_focus(pill)
+    s.click(pill)
+    settle(mut s)
+    assert s.chats[0u64].is_at_end()
+}

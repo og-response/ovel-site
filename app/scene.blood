@@ -23,6 +23,9 @@ pub const ACT_RING: u8 = 13u8
 pub const ACT_ROLL: u8 = 14u8
 pub const ACT_GRADIENT: u8 = 15u8
 pub const ACT_REVEAL: u8 = 16u8
+pub const ACT_DOCK: u8 = 17u8
+pub const ACT_FOLD: u8 = 18u8
+pub const ACT_SEND: u8 = 19u8
 
 /// How the page lays a node over the canvas.
 pub const T_BUTTON: u8 = 0u8
@@ -35,6 +38,10 @@ pub const T_DRAG: u8 = 5u8
 pub const T_PLANE: u8 = 6u8
 /// A place that follows the pointer over it, with nothing to press.
 pub const T_TRACK: u8 = 7u8
+/// A tab: a press chooses it, and a drag takes it elsewhere.
+pub const T_GRAB: u8 = 8u8
+/// A drag target that goes up and down.
+pub const T_LIFT: u8 = 9u8
 
 @derive(Copy)
 pub struct Action {
@@ -114,9 +121,12 @@ pub struct Scene {
     pub pickers: Vec<ovel.color.ColorPanel>
     /// A node in the color of the first color panel, or NONE.
     pub tint: u32
-    /// Where the pointer is in a plane or a track, in units.
+    /// Where the pointer is in what it holds or in a track, in units, and
+    /// where it took hold.
     pub hold_x: f32
     pub hold_y: f32
+    pub from_x: f32
+    pub from_y: f32
     pub ratings: Vec<ovel.inputs.Rating>
     pub toggles: Vec<ovel.inputs.ToggleGroup>
     pub codes: Vec<ovel.inputs.CodeField>
@@ -139,6 +149,20 @@ pub struct Scene {
     pub lens_boxes: Vec<u32>
     pub reveals: Vec<ovel.effects.RevealText>
     pub reveal_boxes: Vec<u32>
+    pub docks: Vec<ovel.dock.Dock>
+    /// A tab went far enough from where it was taken to be on its way.
+    pub lifted: bool
+    /// A text in a panel of the dock that wraps to the room there, and the panel.
+    pub wrapped: Vec<(u32, u64)>
+    pub sides: Vec<ovel.sidebar.Sidebar>
+    pub places_of: Vec<str>
+    /// What is beside the sidebar, and how far from its edge.
+    pub beside: Vec<(u32, f32)>
+    pub chats: Vec<ovel.chat.Chat>
+    /// Seconds until the next word of an answer in the chat; negative for none.
+    pub wait: f32
+    pub said: u64
+    pub older: u64
     /// A number, a carousel, a card or a letter may be on its way.
     pub moving: bool
     /// What a screen reader calls nodes whose own text does not say it.
@@ -252,6 +276,8 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         tint: NONE
         hold_x: 0.0
         hold_y: 0.0
+        from_x: 0.0
+        from_y: 0.0
         ratings: []
         toggles: []
         codes: []
@@ -270,6 +296,16 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         lens_boxes: []
         reveals: []
         reveal_boxes: []
+        docks: []
+        lifted: false
+        wrapped: []
+        sides: []
+        places_of: []
+        beside: []
+        chats: []
+        wait: -1.0
+        said: 0u64
+        older: 0u64
         moving: false
         titled: []
         titles: []
@@ -467,6 +503,20 @@ pub fn Scene.click(mut s: Scene, n: u32) {
     for i in 0..s.flips.len() {
         if s.flips[i].on_click(s.h.tree, n) { s.turned() }
     }
+    for i in 0..s.docks.len() {
+        if s.docks[i].on_click(mut s.h.tree, n) {
+            // A tab can take the focus only now that its panel shows.
+            if s.h.tree.can_focus(n) { s.h.input.focus(n) }
+            s.docked()
+        }
+    }
+    for i in 0..s.sides.len() {
+        if s.sides[i].on_click(mut s.h.tree, n) {
+            s.h.input.focus(n)
+            s.chose_place()
+        }
+    }
+    for i in 0..s.chats.len() { if s.chats[i].on_click(mut s.h.tree, n) { s.moving = true } }
     for i in 0..s.decks.len() {
         if n != s.decks[i].view || !s.aimed { continue }
         // The page has one element over all the cards. The card pressed is
@@ -488,6 +538,70 @@ pub fn Scene.turned(mut s: Scene) {
     let word = label_of(s, if c.turned { c.back } else { c.front })
     s.title(c.node, "Card, ${word}. Press to turn")
     s.moving = true
+}
+
+/// The panels of the dock may be elsewhere: fit what wraps in them, and say
+/// the text that an app would save.
+pub fn Scene.docked(mut s: Scene) {
+    for w in s.wrapped {
+        let (rw, rh) = s.docks[0u64].room(s.h.tree, w.1)
+        let _ = s.h.tree.set_rect(w.0, 6.0, 5.0, std.f32.max(rw - 12.0, 0.0), std.f32.max(rh - 10.0, 0.0))
+    }
+    let text = s.docks[0u64].layout()
+    s.say(text)
+}
+
+/// Say the chosen place of the sidebar, and have it glide there.
+pub fn Scene.chose_place(mut s: Scene) {
+    let text = s.places_of[s.sides[0u64].chosen].clone()
+    s.say(text)
+    s.moving = true
+}
+
+/// Have what is beside the sidebar keep its way from the edge.
+pub fn Scene.fit_beside(mut s: Scene) {
+    let x = 8.0 + s.sides[0u64].width_now()
+    for (n, off) in s.beside { s.h.tree.move_to(n, x + off, s.h.tree.y[n.to_u64()]) }
+}
+
+const ANSWER: [str; 15] = ["Good", " question.", " This", " answer", " comes", " word", " by", " word,", " and", " only", " its", " own", " message", " changes", " here."]
+
+/// Send what is in the field, if there is something. Ada answers.
+fn Scene.send(mut s: Scene) {
+    let text = s.inputs[0u64].content()
+    if text.trim().is_empty() { return }
+    s.chats[0u64].push(mut s.h.tree, ovel.chat.Message { text: move text })
+    s.inputs[0u64].set_content(mut s.h.tree, "")
+    s.chats[0u64].set_typing(mut s.h.tree, "Ada is writing")
+    s.said = 0u64
+    s.wait = 1.2
+    s.moving = true
+}
+
+/// The next word of Ada's answer.
+fn Scene.speak(mut s: Scene) {
+    if s.said == 0u64 {
+        s.chats[0u64].set_typing(mut s.h.tree, "")
+        s.chats[0u64].push(mut s.h.tree, ovel.chat.Message { author: "Ada", text: "" })
+    }
+    s.chats[0u64].append(mut s.h.tree, ANSWER[s.said])
+    s.said = s.said + 1u64
+    s.wait = if s.said < ANSWER.len() { 0.08 } else { -1.0 }
+}
+
+/// Older messages come in above when the reader nears the oldest one.
+fn Scene.look_back(mut s: Scene) {
+    if s.older >= 3u64 || !s.chats[0u64].wants_older(s.h.tree) { return }
+    s.older = s.older + 1u64
+    let day = ["Tuesday", "Monday", "Sunday"][s.older - 1u64]
+    let old: Vec<ovel.chat.Message> = [
+        ovel.chat.Message { author: "Ada", text: "$day: the loom is free again.", time: "15:02" },
+        ovel.chat.Message { text: "I come at four.", time: "15:10" },
+        ovel.chat.Message { author: "Joseph", text: "Leave the blue thread on it, please.", time: "15:12" },
+        ovel.chat.Message { author: "Joseph", text: "I need it for the border.", time: "15:12" },
+        ovel.chat.Message { text: "Of course.", time: "15:20" },
+    ]
+    s.chats[0u64].add_older(mut s.h.tree, old)
 }
 
 /// Say which card is in front, or on its way there.
@@ -613,6 +727,16 @@ fn Scene.run(mut s: Scene, a: Action) {
             let (from, to) = (s.h.tree.bg[k], s.h.tree.fg[k])
             s.h.tree.set_gradient(n, to, from)
         }
+    } else if a.op == ACT_DOCK {
+        let _ = s.docks[0u64].set_layout(mut s.h.tree, DOCK_LAYOUT)
+        s.docked()
+    } else if a.op == ACT_FOLD {
+        let on = !s.sides[0u64].folded
+        s.sides[0u64].fold(mut s.h.tree, on)
+        s.title(a.node, if on { "Open the sidebar" } else { "Fold the sidebar" })
+        s.moving = true
+    } else if a.op == ACT_SEND {
+        s.send()
     } else if a.op == ACT_REVEAL {
         for i in 0..s.reveals.len() { s.reveals[i].play() }
         s.moving = true
@@ -625,6 +749,11 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     let f = s.h.input.focused
     let done = false
     s.aimed = false
+    if s.chats.len() > 0u64 && key == ovel.input.KEY_ENTER && f == s.inputs[0u64].box_id {
+        s.send()
+        s.after_input()
+        return true
+    }
     for i in 0..s.checks.len() { if s.checks[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.switches.len() { if s.switches[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.radios.len() { if s.radios[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
@@ -708,6 +837,30 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     for i in 0..s.slides.len() {
         if s.slides[i].on_key(mut s.h.tree, f, key) {
             done = true
+            s.moving = true
+        }
+    }
+    for i in 0..s.docks.len() {
+        if key == ovel.input.KEY_ESCAPE && s.lifted {
+            s.docks[i].cancel(mut s.h.tree)
+            s.lifted = false
+            done = true
+        }
+        if s.docks[i].on_key(mut s.h.tree, mut s.h.input, key, mods) {
+            done = true
+            s.docked()
+        }
+    }
+    for i in 0..s.sides.len() {
+        if s.sides[i].on_key(mut s.h.tree, mut s.h.input, key) {
+            done = true
+            s.chose_place()
+        }
+    }
+    for i in 0..s.chats.len() {
+        if s.chats[i].on_key(mut s.h.tree, f, key) {
+            done = true
+            s.look_back()
             s.moving = true
         }
     }
@@ -847,6 +1000,8 @@ pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
     s.show_place(n)
     for i in 0..s.ratings.len() { s.ratings[i].hover(mut s.h.tree, n) }
     if s.kind_of(n) != T_TRACK { s.point_away() }
+    for i in 0..s.docks.len() { s.docks[i].on_move(mut s.h.tree, n) }
+    for i in 0..s.sides.len() { s.sides[i].on_move(mut s.h.tree, n) }
     for i in 0..s.reveals.len() {
         // A title that is still coming is left to come.
         if n != NONE && s.reveal_boxes[i] == n && s.reveals[i].is_under(s.h.tree, s.reveals[i].text.x, s.reveals[i].text.top) {
@@ -868,6 +1023,34 @@ pub fn Scene.point(mut s: Scene, n: u32, fx: f32, fy: f32) -> bool {
     if !first && x == s.hold_x && y == s.hold_y { return false }
     s.point_to(x, y)
     true
+}
+
+/// The pointer takes hold of node `n`, in the middle.
+pub fn Scene.grab(mut s: Scene, n: u32) {
+    let (x, y) = s.spot(n, 0.5, 0.5)
+    s.hold_at(x, y)
+}
+
+fn Scene.hold_at(mut s: Scene, x: f32, y: f32) {
+    s.hold_x = x
+    s.hold_y = y
+    s.from_x = x
+    s.from_y = y
+    s.lifted = false
+}
+
+/// The drag of `n` as Ovel tells it.
+fn Scene.pulled(s: Scene, n: u32) -> ovel.input.Drag {
+    ovel.input.Drag { node: n, button: .Left, x0: s.from_x, y0: s.from_y, x: s.hold_x, y: s.hold_y, dx: 0.0, dy: 0.0, over: NONE }
+}
+
+/// The browser took the pointer away: a tab goes nowhere.
+pub fn Scene.let_go(mut s: Scene, n: u32) {
+    if s.lifted {
+        s.docks[0u64].cancel(mut s.h.tree)
+        s.lifted = false
+    }
+    s.release(n)
 }
 
 /// The place at (`fx`, `fy`) of node `n`, in units.
@@ -897,8 +1080,7 @@ pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
         return
     }
     let (x, y) = s.spot(n, fx, fy)
-    s.hold_x = x
-    s.hold_y = y
+    s.hold_at(x, y)
     s.aimed = true
     for i in 0..s.pickers.len() { let _ = s.pickers[i].on_press(mut s.h.tree, n, s.hold_x, s.hold_y) }
     s.after_input()
@@ -919,6 +1101,13 @@ pub fn Scene.release(mut s: Scene, n: u32) {
             s.moving = true
             if s.decks[i].chosen != was { s.say_card() }
         }
+    }
+    if s.lifted {
+        let e = s.pulled(n)
+        let _ = s.docks[0u64].on_drop(mut s.h.tree, e)
+        s.lifted = false
+        s.docked()
+        s.after_input()
     }
     // A finger that let go is nowhere. A mouse is back with its next move.
     if s.kind_of(n) == T_TRACK {
@@ -971,6 +1160,26 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
         s.point_to(s.hold_x + dx, s.hold_y + dy)
         done = true
     }
+    for i in 0..s.docks.len() {
+        s.hold_x = s.hold_x + dx
+        s.hold_y = s.hold_y + dy
+        let far = std.f32.max(std.f32.abs(s.hold_x - s.from_x), std.f32.abs(s.hold_y - s.from_y))
+        let is_tab = s.kind_of(n) == T_GRAB
+        if is_tab && far > ovel.input.DRAG_START { s.lifted = true }
+        if is_tab && !s.lifted { continue }
+        let e = s.pulled(n)
+        if s.docks[i].on_drag(mut s.h.tree, e) {
+            if !is_tab { s.docked() }
+            done = true
+        }
+    }
+    for i in 0..s.chats.len() {
+        if s.chats[i].view == n {
+            let w = ovel.input.Wheel { layer: s.chats[i].layer, view: n, dx: 0.0, dy: -dy }
+            if s.chats[i].on_wheel(mut s.h.tree, w) { done = true }
+            s.look_back()
+        }
+    }
     for i in 0..s.pickers.len() {
         if s.pickers[i].area == n {
             s.hold_x = s.hold_x + dx
@@ -1014,6 +1223,18 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
         for i in 0..s.rolls.len() { if s.rolls[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.slides.len() { if s.slides[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.cards.len() { if s.cards[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.sides.len() {
+            if s.sides[i].tick(mut s.h.tree, dt) { s.moving = true }
+            s.fit_beside()
+            // The focus ring goes along with the button.
+            s.after_input()
+        }
+        if s.wait >= 0.0 {
+            s.wait = s.wait - dt
+            if s.wait < 0.0 { s.speak() }
+            s.moving = true
+        }
+        for i in 0..s.chats.len() { if s.chats[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.decks.len() { if s.decks[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.tilts.len() { if s.tilts[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.flips.len() { if s.flips[i].tick(mut s.h.tree, dt) { s.moving = true } }
@@ -1106,13 +1327,17 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
         if t.w[i] <= 0.0 || t.h[i] <= 0.0 { continue }
         let kind = s.kind_of(id)
         let value = if kind == T_TEXT || kind == T_AREA { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
+        // A finger needs more than a gap or a small cross.
+        let pad = if s.docks.len() > 0u64 && tab_or_gap(s.docks[0u64], id) != T_GRAB { 2.0 } else { 0.0 }
+        // A folded sidebar cuts its rows.
+        let w = if s.sides.len() > 0u64 && s.sides[0u64].index_of(id) < s.places_of.len() { std.f32.min(t.w[i], s.sides[0u64].width_now() - 8.0) } else { t.w[i] }
         out.push(Target {
             node: id
             kind
-            x: t.x[i]
-            y: t.y[i]
-            w: t.w[i]
-            h: t.h[i]
+            x: t.x[i] - pad
+            y: t.y[i] - pad
+            w: w + 2.0 * pad
+            h: t.h[i] + 2.0 * pad
             label: label_of(s, id)
             value
             tab: focusable
@@ -1121,6 +1346,11 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
         })
     }
     out
+}
+
+/// Node `n`, which no press reaches now, as an element with no size.
+pub fn Scene.gone(s: Scene, n: u32) -> Target {
+    Target { node: n, kind: s.kind_of(n), x: 0.0, y: 0.0, w: 0.0, h: 0.0, label: label_of(s, n), value: "", tab: false, most: 0u32 }
 }
 
 fn Scene.kind_of(s: Scene, n: u32) -> u8 {
@@ -1137,6 +1367,11 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     }
     for i in 0..s.slides.len() { if s.slides[i].view == n { return T_SCROLL } }
     for i in 0..s.decks.len() { if s.decks[i].view == n { return T_PLANE } }
+    for i in 0..s.chats.len() { if s.chats[i].view == n { return T_SCROLL } }
+    for i in 0..s.docks.len() {
+        let k = tab_or_gap(s.docks[i], n)
+        if k != T_BUTTON { return k }
+    }
     for i in 0..s.tilts.len() { if s.tilts[i].node == n { return T_TRACK } }
     if contains(s.lens_boxes, n) { return T_TRACK }
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
@@ -1144,6 +1379,13 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     for i in 0..s.scrolls.len() { if s.scrolls[i].view == n { return T_SCROLL } }
     for i in 0..s.grids.len() { if s.grids[i].view == n { return T_SCROLL } }
     for i in 0..s.splits.len() { if s.splits[i].owns_handle(n) { return T_DRAG } }
+    T_BUTTON
+}
+
+/// What node `n` of a dock is to the page: a tab, a gap, or a mere button.
+fn tab_or_gap(d: ovel.dock.Dock, n: u32) -> u8 {
+    for p in d.panels { if p.tab == n { return T_GRAB } }
+    if d.grip_at(n) is .Some(beside) { return if beside { T_DRAG } else { T_LIFT } }
     T_BUTTON
 }
 
