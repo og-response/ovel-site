@@ -4,7 +4,7 @@ namespace ovel_site
 /// The parts whose moving pictures the first page shows; the rest are one link away.
 const SHOWN: [str; 12] = ["command-palette", "island", "chat", "tree", "chart", "code-editor", "dock", "launch-bar", "backdrop", "dashboard", "card-flow", "before-after"]
 
-/// Frame kinds of the README's benchmark against pkg/ui: the names shown here,
+/// Frame kinds of Ovel's benchmark against pkg/ui: the names shown here,
 /// and how the rows of its table start.
 const BENCH_NAMES: [str; 6] = ["Change a row's color", "Change a row's text", "Stream into a row", "Append a row", "Scroll 2 px", "Build + first frame"]
 const BENCH_ROWS: [str; 6] = ["color", "text", "grow", "append", "scroll", "cold"]
@@ -37,7 +37,7 @@ fn bench_rows(ui_md: str) -> str {
 }
 
 /// How many times shorter Ovel's median frame is than Organza's, lowest and
-/// highest over the scenes of the README's table.
+/// highest over the scenes of the benchmarks' table.
 fn organza_range(readme: str) -> (f64, f64) {
     let t = md_table(readme_section(readme, "Ovel vs Organza (`compare-organza/`)"), "Frame time")
     let lo: f64 = 0.0
@@ -53,7 +53,7 @@ fn organza_range(readme: str) -> (f64, f64) {
 }
 
 /// How many times shorter Ovel's frame that changes one row is than that of the
-/// libraries in Rust, C and C++, lowest and highest, from the README's table.
+/// libraries in Rust, C and C++, lowest and highest, from the benchmarks' table.
 fn library_range(readme: str) -> (f64, f64) {
     let t = md_table(readme_section(readme, "Ovel vs UI libraries in Rust, C and C++ (`compare-native/`)"), "Until the frame is ready for the GPU")
     let ovel: f64 = 0.0

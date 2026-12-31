@@ -1,7 +1,7 @@
 /// The guide, the comparison, the missing page and llms.txt.
 namespace ovel_site
 
-/// The README's section under heading `title`, down to the next `## `.
+/// The docs' section under heading `title`, down to the next `## `.
 pub fn readme_section(readme: str, title: str) -> str {
     let lines = readme.split("\n")
     let out = ""
@@ -23,17 +23,12 @@ fn deeper(md: str) -> str {
     out
 }
 
-/// The README without the sections the compare page shows.
-fn guide_text(readme: str) -> str {
-    let lines = readme.split("\n")
+/// Ovel's guide without its title, which the page has already, and with links
+/// that work from here: a file is on GitHub, the benchmarks are a page.
+fn guide_text(c: Ctx, how: str) -> str {
     let out = ""
-    let skip = false
-    for l in lines {
-        if l.starts_with("## ") { skip = l.contains("pkg/ui") || l.contains("full rebuild") || l.contains("Organza") || l.contains("BamboUI") || l.contains("compare-native") }
-        if l.starts_with("# ") { continue }
-        if !skip { out = "${out}${l}\n" }
-    }
-    out
+    for l in how.split("\n") { if !l.starts_with("# ") { out = "${out}${l}\n" } }
+    out.replace("](../README.md)", "](${REPO})").replace("](benchmarks.md)", "](${c.url("/compare/")})").replace("](../", "](${REPO}/blob/main/")
 }
 
 const OTHERS: str = "<div class='scroll-x'><table class='cmp'><thead><tr><th></th><th>Ovel</th><th>Organza</th><th>BamboUI</th><th>Blood pkg/ui</th><th>egui</th><th>Dear ImGui</th></tr></thead><tbody><tr><th>Language</th><td>Blood</td><td>Rust</td><td>C++20</td><td>Blood</td><td>Rust</td><td>C++</td></tr><tr><th>Model</th><td><mark>Retained</mark> tree, kept between frames</td><td>Retained tree, cached layers</td><td>Declared views over a retained scene; bindings patch nodes in place</td><td>Declared again each frame</td><td>Immediate mode</td><td>Immediate mode</td></tr><tr><th>A change costs</th><td>The changed slots of the changed nodes</td><td>The changed nodes and their layer</td><td>A paint, a relayout inside a fixed box, or a full layout</td><td>A walk of the scene</td><td>The whole UI, laid out again</td><td>The whole UI, laid out again</td></tr><tr><th>Repaint</th><td>Up to 8 damage rects</td><td>The frame on the GPU, from cached layers</td><td>Damage rects over a kept frame; the whole frame past 60% of it</td><td>The frame</td><td>The frame</td><td>The frame</td></tr><tr><th>Text</th><td>Truetype with kerning, fallback fonts and an atlas, or a 5&times;7 bitmap</td><td>Shaped text, glyph atlas</td><td>Freetype, harfbuzz, icu</td><td>Runs shaped by the GPU host</td><td>Proportional fonts, atlas</td><td>Proportional fonts, atlas</td></tr><tr><th>An instance for the GPU</th><td><mark>32 B</mark></td><td>64 B</td><td>128 B a glyph, 448 B a rect</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr><tr><th>Runs without a GPU</th><td>Yes: CPU rasterizer, this site</td><td>No: it makes a GPU device even with no window</td><td>No: dawn on Vulkan, d3d12 or metal</td><td>No</td><td>With a software backend</td><td>With a software backend</td></tr></tbody></table></div>"
@@ -43,7 +38,7 @@ fn listed(names: [str], name: str) -> bool {
     false
 }
 
-/// The numbers in columns `cols` of each data row of a README table.
+/// The numbers in columns `cols` of each data row of a table of Ovel's benchmarks.
 fn table_values(t: [Vec<str>], cols: [u64], skip: [str]) -> Vec<Vec<f64>> {
     let out: Vec<Vec<f64>> = []
     for i in 1..t.len() {
@@ -83,7 +78,7 @@ fn measure_charts(t: [Vec<str>], series: [str], cols: [u64], units: [str], notes
     out
 }
 
-/// The charts of Ovel and the eight libraries of the README's section `lib_md`.
+/// The charts of Ovel and the eight libraries of the benchmarks' section `lib_md`.
 fn library_charts(lib_md: str) -> str {
     let gpu = md_table(lib_md, "Until the frame is ready for the GPU")
     let cpu = md_table(lib_md, "Until the pixels are painted on the CPU")
@@ -105,7 +100,7 @@ fn short_names(names: Vec<str>) -> Vec<str> {
     out
 }
 
-/// The charts of the README's table of the parts that move: each frame of a
+/// The charts of the benchmarks' table of the parts that move: each frame of a
 /// movement is timed, so confetti and large cards show where Ovel is slower.
 fn moving_charts(org_md: str) -> str {
     let t = md_table(org_md, "These came later: medians of five rounds")
@@ -120,7 +115,7 @@ fn moving_charts(org_md: str) -> str {
     "<h3>Parts that move</h3><p class='cap'>A frame in the middle of each movement, medians of five rounds in the same kind of container, before these parts got their edges, shadows and light. With them Ovel prepares a frame as fast, to within 0.13 &micro;s, and draws it up to a third longer. The confetti was measured again after work on it, 25 rounds in turn with Organza on one core.</p>${time}${drawing}${heap}"
 }
 
-/// The charts of the README's table of what is around an assistant, of text
+/// The charts of the benchmarks' table of what is around an assistant, of text
 /// that lives and of what follows the pointer.
 fn assistant_charts(org_md: str) -> str {
     let t = md_table(org_md, "What is around an assistant, text that lives")
@@ -136,7 +131,7 @@ fn assistant_charts(org_md: str) -> str {
     "<h3>An assistant, the pointer and glass</h3><p class='cap'>A frame in the middle of each movement, medians of three rounds in the same kind of container. The thinking steps, the trail and the sparks were measured again after work on them, 25 rounds in turn with Organza on one core.</p>${time}${drawing}${heap}"
 }
 
-/// The charts of the README's table of the small things of a day.
+/// The charts of the benchmarks' table of the small things of a day.
 fn day_charts(org_md: str) -> str {
     let t = md_table(org_md, "The small things of a day came last")
     if t.len() < 2u64 { return "" }
@@ -150,7 +145,7 @@ fn day_charts(org_md: str) -> str {
     "<h3>Small things of a day</h3><p class='cap'>A map, a countdown, a sound and more, a frame in the middle of each change. Medians of three rounds in the same kind of container; the map, the dots, the bars, the days, the journey, the button and the pulse line were measured again after work on them, 25 rounds in turn with Organza on one core.</p>${time}${drawing}${heap}"
 }
 
-/// The charts of the README's table of the parts of a window.
+/// The charts of the benchmarks' table of the parts of a window.
 fn window_charts(org_md: str) -> str {
     let t = md_table(org_md, "The parts of a window, measured the same way")
     if t.len() < 2u64 { return "" }
@@ -164,7 +159,7 @@ fn window_charts(org_md: str) -> str {
     "<h3>The parts of a window</h3><p class='cap'>Panes, fields and a page of settings. Medians of three rounds in the same kind of container; the tags were measured again after work on them, 25 rounds in turn with Organza on one core.</p>${time}${drawing}${heap}"
 }
 
-/// The chart of the README's table of moving backgrounds.
+/// The chart of the benchmarks' table of moving backgrounds.
 fn backdrop_chart(org_md: str) -> str {
     let t = md_table(org_md, "A new picture of a moving background")
     if t.len() < 2u64 { return "" }
@@ -172,7 +167,7 @@ fn backdrop_chart(org_md: str) -> str {
     bar_chart("sky", "A moving background: a new picture of 640×400 pixels, worked out and drawn, median", "No measure of a video card: the container has none, and Organza draws through Vulkan in software. With a card Organza leaves this work to it, and Ovel does not: there it goes on taking 2 to 7% of one core at 30 pictures a second. Less is better.", ["Ovel, CPU", "Organza, Vulkan in software"], table_names(t, none), table_values(t, [3u64, 4u64], none), "&micro;s", "less")
 }
 
-/// The charts of the README's table of single components: the time of a frame
+/// The charts of the benchmarks' table of single components: the time of a frame
 /// that changes one, and the memory of a copy.
 fn component_charts(org_md: str) -> str {
     let t = md_table(org_md, "`blood run ovel_vs_organza.main --release -- --components`")
@@ -227,13 +222,13 @@ pub fn compare(c: Ctx, readme: str) -> str {
     }
 }
 
-pub fn guide(c: Ctx, readme: str) -> str {
+pub fn guide(c: Ctx, how: str) -> str {
     let about = "What each part of Ovel does, how to build it, run its tests and build this site."
-    let body = md.to_html(guide_text(readme))
-    let site = "<h2>Build this site</h2><p>The site has <a href='${SITE_REPO}'>its own repository</a>. It is a Blood program in <code>builder</code>; the live scenes are the blood-web island in <code>app</code>. <code>build.sh</code> builds the island to WebAssembly, fetches the blood-web runtime files and Ovel at the revs it pins (Ovel's README gives the compare and guide pages, and the home page counts its tests), and runs the builder, which writes <code>dist</code>.</p>"
+    let body = md.to_html(guide_text(c, how))
+    let site = "<h2>Build this site</h2><p>The site has <a href='${SITE_REPO}'>its own repository</a>. It is a Blood program in <code>builder</code>; the live scenes are the blood-web island in <code>app</code>. <code>build.sh</code> builds the island to WebAssembly, fetches the blood-web runtime files and Ovel at the revs it pins (Ovel's own docs give the guide and compare pages, and the home page counts its tests), and runs the builder, which writes <code>dist</code>.</p>"
     web.page(head(c, "Guide: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/guide/")))
-        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>Guide</p><h1>How Ovel works</h1></header>${site}${body}</main>"))
+        v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>Guide</p><h1>How Ovel works</h1></header>${body}${site}</main>"))
         v.html(web.Html.trusted(foot(c)))
     }
 }
@@ -246,8 +241,8 @@ pub fn missing(c: Ctx) -> str {
     }
 }
 
-pub fn llms(c: Ctx, readme: str) -> str {
+pub fn llms(c: Ctx, how: str, numbers: str) -> str {
     let out = "# Ovel\n\n> A retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed.\n\n- [Components](${c.url("/components/")}): every part, live, with the code that builds it\n- [Compare](${c.url("/compare/")}): Ovel measured against egui, iced, GPUI, Masonry, Slint, Dear ImGui, Clay, LVGL, Organza and pkg/ui, and next to BamboUI\n- [Guide](${c.url("/guide/")}): what each part does, how to build and test\n- [Source](${REPO})\n- [Site source](${SITE_REPO})\n\n## Components\n\n"
     for d in c.demos { out = "${out}- [${d.title}](${c.url("/components/${d.slug}/")}): ${d.blurb}\n" }
-    "${out}\n${readme}"
+    "${out}\n# How Ovel works\n${guide_text(c, how)}\n${numbers.replace("](../README.md)", "](${REPO})")}"
 }

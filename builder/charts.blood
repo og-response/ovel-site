@@ -1,4 +1,4 @@
-/// Bar charts as SVG, from the tables of the README. Ovel's bars are red;
+/// Bar charts as SVG, from the tables of Ovel's benchmarks. Ovel's bars are red;
 /// the framework it is measured against is grey, so the eye goes to Ovel and
 /// the others are context. Every bar has a title, which the browser shows on
 /// hover, and every chart has its numbers in a table under it.
