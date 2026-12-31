@@ -4,7 +4,7 @@ Lock {
       name: "ansi"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
       hash: "blake3:6288eb46ff4aa7d3f93197f80cbd12d68df81f75f21918159efac4388dd7db5c"
       path: "pkg/ansi"
     }
@@ -12,26 +12,26 @@ Lock {
       name: "html"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:164602169fc9b3b85f1164b3439c19ad9514f593584e7ec2a5356a5707702b20"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:7b44134901587554e30a2448af4589fe8e8bf7d1c7ee732c5e4f19dc48d4404c"
       path: "pkg/html"
     }
     LockedDep {
       name: "image"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:6761a7d96cb23baeb6328b6fc69d577be5712f369ebddf77a76d3f1429a50621"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:8aaa27cadfc5679d94e1f2318e46d7585da73fc8a3e0a0219c65487ca7d1b53b"
       path: "pkg/image"
     }
     LockedDep {
       name: "md"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:909ce79af16bcd1e8acee9519cdb29908162e180cdf409aa2b1b1874077c8789"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:3e25cd892424ada33613bd71cece5b4a466ecd4637c1735a46351991868e3e5e"
       path: "pkg/md"
       deps: ["ansi", "html"]
     }
@@ -39,17 +39,17 @@ Lock {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:ae0fdf7f5fab0cb421a4cd6b2d77927ac693fe5537f883c328c778bf04c022db"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:6fb0f5da531019b97c23129cc178972262011f2e20a328733b8b3fd3f49b716a"
       path: "pkg/motion"
     }
     LockedDep {
       name: "ovel"
       url: "https://github.com/og-response/Ovel.git"
       version: "0.1.0"
-      commit: "871fbf50a26a82d583991c4baf465f33a11e0b26"
-      hash: "blake3:3c29f25e69a04a3b0e5ad5b2ebae46df7e2161ba0386e99763bf06c04497f685"
+      commit: "2414386068d4f468dd39f4a4d05653f414d86520"
+      hash: "blake3:ae48eb26efcb36d4e6397e78137d047c18d4d7373323bb816cabd2c8e5244484"
     }
     LockedDep {
       name: "web"

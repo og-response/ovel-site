@@ -7,6 +7,6 @@ Package {
     test_caps: []
     deps: [
         Dep { name: "ovel_app", caps: [] }
-        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "871fbf50a26a82d583991c4baf465f33a11e0b26" } }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "2414386068d4f468dd39f4a4d05653f414d86520" } }
     ]
 }

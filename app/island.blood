@@ -33,6 +33,8 @@ pub struct State {
     /// Counts what the wheel scrolled: builder/hands.js sees by it whether
     /// the page should scroll.
     pub rolled: u32
+    /// The hand that shows the scene; none while the scene is the visitor's.
+    pub hand: Vec<Player>
 }
 
 /// The island keeps its state in memory; a snapshot keeps only which
@@ -79,6 +81,9 @@ pub enum Msg {
     Wheel(u32, f32, f32)
     Text(u32, str)
     Range(u32, str)
+    /// Show the scene from its start, or leave it to the visitor.
+    Play
+    Rest
     Tick
 }
 
@@ -104,7 +109,7 @@ const ARROWS: [str; 4] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32 }
+    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32, hand: [] }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -227,6 +232,10 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.attr("data-rolled", "${s.rolled}")
+        v.attr("data-hand", if s.hand.is_empty() { "off" } else { "on" })
+        v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
+            if e.key == "play" { .Some(Msg.Play) } else if e.key == "rest" { .Some(Msg.Rest) } else { .None }
+        })
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
@@ -283,7 +292,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 }
             }
         }
-        if s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(s.scene.pace()), Msg.Tick) }
+        if !s.hand.is_empty() || s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(s.wait_ms()), Msg.Tick) }
     }
 }
 
@@ -418,6 +427,24 @@ fn draw_lines(mut v: web.View<Msg>, t: Target, unit: f32, left: f32) {
     }
 }
 
+/// Milliseconds to the next tick. The pointer that shows a scene needs every frame.
+fn State.wait_ms(s: State) -> i64 {
+    if !s.hand.is_empty() && s.scene.pace() > 16i64 { 16i64 } else { s.scene.pace() }
+}
+
+/// Seconds from one tick to the next: the wait and about what a frame takes.
+fn State.beat_s(s: State) -> f32 {
+    if !s.hand.is_empty() && s.scene.pace() >= 16i64 { 0.019 } else { s.scene.beat_s() }
+}
+
+/// Show the scene from its start.
+fn State.show(mut s: State) {
+    s.scene = make(s.scene.name)
+    s.hand = player(s.scene.name, s.scene.width().to_f32(), s.scene.height().to_f32())
+    s.drag = NONE
+    s.moved = false
+}
+
 /// Node `n` holds the pointer from (`x`, `y`) of the window on.
 fn State.hold(mut s: State, n: u32, x: f32, y: f32) {
     s.drag = n
@@ -440,6 +467,9 @@ fn State.pull(mut s: State, x: f32, y: f32, unit: f32) -> bool {
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     let before = s.scene.h.input.focused
     let by_key = false
+    let fresh = false
+    // Where the pointer of the hand was: it leaves these pixels.
+    let was = s.hand_px()
     let changed = match msg {
         .Press(n) => {
             s.scene.click(n)
@@ -529,41 +559,69 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Text(n, value) => s.scene.text(n, value),
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
+        .Play => {
+            s.show()
+            fresh = true
+            true
+        },
+        .Rest => {
+            let had = !s.hand.is_empty()
+            if had { s.hand[0u64].leave(mut s.scene) }
+            s.hand.clear()
+            had
+        },
         .Tick => {
             s.beat = s.beat + 1u32
-            let dt = s.scene.beat_s()
-            s.scene.tick(dt)
+            let dt = s.beat_s()
+            if !s.hand.is_empty() && !s.hand[0u64].tick(mut s.scene, dt) {
+                s.show()
+                fresh = true
+            }
+            s.scene.tick(dt) || !s.hand.is_empty()
         },
     }
     if !changed && !s.scene.animating() {
         cmds.skip_draw()
         return
     }
-    paint(mut s.scene, mut cmds, false)
+    paint(mut s.scene, mut cmds, fresh, s.hand, was)
     let f = s.scene.h.input.focused
     if by_key && f != before && f != NONE {
         cmds.focus(cmds.child_id("n${f}"))
     }
 }
 
-/// Send the rects the scene repainted, or the whole frame, to the canvas.
-pub fn paint(mut sc: Scene, mut cmds: web.Cmds<Msg>, full: bool) {
+/// The pixels under the pointer of the hand, if there is one.
+fn State.hand_px(s: State) -> Vec<ovel.render.Clip> {
+    if s.hand.is_empty() { return [] }
+    [s.hand[0u64].box_px(s.scene.pixels_w(), s.scene.pixels_h(), s.scene.h.tree.zoom)]
+}
+
+/// Send the rects the scene repainted, or the whole frame, to the canvas, with
+/// the pointer of `hand` in them. `was` is where that pointer was before.
+pub fn paint(mut sc: Scene, mut cmds: web.Cmds<Msg>, full: bool, hand: Vec<Player>, was: Vec<ovel.render.Clip>) {
     let _ = sc.step()
-    let c = web.Canvas2d.new()
+    let (w, h, zoom) = (sc.pixels_w(), sc.pixels_h(), sc.h.tree.zoom)
+    let parts: Vec<ovel.render.Clip> = []
     if full {
-        let w = sc.pixels_w().to_i32()
-        let h = sc.pixels_h().to_i32()
-        c.put_rgba(0u32, 0u32, w.to_u32(), h.to_u32(), sc.rgba(0i32, 0i32, w, h))
+        parts.push(ovel.render.Clip { x0: 0i32, y0: 0i32, x1: w.to_i32(), y1: h.to_i32() })
     } else {
-        for r in sc.h.damage {
-            c.put_rgba(r.x0.to_u32(), r.y0.to_u32(), (r.x1 - r.x0).to_u32(), (r.y1 - r.y0).to_u32(), sc.rgba(r.x0, r.y0, r.x1, r.y1))
-        }
+        for r in sc.h.damage { parts.push(r) }
+        for r in was { parts.push(r) }
+        for p in hand { parts.push(p.box_px(w, h, zoom)) }
+    }
+    let c = web.Canvas2d.new()
+    for r in parts {
+        if r.x0 >= r.x1 || r.y0 >= r.y1 { continue }
+        let px = sc.rgba(r.x0, r.y0, r.x1, r.y1)
+        for p in hand { p.stamp(mut px, r, w, h, zoom) }
+        c.put_rgba(r.x0.to_u32(), r.y0.to_u32(), (r.x1 - r.x0).to_u32(), (r.y1 - r.y0).to_u32(), px)
     }
     if !c.is_empty() { cmds.canvas2d("canvas", c.to_vec()) }
 }
 
 fn mount(mut s: State, _env: web.Env, mut cmds: web.Cmds<Msg>) {
-    paint(mut s.scene, mut cmds, true)
+    paint(mut s.scene, mut cmds, true, [], [])
 }
 
 pub fn part() -> web.Part<State, Msg, Props> {
