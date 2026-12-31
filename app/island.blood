@@ -30,6 +30,9 @@ pub struct State {
     /// when draw declares a key it did not declare before, so the key of
     /// the next tick alternates with this count.
     pub beat: u32
+    /// Counts what the wheel scrolled: builder/hands.js sees by it whether
+    /// the page should scroll.
+    pub rolled: u32
 }
 
 /// The island keeps its state in memory; a snapshot keeps only which
@@ -72,6 +75,8 @@ pub enum Msg {
     Chord(u32, u8)
     /// The second press of two.
     Twice
+    /// The wheel over a node, in units.
+    Wheel(u32, f32, f32)
     Text(u32, str)
     Range(u32, str)
     Tick
@@ -99,7 +104,7 @@ const ARROWS: [str; 4] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32 }
+    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32 }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -221,6 +226,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     let left = if is_code { measured(mut v, "left", .Left) } else { 0.0 }
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
+        v.attr("data-rolled", "${s.rolled}")
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
@@ -281,6 +287,20 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     }
 }
 
+/// The keys that builder/hands.js sends for what blood-web has no event for.
+fn hand_key(e: web.KeyEv, node: u32, unit: f32) -> Option<Msg> {
+    if e.key == "cut" { return .Some(Msg.Chord(120u32, ovel.input.MOD_CTRL)) }
+    if !e.key.starts_with("wheel ") { return .None }
+    let parts = e.key.split(" ")
+    if parts.len() != 3u64 { return .None }
+    .Some(Msg.Wheel(node, parse_px(parts[1u64]) / unit, parse_px(parts[2u64]) / unit))
+}
+
+/// A whole number that may be negative.
+fn parse_px(s: str) -> f32 {
+    if s.starts_with("-") { -parse_u32(s[1u64..s.len()]).to_f32() } else { parse_u32(s).to_f32() }
+}
+
 fn kind_is_code(targets: Vec<Target>, n: u32) -> bool {
     for t in targets { if t.node == n { return t.is_code() } }
     false
@@ -301,6 +321,8 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
             if t.kind == T_CODE {
                 v.attr("autocapitalize", "off")
                 v.attr("autocorrect", "off")
+                v.attr("data-copy", t.copy)
+                v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
             }
             if t.most > 0u32 { v.attr("maxlength", "${t.most}") }
             v.value(t.value)
@@ -317,6 +339,7 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
             let grid = "g${node}"
             v.el("div", key: grid, class: "hit grid lines", decorative: true) { v =>
                 v.attr("style", style)
+                v.on(web.KEY_DOWN, web.Listen { stop: true }, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
                 draw_lines(mut v, t, unit, left)
             }
         }
@@ -349,6 +372,10 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
+        if t.is_code() { v.attr("data-copy", t.copy) }
+        if t.is_code() || t.kind == T_SCROLL {
+            v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
+        }
         if t.is_code() {
             draw_lines(mut v, t, unit, left)
         } else if t.has_grid() {
@@ -495,6 +522,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Chord(code, mods) => s.scene.key(code, mods),
         .Twice => s.scene.twice(),
+        .Wheel(n, dx, dy) => {
+            let moved = s.scene.wheel(n, dx, dy)
+            if moved { s.rolled = s.rolled + 1u32 }
+            moved
+        },
         .Text(n, value) => s.scene.text(n, value),
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
         .Tick => {

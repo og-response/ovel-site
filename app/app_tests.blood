@@ -464,3 +464,31 @@ test "the diff scrolls with a drag, opens a fold with a press and goes through t
     for t in s.targets() { if t.kind == ovel_app.T_ROWS { shown = shown + 1u64; assert t.node == s.diffs[1u64].view } }
     assert shown == 1u64
 }
+
+test "the wheel scrolls code, lists and messages until their end, and leaves the rest to the page" {
+    for slug in ["code-editor", "diff", "virtual-list", "virtual-grid", "scroll-area", "chat"] {
+        let s = ovel_app.make(slug)
+        settle(mut s)
+        let n = ovel_app.NONE
+        for t in s.targets() { if n == ovel_app.NONE && (t.kind == ovel_app.T_CODE || t.kind == ovel_app.T_ROWS || t.kind == ovel_app.T_SCROLL) { n = t.node } }
+        // The chat begins at its end, the others at their start.
+        let way = if slug == "chat" { -1.0 } else { 1.0 }
+        assert !s.wheel(n, 0.0, -20.0 * way)
+        assert s.wheel(n, 0.0, 20.0 * way)
+    }
+    let s = ovel_app.make("button")
+    assert !s.wheel(s.targets()[0u64].node, 0.0, 20.0)
+}
+
+test "a copy takes the selection, or the caret's line" {
+    let s = ovel_app.make("code-editor")
+    let n = s.editors[0u64].view
+    assert s.focus(n) && s.targets()[0u64].copy == "/// Weave the frame: only what changed.\n"
+    assert s.key(ovel.input.KEY_RIGHT, ovel.input.MOD_SHIFT) && s.targets()[0u64].copy == "/"
+    // What the page sends for a cut, with the text on the clipboard already.
+    assert s.key(120u32, ovel.input.MOD_CTRL) && s.editors[0u64].content().starts_with("// Weave")
+    let d = ovel_app.make("diff")
+    assert d.targets()[0u64].copy == ""
+    d.click(d.actions[0u64].node)
+    assert d.targets()[0u64].copy.contains("Reads the pattern")
+}
