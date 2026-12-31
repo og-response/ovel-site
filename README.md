@@ -8,7 +8,7 @@ The site of [Ovel](https://github.com/og-response/Ovel), a retained UI framework
 
 Set `SITE_BASE` to the path the site is served under, for example `SITE_BASE=/ovel-site sh build.sh`; leave it out at the root of a domain. Write a link to a page of this site with `Ctx.url`, which puts that path in front.
 
-GitHub Actions builds every push and publishes `main` to https://orcaflowtech.github.io/ovel-site/ (`.github/workflows/build.yml`).
+GitHub Actions builds every push and publishes `main` to https://og-response.github.io/ovel-site/ (`.github/workflows/build.yml`).
 
 `blood test` runs the tests of the scenes: each one builds, lays out its targets and takes a press on each.
 
@@ -18,7 +18,7 @@ GitHub Actions builds every push and publishes `main` to https://orcaflowtech.gi
 - **The font** of the scenes is Inter, the same way Ovel draws any TrueType font. A page has no files to read, so `python fonts/embed.py` cuts `fonts/Inter-Regular.ttf` to the letters listed in it and writes them to `app/inter.blood`. Scenes are laid out in units and drawn at 4 pixels a unit, which the page shows as 2 CSS pixels, so text stays sharp on a dense screen; a still frame is that frame at half size. The logo is Inter too: `python fonts/mark.py` writes its outlines to `builder/mark.blood`.
 - **`builder`** is a Blood program that writes the pages with blood-web's `web_build`. It renders each scene's first frame with Ovel and encodes it to a PNG, which shows until the island starts. It highlights the code on each page, and draws the logo and the 404 in Ovel's 5×7 font as SVG. The compare and guide pages are sections of Ovel's README, so the site and the README cannot disagree.
 - **A new component:** add its builder to `demos()` in `app/demos.blood`, and put the code to show between `// sample: NAME` and `// end`. The builder makes its page, its card and its still.
-- **Pins:** Ovel and blood-web are pinned by commit in both `package.blood` files and in `build.sh`. `build.sh` fetches blood-web's runtime scripts into `.blood-web` and Ovel's README into `.ovel` at those commits. Keep the three equal. To move to a newer Ovel, change its commit in all three places and run `blood pkg lock`.
+- **Pins:** Ovel and blood-web are pinned by commit in both `package.blood` files and in `build.sh`, and `film/recorder/package.blood` pins the same Ovel. `build.sh` fetches blood-web's runtime scripts into `.blood-web` and Ovel into `.ovel` at those commits: Ovel's README gives the compare and guide pages, and the home page counts its tests. Keep them equal. To move to a newer Ovel, change its commit in all four places and run `blood pkg lock`.
 
 ## The film
 

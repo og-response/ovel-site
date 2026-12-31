@@ -3,12 +3,13 @@
 # WebAssembly, and the builder in builder writes every page.
 # Needs blood, wasm-ld from LLVM, and git. It fetches two things at pinned
 # revs: the blood-web runtime files (keep WEB equal to the rev of blood-web
-# in */package.blood) and Ovel's README, which the compare and guide pages
-# come from (keep OVEL equal to the rev of ovel in */package.blood).
+# in */package.blood) and Ovel (keep OVEL equal to the rev of ovel in
+# */package.blood): its README gives the compare and guide pages, and the
+# home page counts its tests.
 set -e
 cd "$(dirname "$0")"
 WEB=84b98590412bd3a321cf437b4eb7f6838eec04ff
-OVEL=c196f59a67eb9d87bee18bb1a2610831632d6274
+OVEL=7e426694e083be0d245583a5dfdc1a51b1f0b6e1
 fetch() {
   if [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" != "$3" ]; then
     rm -rf "$1"

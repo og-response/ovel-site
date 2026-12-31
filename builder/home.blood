@@ -41,18 +41,38 @@ fn organza_range(readme: str) -> (f64, f64) {
     (lo, hi)
 }
 
+/// How many times shorter Ovel's frame that changes one row is than that of the
+/// libraries in Rust, C and C++, lowest and highest, from the README's table.
+fn library_range(readme: str) -> (f64, f64) {
+    let t = md_table(readme_section(readme, "Ovel vs UI libraries in Rust, C and C++ (`compare-native/`)"), "Until the frame is ready for the GPU")
+    let ovel: f64 = 0.0
+    let lo: f64 = 0.0
+    let hi: f64 = 0.0
+    for i in 1..t.len() {
+        let v = cell_num(t[i][2u64])
+        if ovel == 0.0 { ovel = v }
+        if t[i][1u64] == "Blood" || ovel <= 0.0 { continue }
+        let k = v / ovel
+        if lo == 0.0 || k < lo { lo = k }
+        if k > hi { hi = k }
+    }
+    (lo, hi)
+}
+
 pub fn home(c: Ctx, readme: str) -> str {
     let about = "Ovel is a retained UI framework written in Blood. It keeps the tree between frames and repaints only what changed. 48 components, each live on this site in WebAssembly."
     let (lo, hi) = organza_range(readme)
     let vs_organza = if hi > 0.0 { "<p>on organza's own benchmark scenes, ovel's median frame is ${times_text(lo)}&times; to ${times_text(hi)}&times; shorter.</p>" } else { "" }
+    let (lib_lo, lib_hi) = library_range(readme)
+    let vs_libraries = if lib_hi > 0.0 { "<p>a frame that changes one row is ${times_text(lib_lo)}&times; to ${times_text(lib_hi)}&times; shorter than in clay, iced, dear imgui, egui, masonry and gpui.</p>" } else { "" }
     web.page(head(c, "Ovel: a retained UI framework in Blood", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
-        v.html(web.Html.trusted("<p class='lead'>a <mark>retained</mark> ui framework written in <mark>blood</mark>.<br>it keeps the tree between frames and repaints <mark>only what changed</mark>.<br>48 components. no c code. no gpu needed: <mark>this page runs it</mark> in webassembly.</p>"))
-        v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; text has kerning but no shaping yet; the only host draws on the cpu.</p>"))
+        v.html(web.Html.trusted("<p class='lead'>a <mark>retained</mark> ui framework written in <mark>blood</mark>.<br>it keeps the tree between frames and repaints <mark>only what changed</mark>.<br>48 components. the core has no c code. no gpu needed: <mark>this page runs it</mark> in webassembly.</p>"))
+        v.html(web.Html.trusted("<p class='warn'>young. built on blood 0.0.26; text has kerning but no shaping yet; the gpu host is direct3d 11 on windows only.</p>"))
         v.html(web.Html.trusted(tab_bar("start", ["clone", "test", "site"], ["start-clone", "start-test", "start-site"])))
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
-        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}</div>"))
+        v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>linux needs the x11 headers and xvfb: libx11-dev and xvfb on debian and ubuntu. the window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
         v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the 48 components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
@@ -71,7 +91,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Fast
-        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_organza}<p><a href='${c.url("/compare/")}'>charts and every number &rarr;</a></p>")))
+        v.html(web.Html.trusted(row_open("fast", "really fast", "<p><mark>100&times;</mark> faster than blood's own pkg/ui to change one row of a 1,000-row feed.</p><p>same window in both, median of 200 frames.</p>${vs_libraries}${vs_organza}<p><a href='${c.url("/compare/")}'>charts and every number &rarr;</a></p>")))
         v.html(web.Html.trusted(bench_rows()))
         v.html(web.Html.trusted("<p class='cap'>both stop at gpu-ready instance buffers. pkg/ui does more in a frame (accessibility, hit regions, motion), so this is not the whole story; the compare page says what it leaves out.</p>"))
         v.html(web.Html.trusted("<div class='stats'><div><b>44 B</b><span>a node</span></div><div><b>89 KB</b><span>to the first frame, vs 20,905 KB</span></div><div><b>0</b><span>allocations on a warm frame</span></div></div>"))
@@ -94,9 +114,9 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("<ul class='facts'><li><b>idle</b> a frame where nothing changed does no work.</li><li><b>scroll</b> moves a layer's view, not its nodes: 0 instances written inside the encoded band.</li><li><b>groups</b> fade a subtree as one layer, with one instance.</li><li><b>text</b> is one glyph instance per character, wrapped to its box.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
 
-        // Pure Blood
-        v.html(web.Html.trusted(row_open("blood", "pure blood", "<p>no c, no bindings: the core, the rasterizer, the font and the widgets are blood.</p>")))
-        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of 400 KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are 77 blood tests in ovel and 10 in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
+        // Blood core
+        v.html(web.Html.trusted(row_open("blood", "blood core", "<p>the core, the rasterizer, the font and the widgets are blood. each window host is one native file: c on windows and linux, objective-c on macos.</p>")))
+        v.html(web.Html.trusted("<ul class='facts'><li><b>this site</b> is a blood program: it renders every still frame with ovel, encodes the pngs and writes each page with blood-web.</li><li><b>the scenes</b> are one webassembly module of ${c.wasm_kb} KB with no imports; the page has no script of its own.</li><li><b>the tests</b> are ${c.ovel_tests} blood tests in ovel and ${c.site_tests} in this site: every widget and every scene, pressed, typed into and ticked.</li></ul>"))
         v.html(web.Html.trusted(row_close()))
         v.html(web.Html.trusted("</main>"))
         v.html(web.Html.trusted(foot(c)))

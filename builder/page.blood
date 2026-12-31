@@ -3,7 +3,7 @@ namespace ovel_site
 
 pub const REPO: str = "https://github.com/og-response/Ovel"
 /// Where this site's own source lives.
-pub const SITE_REPO: str = "https://github.com/orcaflowtech/ovel-site"
+pub const SITE_REPO: str = "https://github.com/og-response/ovel-site"
 
 /// What every page needs: the hashed URLs of the shared files, the
 /// catalog, a still frame per component and the source of the samples.
@@ -19,6 +19,11 @@ pub struct Ctx {
     pub stills: Vec<str>
     pub home_stills: Vec<str>
     pub src: str
+    /// `test` blocks in the pinned Ovel and in this site, counted at build time.
+    pub ovel_tests: u64
+    pub site_tests: u64
+    /// The island's WebAssembly module, in KB, measured at build time.
+    pub wasm_kb: u64
 }
 
 /// The address of a page of this site, from its path below the root.
