@@ -69,6 +69,8 @@ pub struct Target {
     pub label: str
     pub value: str
     pub tab: bool
+    /// What a copy from it takes; empty when it has nothing to copy.
+    pub copy: str
     /// The most characters a text field takes, or 0 for any number.
     pub most: u32
 }
@@ -799,7 +801,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     }
     for i in 0..s.editors.len() {
         if s.editors[i].view != f { continue }
-        // Copy and cut need the clipboard, which the page does not reach.
+        // Copy and cut are the browser's: `copied` says what they take.
         let took = s.editors[i].on_key(mut s.h.tree, f, key, mods).took()
         s.after_input()
         return took
@@ -1190,6 +1192,50 @@ pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
     s.after_input()
 }
 
+/// The wheel turned over node `n`, by (`dx`, `dy`) units. False when nothing
+/// scrolled, so that the page may.
+pub fn Scene.wheel(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
+    let done = false
+    for i in 0..s.editors.len() {
+        if s.editors[i].view == n { done = s.editors[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.editors[i].layer, view: n, dx, dy }) }
+    }
+    for i in 0..s.diffs.len() {
+        if s.diffs[i].view == n { done = s.diffs[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.diffs[i].sides[0u64].layer, view: n, dx, dy }) }
+    }
+    for i in 0..s.lists.len() {
+        if s.lists[i].view.node_id == n { done = s.lists[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.lists[i].view.layer_id, view: n, dx, dy }, s.rows) }
+    }
+    for i in 0..s.scrolls.len() {
+        if s.scrolls[i].view == n { done = s.scrolls[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.scrolls[i].layer, view: n, dx, dy }) }
+    }
+    for i in 0..s.grids.len() {
+        if s.grids[i].view == n { done = s.grids[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.grids[i].layer, view: n, dx, dy }) }
+    }
+    for i in 0..s.chats.len() {
+        if s.chats[i].view == n {
+            done = s.chats[i].on_wheel(mut s.h.tree, ovel.input.Wheel { layer: s.chats[i].layer, view: n, dx, dy })
+            s.look_back()
+            s.moving = true
+        }
+    }
+    done
+}
+
+/// What a copy from node `n` takes: in the editor the selection or else the
+/// whole line, as Ovel does, and in a diff the selected lines.
+fn Scene.copied(s: Scene, n: u32) -> str {
+    for i in 0..s.editors.len() {
+        if s.editors[i].view != n { continue }
+        let c = s.editors[i].code
+        let (lo, hi) = c.selection()
+        if lo != hi { return c.slice(lo, hi) }
+        let (from, to) = c.whole_line(c.line_of(lo))
+        return c.slice(from, to)
+    }
+    for i in 0..s.diffs.len() { if s.diffs[i].view == n && s.diffs[i].selected { return s.diffs[i].selected_text() } }
+    ""
+}
+
 /// The drag of node `n` ended.
 pub fn Scene.release(mut s: Scene, n: u32) {
     for i in 0..s.slides.len() {
@@ -1468,6 +1514,7 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
             h: t.h[i] + 2.0 * pad
             label: label_of(s, id)
             value
+            copy: s.copied(id)
             tab: focusable
             // Six digits and the dash between them.
             most: if s.codes.len() > 0u64 && s.codes[0u64].area == id { 7u32 } else { 0u32 }
@@ -1478,7 +1525,7 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
 
 /// Node `n`, which no press reaches now, as an element with no size.
 pub fn Scene.gone(s: Scene, n: u32) -> Target {
-    Target { node: n, kind: s.kind_of(n), x: 0.0, y: 0.0, w: 0.0, h: 0.0, label: label_of(s, n), value: "", tab: false, most: 0u32 }
+    Target { node: n, kind: s.kind_of(n), x: 0.0, y: 0.0, w: 0.0, h: 0.0, label: label_of(s, n), value: "", copy: "", tab: false, most: 0u32 }
 }
 
 fn Scene.kind_of(s: Scene, n: u32) -> u8 {
