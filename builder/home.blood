@@ -78,13 +78,16 @@ pub fn home(c: Ctx, readme: str) -> str {
 
         // Live
         v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
-        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "effects", "chart", "color"], ["live-settings", "live-feed", "live-effects", "live-chart", "live-color"])))
+        v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "cards", "effects", "chart", "color"], ["live-settings", "live-feed", "live-cards", "live-effects", "live-chart", "live-color"])))
         v.html(web.Html.trusted(panel_open("live", "live-settings", true)))
         live(mut v, c, "settings")
         v.html(web.Html.trusted("<p class='cap'>every control in one scene. a click on the checkbox writes a few instances and repaints its box alone.</p></div>"))
         v.html(web.Html.trusted(panel_open("live", "live-feed", false)))
         live(mut v, c, "feed")
         v.html(web.Html.trusted("<p class='cap'>a reply streams into a feed of 1,000 rows, one word a frame. each word patches the glyphs of one row.</p></div>"))
+        v.html(web.Html.trusted(panel_open("live", "live-cards", false)))
+        live(mut v, c, "card-flow")
+        v.html(web.Html.trusted("<p class='cap'>drag the cards, press one at the side or use the arrow keys. while they turn, no text is laid out and no instance is written again: only their poses change.</p></div>"))
         v.html(web.Html.trusted(panel_open("live", "live-effects", false)))
         live(mut v, c, "effects")
         v.html(web.Html.trusted("<p class='cap'>the right card fades as a group: its children do not show through each other, and the fade rewrites one instance.</p></div>"))
@@ -104,7 +107,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(row_close()))
 
         // Components
-        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a color panel and parts that move.</p><p>each page runs the part live, with the code that builds it.</p>")))
+        v.html(web.Html.trusted(row_open("components", "components", "<p>${c.demos.len()} parts: inputs, navigation, overlays, display, layout and data, with charts, a color panel, cards in depth and letters that move.</p><p>each page runs the part live, with the code that builds it.</p>")))
         let grid = "<div class='thumbs'>"
         for i in 0..c.demos.len() {
             let d = c.demos[i]

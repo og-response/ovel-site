@@ -53,7 +53,9 @@ pub enum Msg {
     /// pixels a scene unit takes now.
     Over(u32, f32, f32, f32)
     Down(u32, f32, f32)
-    /// A press in cell `k` of the grid over a color panel's area.
+    /// The pointer is in cell `k` of the grid over a track.
+    At(u32, u32, f32, f32, f32)
+    /// A press in cell `k` of the grid over a plane or a track.
     Pick(u32, u32, f32, f32)
     Up
     /// The browser took the pointer away: the drag ends with no press.
@@ -72,9 +74,10 @@ pub enum Msg {
 const CSS_ZOOM: f32 = 2.0
 /// CSS pixels a press may drift and still be a tap, as a finger does.
 const SLOP: f32 = 8.0
-/// The grid over a color panel's area. The page gives a press in window
-/// coordinates and not where its element is, so the cell says that. A cell is
-/// smaller than the knob, which so always comes under the pointer.
+/// The grid over a plane or a track. The page gives a press in window
+/// coordinates and not where its element is, so the cell says that. On a color
+/// panel's area a cell is smaller than the knob, which so always comes under
+/// the pointer.
 const PLANE_COLS: u32 = 24u32
 const PLANE_ROWS: u32 = 8u32
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
@@ -113,7 +116,12 @@ fn parse_u32(s: str) -> u32 {
     n
 }
 
-fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE }
+fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_PLANE || t.kind == T_TRACK }
+
+/// The middle of cell `k` of the grid, 0 to 1 both ways.
+fn cell_at(k: u32) -> (f32, f32) {
+    (((k % PLANE_COLS).to_f32() + 0.5) / PLANE_COLS.to_f32(), ((k / PLANE_COLS).to_f32() + 0.5) / PLANE_ROWS.to_f32())
+}
 
 /// CSS pixels a scene unit takes: the stage narrows with the page, and a drag
 /// has to follow the finger at any width. blood-web measures the canvas for a
@@ -208,8 +216,10 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     }
     let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit plane" } else { "hit" }
-    v.el(tag, key: key, class: cls, label: t.label, tab: if drags { web.TabStop.Yes } else { tab }) { v =>
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else { "hit" }
+    // Tab does not stop at a track: there is nothing to press in it.
+    let stop = if t.kind == T_TRACK { web.TabStop.Skip } else if drags { web.TabStop.Yes } else { tab }
+    v.el(tag, key: key, class: cls, role: if t.kind == T_TRACK { "img" } else { "" }, label: t.label, tab: stop) { v =>
         v.attr("style", style)
         if !drags { v.attr("type", "button") }
         // A drag target's release lands on the layer over the window, so its
@@ -217,13 +227,16 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
-        if t.kind == T_PLANE {
+        if t.kind == T_PLANE || t.kind == T_TRACK {
             for k in 0..PLANE_COLS * PLANE_ROWS {
                 let cell = "c${k}"
                 v.el("i", key: cell, decorative: true) { v =>
                     v.on(web.POINTER_DOWN, web.Listen { prevent: true, stop: true }, |e: web.PointerEv| -> Option<Msg> {
                         if e.button == 0u8 { .Some(Msg.Pick(node, k, e.x, e.y)) } else { .None }
                     })
+                    if t.kind == T_TRACK {
+                        v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.At(node, k, e.x, e.y, unit)) })
+                    }
                 }
             }
         }
@@ -247,6 +260,15 @@ fn State.hold(mut s: State, n: u32, x: f32, y: f32) {
     s.y0 = y
 }
 
+/// The held node follows the pointer to (`x`, `y`) of the window.
+fn State.pull(mut s: State, x: f32, y: f32, unit: f32) -> bool {
+    if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
+    let moved = s.scene.drag(s.drag, (x - s.px) / unit, (y - s.py) / unit)
+    s.px = x
+    s.py = y
+    moved
+}
+
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     let before = s.scene.h.input.focused
     let by_key = false
@@ -268,20 +290,20 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             true
         },
         .Over(n, x, y, unit) => {
+            if s.drag != NONE { s.pull(x, y, unit) } else { s.scene.hover(n) }
+        },
+        .At(n, k, x, y, unit) => {
             if s.drag != NONE {
-                if std.f32.abs(x - s.x0) > SLOP || std.f32.abs(y - s.y0) > SLOP { s.moved = true }
-                let moved = s.scene.drag(s.drag, (x - s.px) / unit, (y - s.py) / unit)
-                s.px = x
-                s.py = y
-                moved
+                // A finger's moves all come to the cell it went down on.
+                s.pull(x, y, unit)
             } else {
-                s.scene.hover(n)
+                let (fx, fy) = cell_at(k)
+                s.scene.point(n, fx, fy)
             }
         },
         .Pick(n, k, x, y) => {
             s.hold(n, x, y)
-            let fx = ((k % PLANE_COLS).to_f32() + 0.5) / PLANE_COLS.to_f32()
-            let fy = ((k / PLANE_COLS).to_f32() + 0.5) / PLANE_ROWS.to_f32()
+            let (fx, fy) = cell_at(k)
             s.scene.press_plane(n, fx, fy)
             true
         },
@@ -326,7 +348,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
         .Tick => {
             s.beat = s.beat + 1u32
-            let dt = s.scene.pace().to_f32() / 1000.0
+            let dt = s.scene.beat_s()
             s.scene.tick(dt)
         },
     }

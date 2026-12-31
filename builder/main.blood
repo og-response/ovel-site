@@ -7,12 +7,12 @@ const OUT: str = "dist"
 const WASM: str = ".build/ovel.wasm"
 const JS: str = ".blood-web/js"
 
-/// The frame of a scene as a PNG at half the scene's pixels: each of its
-/// pixels is the mean of four.
+/// The frame of a scene as a PNG, two pixels a unit.
 fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
-    let w = s.pixels_w() / 2u32
-    let h = s.pixels_h() / 2u32
     let full = s.rgba(0i32, 0i32, s.pixels_w().to_i32(), s.pixels_h().to_i32())
+    let (w, h) = (2u32 * s.width(), 2u32 * s.height())
+    if s.pixels_w() == w { return png(w, h, full, s.name)? }
+    // Drawn at four pixels a unit: each pixel is the mean of four.
     let row = s.pixels_w().to_u64() * 4u64
     let pixels = Vec.with_capacity<u8>((w * h).to_u64() * 4u64)
     for y in 0..h.to_u64() {
@@ -24,10 +24,14 @@ fn still(s: ovel_app.Scene) -> Vec<u8> fails { std.sys.IoError } {
             }
         }
     }
+    png(w, h, pixels, s.name)?
+}
+
+fn png(w: u32, h: u32, move pixels: Vec<u8>, name: str) -> Vec<u8> fails { std.sys.IoError } {
     let img = image.Image { w, h, pixels: move pixels }
     match try { image.png_encode(img)? } {
         .Ok(bytes) => bytes,
-        .Err(_) => fail std.sys.io(.Invalid, s.name),
+        .Err(_) => fail std.sys.io(.Invalid, name),
     }
 }
 
