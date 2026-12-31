@@ -44,6 +44,8 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let icon = site.add_asset_bytes("icon.svg", std.bytes.of_str(favicon()))
     let wasm = site.add_asset("ovel.wasm", WASM)?
     let canvas_js = site.add_asset("blood-canvas2d.js", "${JS}/blood-canvas2d.min.js")?
+    let film = site.add_asset("ovel-night.mp4", "film/web/ovel-night.mp4")?
+    let poster = site.add_asset("ovel-night.jpg", "film/web/poster.jpg")?
     let src = std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)
     // Ovel's README, at the rev the packages pin: the compare and guide pages
     // are its sections, so the site and the README cannot disagree.
@@ -71,6 +73,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         demos: move demos,
         stills: move stills,
         home_stills: move home_stills,
+        film, poster,
         src: move src,
         ovel_tests,
         site_tests: count_tests("app")? + count_tests("builder")?,

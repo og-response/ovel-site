@@ -76,6 +76,12 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted("${panel_open("start", "start-site", false)}${command("git clone ${SITE_REPO} site && sh site/build.sh && python -m http.server -d site/dist")}</div>"))
         v.html(web.Html.trusted("<p class='go'><a class='btn' href='${c.url("/components/")}'>see the ${c.demos.len()} components &rarr;</a><a class='ghost' href='${REPO}'>source on github&#8599;</a></p></section>"))
 
+        // Film
+        v.html(web.Html.trusted(row_open("film", "the film", "<p>one night with an app made in <mark>ovel</mark>.</p><p>17 seconds, with sound.</p>")))
+        v.html(web.Html.trusted("<video class='film' controls playsinline preload='none' width='1920' height='1080' poster='${c.poster}' aria-label='Film: a desk at night. On the monitor a task list gets a new task, a new date and the dark theme. The lamp goes out, and in the morning light the wall says Ovel.'><source src='${c.film}' type='video/mp4'></video>"))
+        v.html(web.Html.trusted("<p class='cap'>the app on the monitor is ovel's own widgets, recorded without a window; the room is made in blender. <a href='${SITE_REPO}/tree/main/film'>how it is made &rarr;</a></p>"))
+        v.html(web.Html.trusted(row_close()))
+
         // Live
         v.html(web.Html.trusted(row_open("live", "live", "<p><mark>ovel</mark> draws these panels in your browser. press, type, drag a list or tab through them.</p><p>only the rects a frame repainted reach the canvas.</p>")))
         v.html(web.Html.trusted(tab_bar("live", ["settings", "stream", "effects", "chart", "color"], ["live-settings", "live-feed", "live-effects", "live-chart", "live-color"])))
