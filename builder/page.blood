@@ -63,18 +63,18 @@ pub fn head(c: Ctx, title: str, about: str, live: bool) -> web.Head {
 /// The bar at the top. The home page shows the big wordmark instead of
 /// the small one.
 pub fn top(c: Ctx, at: str) -> str {
-    let links = [("/components/", "components"), ("/compare/", "compare"), ("/guide/", "guide")]
+    let links = [("/components/", "Components"), ("/compare/", "Compare"), ("/guide/", "Guide")]
     let nav = ""
     for (href, name) in links {
         let cur = if at.starts_with(href) { " aria-current='page'" } else { "" }
         nav = "${nav}<a href='${c.url(href)}'${cur}>${name}</a>"
     }
     let brand = if at == "/" { "<span></span>" } else { "<a class='brand' href='${c.url("/")}' aria-label='Ovel, home'>${c.logo}</a>" }
-    "<header class='top'>${brand}<nav class='nav' aria-label='Site'>${nav}<a href='${REPO}'>github&#8599;</a></nav></header>"
+    "<header class='top'>${brand}<nav class='nav' aria-label='Site'>${nav}<a href='${REPO}'>GitHub&#8599;</a></nav></header>"
 }
 
 pub fn foot(c: Ctx) -> str {
-    "<footer class='foot'><p>ovel is a retained ui framework written in blood. every frame in the live scenes on this site is drawn by ovel, in webassembly, in your browser; the pages are built by a blood program with blood-web.</p><p class='links'><a href='${REPO}'>source</a><a href='${SITE_REPO}'>site source</a><a href='${c.url("/guide/")}'>guide</a><a href='${c.url("/compare/")}'>compare</a><a href='${c.url("/llms.txt")}'>llms.txt</a></p></footer>"
+    "<footer class='foot'><p>Ovel is a retained UI framework written in Blood. Every frame in the live scenes on this site is drawn by Ovel, in WebAssembly, in your browser; the pages are built by a Blood program with blood-web.</p><p class='links'><a href='${REPO}'>Source</a><a href='${SITE_REPO}'>Site source</a><a href='${c.url("/guide/")}'>Guide</a><a href='${c.url("/compare/")}'>Compare</a><a href='${c.url("/llms.txt")}'>llms.txt</a></p></footer>"
 }
 
 /// A row of the home page: an uppercase label with a note on the left,
@@ -104,12 +104,12 @@ pub fn panel_open(group: str, id: str, first: bool) -> str {
 
 /// A command line with a copy button.
 pub fn command(text: str) -> str {
-    "<div class='cmd'><code>${esc(text)}</code><button type='button' class='copy' data-bw-tap=\"copy\" data-bw-copy='${esc(text)}' data-bw-done='copied'>copy</button></div>"
+    "<div class='cmd'><code>${esc(text)}</code><button type='button' class='copy' data-bw-tap=\"copy\" data-bw-copy='${esc(text)}' data-bw-done='copied'>Copy</button></div>"
 }
 
 /// Highlighted Blood with a copy button.
 pub fn code_block(src: str) -> str {
-    "<div class='code'><button type='button' class='copy' data-bw-tap=\"copy\" data-bw-copy='${esc(src)}' data-bw-done='copied'>copy</button><pre><code>${highlight(src)}</code></pre></div>"
+    "<div class='code'><button type='button' class='copy' data-bw-tap=\"copy\" data-bw-copy='${esc(src)}' data-bw-done='copied'>Copy</button><pre><code>${highlight(src)}</code></pre></div>"
 }
 
 /// The picture of component `i` in a list. builder/hands.js puts the film in

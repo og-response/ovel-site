@@ -43,6 +43,13 @@ fn png(w: u32, h: u32, move pixels: Vec<u8>, name: str) -> Vec<u8> fails { std.s
     }
 }
 
+/// The last part of an address. The style sheet lies beside the fonts it names.
+fn file_name(path: str) -> str {
+    let out = ""
+    for part in path.split("/") { out = part.clone() }
+    out
+}
+
 pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let site = web_build.Site.new(OUT)
     site.base_path = std.sys.Env.var("SITE_BASE") ?? ""
@@ -52,7 +59,11 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     site.emit_robots = false
     site.emit_cf_headers = false
     site.emit_manifest = false
-    let css = site.add_asset("style.css", "builder/style.css")?
+    // The scenes' own font is the pages' font too.
+    let regular = file_name(site.add_asset_bytes("inter.ttf", ovel_app.inter()))
+    let strong = file_name(site.add_asset_bytes("inter-strong.ttf", ovel_app.strong()))
+    let look = std.text.from_utf8_lossy(std.sys.Fs.read("builder/style.css")?).replace("INTER_REGULAR", regular).replace("INTER_STRONG", strong)
+    let css = site.add_asset_bytes("style.css", std.bytes.of_str(look))
     let icon = site.add_asset_bytes("icon.svg", std.bytes.of_str(favicon()))
     let wasm = site.add_asset("ovel.wasm", WASM)?
     let hands_js = site.add_asset("hands.js", "builder/hands.js")?

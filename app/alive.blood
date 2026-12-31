@@ -35,6 +35,12 @@ pub struct Moves {
     pub papers: Vec<ovel.reel.Confetti>
     pub throw: u32
     pub boards: Vec<Board>
+    /// The moving backgrounds, of which the `sky`th shows, and the buttons
+    /// to the one before it and the next.
+    pub skies: Vec<ovel.backdrop.Backdrop>
+    pub turns: Vec<u32>
+    pub sky_name: u32
+    pub sky: u64
 }
 
 /// The cards of the dashboard.
@@ -51,39 +57,21 @@ pub struct Board {
 pub fn no_moves() -> Moves {
     Moves {
         bars: [], area: NONE, near: 0u64, islands: [], stories: [], works: [], left: -1.0, runs: 0u64, holds: [], busy: [], ask: NONE,
-        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [],
+        drafts: [], answer: [], drums: [], reels: [], photos: [], papers: [], throw: NONE, boards: [], skies: [], turns: [], sky_name: NONE, sky: 0u64,
     }
 }
 
 // ── Scenes ───────────────────────────────────────────────────────────────────
 
-/// Hills under a sun, `w` by `h` units.
-fn hills(mut t: ovel.core.Tree, parent: u32, layer: u16, x: f32, y: f32, w: f32, h: f32, colors: [u32; 5]) {
-    let back = t.add_node(parent, ovel.core.KIND_BOX, layer, x, y, w, h, colors[0u64], colors[0u64])
-    t.set_gradient(back, colors[0u64], colors[1u64])
-    let sun = t.add_node(parent, ovel.core.KIND_BOX, layer, x + 0.62 * w, y + 0.16 * h, 0.26 * h, 0.26 * h, colors[2u64], colors[2u64])
-    t.set_radius(sun, 0.13 * h)
-    // Each ridge has a node no higher than itself: all of it is a mask in the
-    // glyph atlas, which is not without end.
-    for i in 0..2u64 {
-        let top = if i == 0u64 { 0.23f32 } else { 0.62f32 }
-        let p = ovel.path.Path.new()
-        p.point(0.0, h * (1.0 - top))
-        for k in 0..41u64 {
-            let a = k.to_f32() / 40.0
-            let ridge = if i == 0u64 { 0.42 + 0.13 * (a * 9.0 + 0.6).sin() + 0.05 * (a * 23.0).sin() } else { 0.7 + 0.07 * (a * 7.0 + 2.5).sin() }
-            p.point(a * w, (ridge - top) * h)
-        }
-        p.point(w, h * (1.0 - top))
-        p.close()
-        let id = t.add_node(parent, ovel.core.KIND_PATH, layer, x, y + top * h, w, h * (1.0 - top), 0u32, colors[3u64 + i])
-        t.set_path(id, p)
-    }
+/// A word on a picture, from `x` on, or up to it.
+fn tag(mut t: ovel.core.Tree, parent: u32, layer: u16, theme: ovel.visual.Theme, s: str, x: f32, y: f32, to_left: bool) {
+    let w = ovel.widgets.text_width(t, s) + 9.0
+    let left = if to_left { x - w } else { x }
+    let id = t.add_node(parent, ovel.core.KIND_BOX, layer, left, y, w, 13.0, 0x0000008Cu32, theme.text)
+    t.set_radius(id, 6.5)
+    let words = t.add_node(id, ovel.core.KIND_TEXT, layer, left + 4.5, y + 1.0, w - 7.0, 11.0, 0u32, 0xFFFFFFF0u32)
+    t.set_text(words, s)
 }
-
-const LAKE: [u32; 5] = [0x0F766EFFu32, 0x67E8F9FFu32, 0xFEF9C3FFu32, 0x115E59FFu32, 0x042F2EFFu32]
-const DUSK: [u32; 5] = [0x7C3AEDFFu32, 0xFB923CFFu32, 0xFDE68AFFu32, 0x4C1D95FFu32, 0x1E1B4BFFu32]
-const ASHES: [u32; 5] = [0x6B7280FFu32, 0x9CA3AFFFu32, 0xD1D5DBFFu32, 0x4B5563FFu32, 0x1F2937FFu32]
 
 /// A clear node over a part that wants to know where the pointer is.
 fn Scene.cover(mut s: Scene, x: f32, y: f32, w: f32, h: f32, name: str) {
@@ -100,10 +88,10 @@ fn d_launch_bar() -> Scene {
     s.echo = s.muted("Nothing is open", 18.0, 28.0)
     // sample: launch-bar
     let bar = ovel.launch.launch_bar(mut s.h.tree, NONE, 0u16, theme, 34.0, 88.0)
-    for (name, color, icon) in [("Home", theme.accent, HOME), ("Mail", 0x2563EBFFu32, MAIL), ("Music", 0x9333EAFFu32, MUSIC), ("Charts", 0x059669FFu32, BARS), ("Notes", 0xD97706FFu32, PEN), ("Saved", 0xDB2777FFu32, HEART)] {
-        let _ = bar.add(mut s.h.tree, name, color)
-        // SVG path data, 24 wide, in lines 2 wide.
-        let _ = bar.picture(mut s.h.tree, icon, 24.0, 2.0, 0xFFFFFFFFu32)
+    for (name, icon) in [("Home", HOME), ("Mail", MAIL), ("Music", MUSIC), ("Charts", BARS), ("Notes", PEN), ("Saved", HEART)] {
+        let _ = bar.add(mut s.h.tree, name, theme.surface_alt)
+        // SVG path data, 24 wide, in lines 1.6 wide.
+        let _ = bar.picture(mut s.h.tree, icon, 24.0, 1.6, theme.text)
     }
     // end
     for i in 0..bar.tiles.len() { s.title(bar.tiles[i], bar.names[i]) }
@@ -118,26 +106,25 @@ fn d_island() -> Scene {
     s.sheet("", 8.0, 6.0, 176.0, 96.0)
     let _ = s.muted("The loom runs. A song plays.", 48.0, 58.0)
     let _ = s.muted("Press the pill to see more.", 48.0, 70.0)
+    let art = s.h.draw_list.images.add(200u32, 200u32, red_cloth(200u32, 200u32))
     // sample: island
-    let song = ovel.launch.island(mut s.h.tree, NONE, 0u16, theme, 96.0, 14.0, (96.0, 22.0), (164.0, 76.0))
-    let dot = s.h.tree.add_node(song.face, ovel.core.KIND_BOX, song.layer, 56.0, 21.0, 8.0, 8.0, theme.accent, theme.text)
-    let _ = ovel.widgets.label(mut s.h.tree, song.face, song.layer, theme, "Red thread", 70.0, 19.5)
+    let song = ovel.launch.island(mut s.h.tree, NONE, 0u16, theme, 96.0, 14.0, (96.0, 22.0), (164.0, 62.0))
+    let _ = picture(mut s.h.tree, song.face, song.layer, art, 53.0, 19.0, 12.0, 12.0, 6.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, song.face, song.layer, theme, ovel.core.FONT_STRONG, "Red thread", 71.0, 19.5)
     // What it shows open goes under `song.more`.
     // end
-    s.h.tree.set_radius(dot, 4.0)
     let (x, y) = (14.0f32, 14.0f32)
-    let art = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 10.0, y + 10.0, 34.0, 34.0, theme.accent, theme.text)
-    s.h.tree.set_radius(art, 5.0)
-    let note = s.h.tree.add_node(song.more, ovel.core.KIND_PATH, song.layer, x + 18.0, y + 18.0, 18.0, 18.0, 0u32, 0xFFFFFFFFu32)
-    let d = ovel.path.Path.new()
-    let _ = d.svg(MUSIC, 24.0, 24.0, 18.0, 18.0, 2.0)
-    s.h.tree.set_path(note, d)
-    let _ = ovel.widgets.label(mut s.h.tree, song.more, song.layer, theme, "Red thread", x + 54.0, y + 13.0)
-    let by = ovel.widgets.label(mut s.h.tree, song.more, song.layer, theme, "The Looms", x + 54.0, y + 27.0).node_id
+    let _ = picture(mut s.h.tree, song.more, song.layer, art, x + 9.0, y + 9.0, 32.0, 32.0, 5.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, song.more, song.layer, theme, ovel.core.FONT_STRONG, "Red thread", x + 50.0, y + 13.0)
+    let by = ovel.widgets.label(mut s.h.tree, song.more, song.layer, theme, "The Looms", x + 50.0, y + 25.0).node_id
     s.h.tree.set_fg(by, theme.text_muted)
-    for (wide, color) in [(144.0f32, theme.surface_alt), (62.0f32, theme.accent)] {
-        let line = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 10.0, y + 58.0, wide, 3.0, color, theme.text)
-        s.h.tree.set_radius(line, 1.5)
+    for k in 0..2u64 {
+        let bar = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 143.0 + k.to_f32() * 5.0, y + 19.0, 2.5, 12.0, theme.text, theme.text)
+        s.h.tree.set_radius(bar, 1.0)
+    }
+    for (wide, color) in [(146.0f32, theme.surface_alt), (62.0f32, theme.accent)] {
+        let line = s.h.tree.add_node(song.more, ovel.core.KIND_BOX, song.layer, x + 9.0, y + 50.0, wide, 2.0, color, theme.text)
+        s.h.tree.set_radius(line, 1.0)
     }
     s.title(song.view, "Red thread plays")
     s.alive.islands.push(song)
@@ -147,32 +134,33 @@ fn d_island() -> Scene {
 fn d_opening_card() -> Scene {
     let s = blank_at("opening-card", 240u32, 135u32, 1280.0 / 240.0)
     let theme = s.theme
-    let _ = s.label("Walks", 136.0, 18.0)
+    let _ = s.heading("Walks", 140.0, 18.0)
     for i in 0..3u64 {
-        let line = ["Over the hills", "Round the lake", "To the old mill"][i]
+        let line = ["Above the tree line", "Round the lake", "To the old mill"][i]
         let y = 36.0 + i.to_f32() * 14.0
-        let _ = s.muted(line, 136.0, y)
-        let _ = s.muted(["3 days", "4 h", "1 h"][i], 206.0, y)
+        let _ = s.muted(line, 140.0, y)
+        let _ = s.muted(["3 d", "4 h", "1 h"][i], 214.0, y)
     }
+    let view = s.h.draw_list.images.add(736u32, 304u32, develop(columns(COLD, 736u32, 304u32), 736u32, false))
     // sample: opening-card
-    let walk = ovel.launch.opening_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 14.0, 108.0, 106.0)
-    hills(mut s.h.tree, walk.card, 0u16, 18.0, 20.0, 96.0, 58.0, LAKE)
-    let _ = ovel.widgets.label(mut s.h.tree, walk.card, 0u16, theme, "Over the hills", 20.0, 86.0)
-    let days = ovel.widgets.label(mut s.h.tree, walk.card, 0u16, theme, "Three days", 20.0, 99.0).node_id
+    let walk = ovel.launch.opening_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 14.0, 114.0, 106.0)
+    let _ = picture(mut s.h.tree, walk.card, 0u16, view, 17.0, 19.0, 104.0, 64.0, 4.5)
+    let _ = ovel.widgets.label_in(mut s.h.tree, walk.card, 0u16, theme, ovel.core.FONT_STRONG, "Above the tree line", 21.0, 89.0)
+    let days = ovel.widgets.label(mut s.h.tree, walk.card, 0u16, theme, "Three days on foot", 21.0, 101.0).node_id
     // Once the rest of the window is there: the page, in a window of 240 x 135.
-    walk.lay_page(mut s.h.tree, 0u16, theme, 240.0, 135.0, 200.0, 118.0)
+    walk.lay_page(mut s.h.tree, 0u16, theme, 240.0, 135.0, 200.0, 123.0)
     // end
     s.h.tree.set_fg(days, theme.text_muted)
     let k = walk.page.to_u64()
     let (x, y, own, page) = (s.h.tree.x[k], s.h.tree.y[k], walk.layer, walk.page)
-    hills(mut s.h.tree, page, own, x + 8.0, y + 8.0, 184.0, 58.0, LAKE)
-    let _ = ovel.widgets.label(mut s.h.tree, page, own, theme, "Over the hills", x + 10.0, y + 70.0)
+    let _ = picture(mut s.h.tree, page, own, view, x + 6.0, y + 6.0, 188.0, 64.0, 4.5)
+    let _ = ovel.widgets.label_in(mut s.h.tree, page, own, theme, ovel.core.FONT_TITLE, "Above the tree line", x + 12.0, y + 75.0)
     let words = "The path climbs behind the mill for an hour. From the first ridge you see the lake, from the second the sea."
-    let text = ovel.widgets.text_block(mut s.h.tree, page, own, theme, words, 182.0, 36.0).node_id
-    s.h.tree.move_to(text, x + 6.0, y + 82.0)
+    let text = ovel.widgets.text_block(mut s.h.tree, page, own, theme, words, 180.0, 26.0).node_id
+    s.h.tree.move_to(text, x + 12.0, y + 93.0)
     s.h.tree.set_bg(text, 0u32)
     s.h.tree.set_fg(text, theme.text_muted)
-    s.title(walk.card, "Over the hills")
+    s.title(walk.card, "Above the tree line")
     s.title(walk.shade, "Close the page")
     s.title(walk.panel, words)
     s.click_all([walk.shade, walk.panel])
@@ -214,7 +202,7 @@ fn d_busy_card() -> Scene {
     let theme = s.theme
     // sample: busy-card
     let card = ovel.work.busy_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 8.0, 168.0, 68.0)
-    let _ = ovel.widgets.label(mut s.h.tree, card.node, 0u16, theme, "Why is the frame so short?", 22.0, 15.0)
+    let _ = ovel.widgets.label_in(mut s.h.tree, card.node, 0u16, theme, ovel.core.FONT_STRONG, "Why is the frame so short?", 22.0, 15.0)
     // While the answer is written: card.set(true). Then card.set(false).
     // end
     for i in 0..3u64 {
@@ -235,7 +223,7 @@ fn d_drum() -> Scene {
     let theme = s.theme
     let hours: Vec<str> = []
     for i in 0..36u64 { hours.push("${if i < 8u64 { "0" } else { "" }}${6u64 + i / 2u64}:${if i % 2u64 == 0u64 { "00" } else { "30" }}") }
-    let _ = s.label("The loom starts", 112.0, 30.0)
+    let _ = s.heading("The loom starts", 112.0, 30.0)
     s.echo = s.muted("at 07:30", 112.0, 44.0)
     // sample: drum
     let start = ovel.reel.wheel_picker(mut s.h.tree, NONE, 0u16, theme, hours, 16.0, 7.0, 3u64)
@@ -248,7 +236,7 @@ fn d_drum() -> Scene {
 fn d_endless_row() -> Scene {
     let s = blank_at("endless-row", 240u32, 135u32, 1280.0 / 240.0)
     let theme = s.theme
-    let _ = s.label("What is new", 16.0, 16.0)
+    let _ = s.heading("What is new", 16.0, 16.0)
     let _ = s.muted("They stand while the pointer is on them.", 16.0, 30.0)
     // sample: endless-row
     let news = ["Icons stay sharp", "Now on Linux", "Idle costs nothing", "Written in Blood", "One tree, every frame"]
@@ -260,8 +248,10 @@ fn d_endless_row() -> Scene {
     for row in [to_left.clone(), to_right.clone()] {
         for i in 0..news.len() {
             let k = row.items[i].to_u64()
-            s.h.tree.set_bg(row.items[i], theme.surface)
+            s.h.tree.set_bg(row.items[i], theme.border)
             s.h.tree.set_radius(row.items[i], 9.0)
+            let fill = s.h.tree.add_node(row.items[i], ovel.core.KIND_BOX, row.layers[i], s.h.tree.x[k] + 0.5, s.h.tree.y[k] + 0.5, s.h.tree.w[k] - 1.0, 17.0, theme.surface, theme.text)
+            s.h.tree.set_radius(fill, 8.5)
             let _ = ovel.widgets.label(mut s.h.tree, row.items[i], row.layers[i], theme, news[i], s.h.tree.x[k] + 9.0, s.h.tree.y[k] + 3.5)
         }
         row.cover(mut s.h.tree, theme.bg)
@@ -276,13 +266,60 @@ fn d_endless_row() -> Scene {
     s
 }
 
+fn d_backdrop() -> Scene {
+    let s = blank_at("backdrop", 240u32, 135u32, 1280.0 / 240.0)
+    let theme = s.theme
+    // sample: backdrop
+    let sky = ovel.backdrop.backdrop(mut s.h.tree, NONE, 0u16, ovel.backdrop.SATIN, 12.0, 8.0, 216.0, 119.0)
+    s.h.tree.set_radius(sky.node, 8.0)
+    // Other colors, from the folds to the light.
+    let look = ovel.backdrop.look(ovel.backdrop.SATIN)
+    look.colors = [0x14060AFFu32, 0x7A1622FFu32, 0xE5243BFFu32, 0xFFD9D2FFu32]
+    look.strength = 0.7
+    look.detail = 0.6
+    sky.set_look(look)
+    // Each frame, and nothing is made while it is out of view:
+    let _ = sky.tick(mut s.h.tree, mut s.h.draw_list.images, 0.016)
+    // end
+    s.alive.skies.push(sky)
+    for kind in 1u8..ovel.backdrop.KINDS {
+        let b = ovel.backdrop.backdrop(mut s.h.tree, NONE, 0u16, kind, 12.0, 8.0, 216.0, 119.0)
+        s.h.tree.set_radius(b.node, 8.0)
+        s.h.tree.set_visible(b.node, false)
+        s.alive.skies.push(b)
+    }
+    s.alive.sky_name = ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_TITLE, "Satin", 24.0, 101.0).node_id
+    s.h.tree.set_fg(s.alive.sky_name, 0xFFFFFFFFu32)
+    let _ = s.h.tree.set_rect(s.alive.sky_name, 24.0, 101.0, 120.0, 14.0)
+    for i in 0..2u64 {
+        let b = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 178.0 + i.to_f32() * 22.0, 101.0, 17.0, 17.0, 0x0000008Cu32, 0xFFFFFFFFu32)
+        s.h.tree.set_radius(b, 8.5)
+        s.h.tree.set_focusable(b, true)
+        let mark = s.h.tree.add_node(b, ovel.core.KIND_PATH, 0u16, 181.5 + i.to_f32() * 22.0, 104.5, 10.0, 10.0, 0u32, 0xFFFFFFFFu32)
+        let d = ovel.path.Path.new()
+        let _ = d.svg(if i == 0u64 { "M15 5l-7 7 7 7" } else { "M9 5l7 7-7 7" }, 24.0, 24.0, 10.0, 10.0, 2.0)
+        s.h.tree.set_path(mark, d)
+        s.title(b, if i == 0u64 { "The one before" } else { "The next one" })
+        s.alive.turns.push(b)
+    }
+    s.click_all(s.alive.turns)
+    s.cover(12.0, 8.0, 216.0, 88.0, "A background that moves")
+    s.moving = true
+    s
+}
+
 fn d_before_after() -> Scene {
     let s = blank_at("before-after", 240u32, 135u32, 1280.0 / 240.0)
     let theme = s.theme
+    let light = mountains(MORNING, 576u32, 318u32)
+    let done = s.h.draw_list.images.add(576u32, 318u32, develop(light, 576u32, false))
+    let raw = s.h.draw_list.images.add(576u32, 318u32, develop(light, 576u32, true))
     // sample: before-after
     let photo = ovel.reel.before_after(mut s.h.tree, NONE, 0u16, theme, 12.0, 8.0, 216.0, 119.0, 0.5)
-    hills(mut s.h.tree, photo.after, 0u16, 12.0, 8.0, 216.0, 119.0, DUSK)
-    hills(mut s.h.tree, photo.before, photo.before_layer, 12.0, 8.0, 216.0, 119.0, ASHES)
+    let _ = picture(mut s.h.tree, photo.after, 0u16, done, 12.0, 8.0, 216.0, 119.0, 8.0)
+    tag(mut s.h.tree, photo.after, 0u16, theme, "After", 222.0, 108.0, true)
+    let _ = picture(mut s.h.tree, photo.before, photo.before_layer, raw, 12.0, 8.0, 216.0, 119.0, 8.0)
+    tag(mut s.h.tree, photo.before, photo.before_layer, theme, "Before", 18.0, 108.0, false)
     photo.cover(mut s.h.tree)
     // end
     s.title(photo.node, "Before and after: drag the line")
@@ -324,13 +361,13 @@ fn d_dashboard() -> Scene {
     let d = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 94.0, 92.0, 78.0).body
     let levels = ovel.dashboard.levels(mut s.h.tree, d, 0u16, theme, [ovel.icons.MOON, ovel.icons.SUN], [0.3, 0.7], 22.0, 101.0, 24.0, 64.0, 16.0)
     // end
-    let _ = s.label("Disk", 64.0, 22.0)
+    let _ = s.heading("Disk", 64.0, 22.0)
     s.echo = s.muted("full", 64.0, 34.0)
     let clean = s.button("Clean", 58.0, 62.0)
-    let _ = s.muted("Heat", 114.0, 14.0)
+    let _ = s.heading("Heat", 114.0, 14.0)
     let _ = s.muted("Turn the dial,", 120.0, 128.0)
     let _ = s.muted("or use the arrows.", 114.0, 140.0)
-    let _ = s.muted("Readers", 220.0, 14.0)
+    let _ = s.heading("Readers", 220.0, 14.0)
     s.click_all(period.segs)
     s.title(heat.area, "Heat, 16 to 28 degrees")
     s.title(levels.tracks[0u64], "Night light")
@@ -355,6 +392,7 @@ fn Scene.alive_click(mut s: Scene, n: u32) {
         s.say("All 40 m are woven")
         s.moving = true
     }
+    for i in 0..s.alive.turns.len() { if n == s.alive.turns[i] { s.turn_sky(if i == 0u64 { s.alive.skies.len() - 1u64 } else { 1u64 }) } }
     for i in 0..s.alive.boards.len() {
         if n == s.alive.boards[i].clean {
             s.alive.boards[i].disk.set(if s.alive.boards[i].disk.value() > 0.5 { 0.21 } else { 0.86 })
@@ -362,6 +400,19 @@ fn Scene.alive_click(mut s: Scene, n: u32) {
         }
         if s.alive.boards[i].period.on_click(mut s.h.tree, n) { s.show_readers(i) }
     }
+}
+
+/// Show the background `by` places on.
+fn Scene.turn_sky(mut s: Scene, by: u64) {
+    let was = s.alive.sky
+    let k = (was + by) % s.alive.skies.len()
+    s.h.tree.set_visible(s.alive.skies[was].node, false)
+    s.h.tree.set_visible(s.alive.skies[k].node, true)
+    s.alive.sky = k
+    let name = ovel.backdrop.name(k.to_u8())
+    s.h.tree.set_text(s.alive.sky_name, name)
+    s.title(s.alive.area, "${name}, a background that moves")
+    s.moving = true
 }
 
 fn Scene.opened(mut s: Scene, k: u64) {
@@ -461,6 +512,7 @@ fn Scene.alive_hover(mut s: Scene, n: u32) {
 
 /// The pointer is at (`x`, `y`), or far away.
 fn Scene.alive_point(mut s: Scene, x: f32, y: f32) {
+    if s.alive.sky < s.alive.skies.len() { s.alive.skies[s.alive.sky].on_move(s.h.tree, x, y) }
     for i in 0..s.alive.bars.len() {
         s.alive.bars[i].on_move(s.h.tree, x, y)
         if !s.alive.bars[i].hovered { continue }
@@ -473,7 +525,7 @@ fn Scene.alive_point(mut s: Scene, x: f32, y: f32) {
     }
 }
 
-fn Scene.follows_pointer(s: Scene) -> bool { !s.alive.bars.is_empty() }
+fn Scene.follows_pointer(s: Scene) -> bool { !s.alive.bars.is_empty() || !s.alive.skies.is_empty() }
 
 /// A press on `n`, at the place where the pointer took hold.
 fn Scene.alive_press(mut s: Scene, n: u32) {
@@ -554,6 +606,7 @@ fn Scene.alive_tick(mut s: Scene, dt: f32) -> bool {
         if s.alive.drums[i].chosen != was { s.say_hour() }
     }
     for i in 0..s.alive.reels.len() { if s.alive.reels[i].tick(mut s.h.tree, dt) { moves = true } }
+    if s.alive.sky < s.alive.skies.len() && s.alive.skies[s.alive.sky].tick(mut s.h.tree, mut s.h.draw_list.images, dt) { moves = true }
     for i in 0..s.alive.papers.len() { if s.alive.papers[i].tick(mut s.h.tree, dt) { moves = true } }
     for i in 0..s.alive.boards.len() {
         if s.alive.boards[i].disk.tick(mut s.h.tree, dt) { moves = true }

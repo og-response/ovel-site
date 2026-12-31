@@ -269,7 +269,7 @@ test "cards turn by a drag, an arrow and a press where a card is seen" {
     s.release(view)
     s.click(view)
     assert s.decks[0u64].chosen == 4u64
-    assert s.h.tree.text_str(s.echo) == "Honey, card 5 of 7"
+    assert s.h.tree.text_str(s.echo) == "Copper, card 5 of 7"
     settle(mut s)
     // The card in front stays there when it is pressed.
     s.press_plane(view, 0.5, 0.5)

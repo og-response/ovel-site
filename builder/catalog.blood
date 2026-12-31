@@ -11,11 +11,11 @@ pub fn index(c: Ctx) -> str {
     let about = "${c.demos.len()} Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
     web.page(head(c, "Components: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
-        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>each picture shows the part in use, drawn by ovel when the site was built. open a page to press it, type in it or drag it yourself.</p><nav class='jump' aria-label='Groups'>"
-        for g in GROUPS { body = "${body}<a href='#${g.lower()}'>${g.lower()} <b>${count_in(c, g)}</b></a>" }
+        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>Components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>Each picture shows the part in use, drawn by Ovel when the site was built. Open a page to press it, type in it or drag it yourself.</p><nav class='jump' aria-label='Groups'>"
+        for g in GROUPS { body = "${body}<a href='#${g.lower()}'>${g} <b>${count_in(c, g)}</b></a>" }
         body = "${body}</nav>${stop_films()}</header>"
         for g in GROUPS {
-            body = "${body}<section class='group' id='${g.lower()}'><h2>${g.lower()}</h2><div class='cards'>"
+            body = "${body}<section class='group' id='${g.lower()}'><h2>${g}</h2><div class='cards'>"
             for i in 0..c.demos.len() {
                 let d = c.demos[i]
                 if d.group != g { continue }
@@ -31,11 +31,11 @@ pub fn index(c: Ctx) -> str {
 fn side(c: Ctx, at: str) -> str {
     let out = "<nav class='side-nav' aria-label='Components'>"
     for g in GROUPS {
-        out = "${out}<p>${g.lower()}</p><ul>"
+        out = "${out}<p>${g}</p><ul>"
         for d in c.demos {
             if d.group != g { continue }
             let cur = if d.slug == at { " aria-current='page'" } else { "" }
-            out = "${out}<li><a href='${c.url("/components/${d.slug}/")}'${cur}>${d.slug}</a></li>"
+            out = "${out}<li><a href='${c.url("/components/${d.slug}/")}'${cur}>${esc(d.title)}</a></li>"
         }
         out = "${out}</ul>"
     }
@@ -51,17 +51,17 @@ pub fn component(c: Ctx, i: u64) -> str {
     let about = "${d.title}: ${d.blurb} A live Ovel scene in WebAssembly, with the Blood code that builds it."
     web.page(head(c, "${d.title}: Ovel components", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
-        v.html(web.Html.trusted("<div class='doc'>${side(c, d.slug)}<main class='article'><p class='kicker'><a href='${c.url("/components/")}'>components</a> / ${d.group.lower()}</p><h1>${esc(d.title.lower())}</h1><p class='lead'>${esc(d.blurb)}</p>"))
+        v.html(web.Html.trusted("<div class='doc'>${side(c, d.slug)}<main class='article'><p class='kicker'><a href='${c.url("/components/")}'>Components</a> / ${d.group}</p><h1>${esc(d.title)}</h1><p class='lead'>${esc(d.blurb)}</p>"))
         live(mut v, c, d.slug)
-        v.html(web.Html.trusted("<p class='cap'>live: ovel draws this in your browser. the drawn pointer shows how it works; take over with your own, or press, type and tab in it.</p>"))
+        v.html(web.Html.trusted("<p class='cap'>Live: Ovel draws this in your browser. The drawn pointer shows how it works; take over with your own, or press, type and tab in it.</p>"))
         if !code.is_empty() {
-            v.html(web.Html.trusted("<h2>code</h2>${code_block(code)}"))
+            v.html(web.Html.trusted("<h2>Code</h2>${code_block(code)}"))
         }
         if d.slug == "text" {
-            v.html(web.Html.trusted("<h2>characters the font lacks</h2><p>inter has no japanese, so in the scene above noto sans jp draws it. give a font fallback fonts, and they are tried in order for each character it lacks. measuring, wrapping, the caret and drawing all use the same choice, and the line height stays the font's own. <code>.ttc</code> collections work too.</p>${code_block(sample(c.src, "fallback"))}<p>ovel does not look for the fonts of the system: the app picks the files. a font of color emoji keeps them as pictures, which ovel does not draw, so they come from the next fallback, or as the font's box for a missing character.</p>"))
+            v.html(web.Html.trusted("<h2>Characters the font lacks</h2><p>Inter has no Japanese, so in the scene above Noto Sans JP draws it. Give a font fallback fonts, and they are tried in order for each character it lacks. Measuring, wrapping, the caret and drawing all use the same choice, and the line height stays the font's own. <code>.ttc</code> collections work too.</p>${code_block(sample(c.src, "fallback"))}<p>Ovel does not look for the fonts of the system: the app picks the files. A font of color emoji keeps them as pictures, which Ovel does not draw, so they come from the next fallback, or as the font's box for a missing character.</p>"))
         }
-        v.html(web.Html.trusted("<h2>under the hood</h2><ul class='facts'><li><b>retained</b> the scene is built once; a press changes a few nodes and the next frame rewrites only their runs.</li><li><b>pixels</b> the page copies only the rects ovel repainted into the canvas.</li><li><b>access</b> a real button, field or slider lies over each part a press reaches, so the keyboard, touch and screen readers work.</li></ul>"))
-        v.html(web.Html.trusted("<nav class='pn' aria-label='More components'><a href='${c.url("/components/${prev.slug}/")}'>&larr; ${esc(prev.title.lower())}</a><a href='${c.url("/components/${next.slug}/")}'>${esc(next.title.lower())} &rarr;</a></nav></main></div>"))
+        v.html(web.Html.trusted("<h2>Under the hood</h2><ul class='facts'><li><b>Retained</b> the scene is built once; a press changes a few nodes and the next frame rewrites only their runs.</li><li><b>Pixels</b> the page copies only the rects Ovel repainted into the canvas.</li><li><b>Access</b> a real button, field or slider lies over each part a press reaches, so the keyboard, touch and screen readers work.</li></ul>"))
+        v.html(web.Html.trusted("<nav class='pn' aria-label='More components'><a href='${c.url("/components/${prev.slug}/")}'>&larr; ${esc(prev.title)}</a><a href='${c.url("/components/${next.slug}/")}'>${esc(next.title)} &rarr;</a></nav></main></div>"))
         v.html(web.Html.trusted(foot(c)))
     }
 }

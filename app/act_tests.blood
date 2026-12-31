@@ -113,3 +113,15 @@ test "a press on a page of the grid chooses it" {
     // Only the cells that are there keep a picture.
     assert s.pics.len() <= s.grids[0u64].cells.len()
 }
+
+test "the buttons of the moving background go through all twelve and round" {
+    let s = make("backdrop")
+    std.test.assert_eq("first", s.h.tree.text_str(s.alive.sky_name), "Satin")
+    s.click(s.alive.turns[0u64])
+    std.test.assert_eq("the last", s.h.tree.text_str(s.alive.sky_name), "Mosaic")
+    s.click(s.alive.turns[1u64])
+    s.click(s.alive.turns[1u64])
+    std.test.assert_eq("the second", s.h.tree.text_str(s.alive.sky_name), "Borealis")
+    let _ = s.tick(0.05)
+    assert s.h.tree.shown(s.alive.skies[1u64].node) && !s.h.tree.shown(s.alive.skies[0u64].node)
+}

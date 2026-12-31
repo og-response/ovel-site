@@ -58,7 +58,7 @@
       // The scene answers once its module has loaded.
       if (want && box.querySelector(".stage")?.dataset.hand !== "on") timer = setTimeout(sync, 300);
       else button.hidden = false;
-      button.textContent = mode === "auto" || mode === "guest" ? "stop the show" : "show how it works";
+      button.textContent = mode === "auto" || mode === "guest" ? "Stop the show" : "Show how it works";
     };
     const go = (to) => { if (mode !== to) { mode = to; sync(); } };
     const on = (type, f) => box.addEventListener(type, (e) => { if (e.target.closest(".stage")) f(e); }, true);
@@ -96,7 +96,7 @@
       await film.decode().catch(() => {});
       if (run() && film.naturalWidth) img.src = img.dataset.film;
     };
-    const name = () => { button.textContent = play ? "stop the pictures" : "play the pictures"; };
+    const name = () => { button.textContent = play ? "Stop the pictures" : "Play the pictures"; };
     button.addEventListener("click", () => { play = !play; name(); list.forEach(show); });
     button.hidden = false;
     name();

@@ -7,6 +7,11 @@ namespace ovel_site
 /// Frames a second, and for cards in depth, where every pixel moves.
 const FPS: u32 = 20u32
 const DEPTH_FPS: u32 = 14u32
+/// The scenes with photographs that move: at fewer frames their films are
+/// not many times larger than the others.
+const PHOTOS: [str; 2] = ["carousel", "opening-card"]
+/// A new picture in each frame is no small film: the lists show the still.
+const TOO_MUCH: str = "backdrop"
 /// No script is this long: one that never ends stops the build.
 const MOST_S: f32 = 14.0
 /// The mark of a pixel that stays as it was.
@@ -57,12 +62,13 @@ fn shrink(s: ovel_app.Scene, p: ovel_app.Player, r: ovel.render.Clip, f: i32, mu
 
 /// The film of the scene called `name`, or none when that has no script.
 pub fn film(name: str) -> Option<Film> {
+    if name == TOO_MUCH { return .None }
     let s = ovel_app.make(name)
     let players = ovel_app.player(name, s.width().to_f32(), s.height().to_f32())
     if players.is_empty() { return .None }
     let .Ok(p) = try { players.pop()? } else { return .None }
     let deep = s.h.tree.zoom == ovel_app.DEPTH_ZOOM
-    let fps = if deep { DEPTH_FPS } else { FPS }
+    let fps = if deep || name == PHOTOS[0u64] || name == PHOTOS[1u64] { DEPTH_FPS } else { FPS }
     let (w, h) = (2u32 * ovel_app.SCENE_W, 2u32 * ovel_app.SCENE_H)
     let f = (s.pixels_w() / w).to_i32()
     let small = Vec.filled<u32>((w * h).to_u64(), 0u32)

@@ -1,4 +1,4 @@
-"""Write app/inter.blood, app/mono.blood and app/noto.blood: the letters of Inter,
+"""Write app/inter.blood, strong.blood, mono.blood and noto.blood: the letters of Inter,
 JetBrains Mono and Noto Sans JP that the scenes use, as tables of numbers.
 
 Needs fontTools. Run it from the repository root: python fonts/embed.py
@@ -63,3 +63,5 @@ embed("fonts/JetBrainsMonoNL-Regular.ttf", CODE_LETTERS, "mono", """/// JetBrain
 embed("fonts/NotoSansJP-Regular-scene.ttf", None, "noto", """/// Noto Sans JP Regular, cut to the characters of the text scene by
 /// fonts/japanese.py and fonts/embed.py. Under the SIL Open Font License, see
 /// fonts/NotoSansJP-OFL.txt.""")
+embed("fonts/Inter-SemiBold.ttf", LETTERS, "strong", """/// Inter SemiBold, for the headings and buttons of the scenes, cut by
+/// fonts/embed.py. Under the SIL Open Font License, see fonts/Inter-OFL.txt.""")

@@ -248,6 +248,16 @@ fn face_at(zoom: f32) -> ovel.font.Font {
     }
 }
 
+/// The first line of a page, in units.
+const TITLE_SIZE: f32 = 10.0
+
+/// Headings and buttons in Inter SemiBold.
+fn headings(mut t: ovel.core.Tree, zoom: f32) {
+    let .Some(lead) = ovel.font.Font.from_ttf(strong(), TEXT_SIZE * zoom) else { return }
+    let .Some(title) = ovel.font.Font.from_ttf(strong(), TITLE_SIZE * zoom) else { return }
+    t.set_heading_fonts(lead, title)
+}
+
 /// The font of code in the scenes: 12 CSS pixels on the page.
 const CODE_SIZE: f32 = 6.0
 
@@ -270,6 +280,7 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
     let host = ovel.host.HeadlessHost.with_capacity(spec, 256u64)
     host.tree.set_zoom(zoom)
     host.tree.set_fonts(face_at(zoom), ovel.font.Font.bitmap())
+    headings(mut host.tree, zoom)
     Scene {
         name: name.clone()
         h: move host
@@ -657,7 +668,7 @@ const SHEET_H: u32 = 88u32
 
 /// The picture of a page: a title, and lines of words with here and there a drawing.
 fn sheet(page: u64) -> Vec<u32> {
-    let paper = [0xF4F1EAFFu32, 0xFBE4D5FFu32, 0xDDEBF7FFu32, 0xE2F0D9FFu32][page * 7u64 % 4u64]
+    let paper = [0xF5F4F1FFu32, 0xEFEBE3FFu32, 0xF5F4F1FFu32, 0xE6E6E4FFu32][page * 7u64 % 4u64]
     let px = Vec.filled<u32>(SHEET_W.to_u64() * SHEET_H.to_u64(), paper)
     let y: u32 = 7u32
     let line: u64 = 0u64
@@ -666,7 +677,7 @@ fn sheet(page: u64) -> Vec<u32> {
         let big = line == drawing && page % 3u64 != 0u64 && y + 26u32 < SHEET_H
         let tall = if line == 0u64 { 4u32 } else if big { 22u32 } else { 2u32 }
         let long = if line == 0u64 { 34u32 } else if (line + page) % 6u64 == 5u64 { 27u32 } else { 52u32 }
-        let ink = if line == 0u64 { 0x303038FFu32 } else if big { [0xE5243BFFu32, 0x2563EBFFu32, 0x059669FFu32, 0xD97706FFu32][page % 4u64] } else { 0x9A9AA4FFu32 }
+        let ink = if line == 0u64 { 0x303038FFu32 } else if big { [0xB02A33FFu32, 0x2F536EFFu32, 0x2B2E38FFu32, 0xB8AB97FFu32][page % 4u64] } else { 0x9A9AA4FFu32 }
         for dy in 0u32..tall { for x in 7u32..7u32 + long { px[((y + dy) * SHEET_W + x).to_u64()] = ink } }
         y = y + tall + 3u32
         line = line + 1u64
