@@ -265,3 +265,15 @@ test "a search in the settings shows what fits of all pages" {
     let _ = s.key(ovel.input.KEY_ESCAPE, 0u8)
     assert s.h.tree.shown(s.switches[0u64].track)
 }
+
+test "an answer in Markdown comes in again, keeps its end in view, and then one can scroll up" {
+    let s = make("markdown")
+    let all = s.alive.talk.papers[0u64].blocks().len()
+    s.click(s.alive.talk.again)
+    run_for(mut s, 2.0)
+    assert s.alive.talk.papers[0u64].blocks().len() < all
+    run_for(mut s, 8.0)
+    std.test.assert_eq("blocks", s.alive.talk.papers[0u64].blocks().len(), all)
+    let end = s.scrolls[0u64].scroll
+    assert end > 0.0 && s.wheel(s.scrolls[0u64].view, 0.0, -40.0) && s.scrolls[0u64].scroll < end
+}

@@ -94,6 +94,7 @@ pub fn demos() -> Vec<Demo> {
         demo("lens-text", "Lens text", "Display", "Letters that grow under the pointer, as if it held a lens."),
         demo("reveal-text", "Reveal text", "Display", "A title whose letters come in one after another."),
         demo("stream-text", "Answer text", "Display", "The answer of a model as it comes: each new word fades in softly. It is one node, however long it gets."),
+        demo("markdown", "Markdown", "Display", "An answer with headings, lists, tables and code in colors. As it streams in, only its last block is laid out again."),
         demo("shimmer", "Shimmer text", "Display", "A light that runs over a line while something goes on."),
         demo("decode-text", "Decode text", "Display", "A line whose letters run through others until each is found."),
         demo("morph-text", "Morph text", "Display", "A line that turns into another. The letters that both have glide to their new places."),
@@ -233,6 +234,7 @@ fn build(slug: str) -> Scene {
     if slug == "loading-screen" { return d_loading_screen() }
     if slug == "prompt-box" { return d_prompt_box() }
     if slug == "thinking-steps" { return d_thinking_steps() }
+    if slug == "markdown" { return d_markdown() }
     if slug == "stream-text" { return d_stream_text() }
     if slug == "voice-ball" { return d_voice_ball() }
     if slug == "shimmer" { return d_shimmer() }
