@@ -22,6 +22,8 @@ pub struct Ctx {
     /// `test` blocks in the pinned Ovel and in this site, counted at build time.
     pub ovel_tests: u64
     pub site_tests: u64
+    /// The island's WebAssembly module, in KB, measured at build time.
+    pub wasm_kb: u64
 }
 
 /// The address of a page of this site, from its path below the root.

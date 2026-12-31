@@ -121,7 +121,7 @@ pub fn compare(c: Ctx, readme: str) -> str {
 pub fn guide(c: Ctx, readme: str) -> str {
     let about = "What each part of Ovel does, how to build it, run its tests and build this site."
     let body = md.to_html(guide_text(readme))
-    let site = "<h2>build this site</h2><p>the site has <a href='${SITE_REPO}'>its own repository</a>. it is a blood program in <code>builder</code>; the live scenes are the blood-web island in <code>app</code>. <code>build.sh</code> builds the island to webassembly, fetches the blood-web runtime files and the ovel readme at the revs it pins, and runs the builder, which writes <code>dist</code>.</p>"
+    let site = "<h2>build this site</h2><p>the site has <a href='${SITE_REPO}'>its own repository</a>. it is a blood program in <code>builder</code>; the live scenes are the blood-web island in <code>app</code>. <code>build.sh</code> builds the island to webassembly, fetches the blood-web runtime files and ovel at the revs it pins (ovel's readme gives the compare and guide pages, and the home page counts its tests), and runs the builder, which writes <code>dist</code>.</p>"
     web.page(head(c, "Guide: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/guide/")))
         v.html(web.Html.trusted("<main class='wide prose'><header class='pagehead'><p class='kicker'>guide</p><h1>how ovel works</h1></header>${site}${body}</main>"))

@@ -406,10 +406,10 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
     for i in 0..s.radios.len() { if s.radios[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
     for i in 0..s.tabs.len() { if s.tabs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
     for i in 0..s.sliders.len() { if s.sliders[i].on_key(mut s.h.tree, f, key) { done = true } }
-    for i in 0..s.inputs.len() {
-        let r = s.inputs[i].on_key(mut s.h.tree, f, key, mods)
-        if no_clipboard(mut s.inputs[i], mut s.h.tree, r) { done = true }
-    }
+    // The page's fields are the browser's own inputs, which copy, cut and
+    // paste by themselves, and the page sends no modifiers here: a reply
+    // that asks for the clipboard only counts as taken.
+    for i in 0..s.inputs.len() { if s.inputs[i].on_key(mut s.h.tree, f, key, mods).took() { done = true } }
     for i in 0..s.icon_buttons.len() { if s.icon_buttons[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.segs.len() { if s.segs[i].on_key(mut s.h.tree, mut s.h.input, key) { done = true } }
     for i in 0..s.numbers.len() { if s.numbers[i].on_key(mut s.h.tree, f, key) { done = true } }
@@ -427,17 +427,14 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
             done = true
         }
     }
-    for i in 0..s.combos.len() {
-        let r = s.combos[i].on_key(mut s.h.tree, f, key, mods)
-        if no_clipboard(mut s.combos[i].input, mut s.h.tree, r) { done = true }
-    }
+    for i in 0..s.combos.len() { if s.combos[i].on_key(mut s.h.tree, f, key, mods).took() { done = true } }
     for i in 0..s.palettes.len() {
         match s.palettes[i].on_key(mut s.h.tree, f, key, mods) {
             .Run(k) => {
                 s.say("Ran ${s.palettes[i].commands[k]}")
                 done = true
             }
-            .Field(r) => { if no_clipboard(mut s.palettes[i].input, mut s.h.tree, r) { done = true } }
+            .Field(r) => { if r.took() { done = true } }
         }
     }
     for i in 0..s.calendars.len() {
@@ -522,13 +519,6 @@ fn Scene.key_to(mut s: Scene, n: u32, key: u32) -> bool {
         if s.palettes[i].field() == n { return s.palettes[i].on_key(mut s.h.tree, n, key, 0u8) != .Field(ovel.controls.KeyReply.Ignored) }
     }
     false
-}
-
-/// The page has no clipboard: a copy or a paste does nothing, and a cut is
-/// undone, so its text stays in the field.
-fn no_clipboard(mut ti: ovel.controls.TextInput, mut t: ovel.core.Tree, r: ovel.controls.KeyReply) -> bool {
-    if r is .Cut(_) { let _ = ti.undo(mut t) }
-    r.took()
 }
 
 fn Scene.type_to(mut s: Scene, n: u32, text: str) -> bool {
