@@ -68,7 +68,7 @@ pub fn demos() -> Vec<Demo> {
         demo("chip", "Chip", "Display", "A tag that you can remove with its cross or the Delete key."),
         demo("divider", "Divider", "Display", "A thin line between groups."),
         demo("empty-state", "Empty state", "Display", "What a view shows when it has nothing yet, and what to do."),
-        demo("icons", "Icons", "Display", "42 pixel icons in the font. Any label can hold them."),
+        demo("icons", "Icons", "Display", "42 icons with smooth edges. They are part of the font, so any label can hold them, or stand alone at any size."),
         demo("meter", "Meter", "Display", "A level in cells that turn amber and red when it runs low."),
         demo("progress", "Progress", "Display", "How much of a task is done."),
         demo("skeleton", "Skeleton", "Display", "Grey blocks with a shimmer while content loads."),
@@ -879,7 +879,7 @@ fn d_icons() -> Scene {
     }
     // sample: icons
     let bell = ovel.display.icon(mut s.h.tree, NONE, 0u16, ovel.icons.BELL, 12.0, 86.0, theme.accent)
-    let big = ovel.display.big_glyph(mut s.h.tree, NONE, 0u16, ovel.icons.HEART, 156.0, 78.0, 3.0, theme.danger)
+    let big = ovel.display.smooth_icon(mut s.h.tree, NONE, 0u16, ovel.icons.HEART, 156.0, 78.0, 21.0, theme.danger)
     // end
     let _ = bell
     let _ = big

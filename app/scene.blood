@@ -721,7 +721,7 @@ pub fn Scene.show_orders(mut s: Scene) {
 fn Scene.write(mut s: Scene, n: u32, text: str) {
     s.h.tree.set_text(n, text)
     let k = n.to_u64()
-    let w = ovel.widgets.text_width(s.h.tree, text)
+    let w = ovel.widgets.face_width(s.h.tree, s.h.tree.font_of(k), text)
     let _ = s.h.tree.set_rect(n, s.h.tree.x[k], s.h.tree.y[k], w, s.h.tree.h[k])
 }
 
@@ -1794,6 +1794,8 @@ pub fn label_of(s: Scene, n: u32) -> str {
         if i == tv.count() { continue }
         return if contains(tv.chevrons, n) { "${if tv.open[i] { "Fold" } else { "Open" }} ${tv.names[i]}" } else { tv.names[i].clone() }
     }
+    // The check mark in a box is not what the box is called.
+    for c in s.checks { if c.box_id == n { return readable(t.text_str(c.label)) } }
     if t.has_text(n) { return readable(t.text_str(n)) }
     let p = t.parents[n.to_u64()]
     let k = n.to_u64() + 1u64

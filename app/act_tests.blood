@@ -20,7 +20,7 @@ test "every script finds its parts, changes the picture and ends" {
         if !painted { bad = "${bad}${d.slug} does not change; " }
         if going { bad = "${bad}${d.slug} does not end; " }
     }
-    std.test.assert_eq("scripts", bad, "")
+    assert bad == ""
 }
 
 test "only the parts that stand still have no script" {
