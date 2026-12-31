@@ -8,6 +8,6 @@ Package {
     ffi: Ffi { symbols: ["bw_call"] }
     deps: [
         Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web" } }
-        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "4d948605f543afe48071b4f07a91e906bf6898c0" } }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "27e185b9c9631905ccd1b020a2b5caf1d172eb39" } }
     ]
 }
