@@ -80,11 +80,15 @@ fn grouped_num(v: u64) -> str {
     out
 }
 
+/// A place in an SVG. Unlike `short` it has no comma from a thousand on: there
+/// one starts the next number.
+fn spot(x: f64) -> str { if x >= 100.0 { "${(x + 0.5).to_i64()}" } else { short(x) } }
+
 /// A bar with a 4 px round end on the right and a square base on the left.
 fn bar_path(x: f64, y: f64, w: f64, h: f64) -> str {
     let r: f64 = if w < 4.0 { w } else { 4.0 }
     if r <= 0.0 { return "" }
-    "M${short(x)} ${short(y)}h${short(w - r)}a${short(r)} ${short(r)} 0 0 1 ${short(r)} ${short(r)}v${short(h - 2.0 * r)}a${short(r)} ${short(r)} 0 0 1 -${short(r)} ${short(r)}h-${short(w - r)}z"
+    "M${spot(x)} ${spot(y)}h${spot(w - r)}a${spot(r)} ${spot(r)} 0 0 1 ${spot(r)} ${spot(r)}v${spot(h - 2.0 * r)}a${spot(r)} ${spot(r)} 0 0 1 -${spot(r)} ${spot(r)}h-${spot(w - r)}z"
 }
 
 /// A ratio as text: two decimals under 2, so 1.04 does not read as a tie,
@@ -138,22 +142,22 @@ fn bars_svg(id: str, title: str, unit: str, series: [str], rows: [str], values: 
     let pitch = head + group_h + 20.0
     let height = rows.len().to_f64() * pitch
     let cls = if narrow { "hbar hn" } else { "hbar hw" }
-    let svg = "<svg class='${cls}' width='${short(width)}' height='${short(height)}' viewBox='0 0 ${short(width)} ${short(height)}' role='img' aria-labelledby='${id}-${if narrow { "n" } else { "w" }}'><title id='${id}-${if narrow { "n" } else { "w" }}'>${esc(title)}</title>"
+    let svg = "<svg class='${cls}' width='${spot(width)}' height='${spot(height)}' viewBox='0 0 ${spot(width)} ${spot(height)}' role='img' aria-labelledby='${id}-${if narrow { "n" } else { "w" }}'><title id='${id}-${if narrow { "n" } else { "w" }}'>${esc(title)}</title>"
     for r in 0..rows.len() {
         let y0 = r.to_f64() * pitch + 6.0
         let bars_y = y0 + head
-        svg = "${svg}<line class='base' x1='${short(label_w)}' y1='${short(bars_y - 3.0)}' x2='${short(label_w)}' y2='${short(bars_y + group_h + 3.0)}'/>"
+        svg = "${svg}<line class='base' x1='${spot(label_w)}' y1='${spot(bars_y - 3.0)}' x2='${spot(label_w)}' y2='${spot(bars_y + group_h + 3.0)}'/>"
         let label_y = if narrow { y0 + 10.0 } else { bars_y + group_h / 2.0 + 4.0 }
-        if rows[r] != "" { svg = "${svg}<text class='row' x='0' y='${short(label_y)}'>${esc(rows[r])}</text>" }
+        if rows[r] != "" { svg = "${svg}<text class='row' x='0' y='${spot(label_y)}'>${esc(rows[r])}</text>" }
         for s in 0..n {
             let v = values[r][s]
             if v < 0.0 { continue }
             let y = bars_y + s.to_f64() * (bar_h + gap)
             let w0 = v / top * plot_w
             let w = if w0 < 2.0 { 2.0 } else { w0 }
-            svg = "${svg}<g class='${tones[r][s]}'><title>${esc(series[s])}, ${esc(rows[r])}: ${short(v)} ${unit}</title><path d='${bar_path(label_w + 1.0, y, w, bar_h)}'/><text class='val' x='${short(label_w + 7.0 + w)}' y='${short(y + bar_h - 2.0)}'>${short(v)} ${unit}</text></g>"
+            svg = "${svg}<g class='${tones[r][s]}'><title>${esc(series[s])}, ${esc(rows[r])}: ${short(v)} ${unit}</title><path d='${bar_path(label_w + 1.0, y, w, bar_h)}'/><text class='val' x='${spot(label_w + 7.0 + w)}' y='${spot(y + bar_h - 2.0)}'>${short(v)} ${unit}</text></g>"
         }
-        if ends[r].text != "" { svg = "${svg}<text class='${ends[r].cls}' x='${short(width)}' y='${short(label_y)}' text-anchor='end'>${ends[r].text}</text>" }
+        if ends[r].text != "" { svg = "${svg}<text class='${ends[r].cls}' x='${spot(width)}' y='${spot(label_y)}' text-anchor='end'>${ends[r].text}</text>" }
     }
     "${svg}</svg>"
 }

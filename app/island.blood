@@ -68,6 +68,10 @@ pub enum Msg {
     Key(str)
     /// A key with Shift.
     Shift(str)
+    /// A key with the `MOD_` keys that count for code.
+    Chord(u32, u8)
+    /// The second press of two.
+    Twice
     Text(u32, str)
     Range(u32, str)
     Tick
@@ -87,6 +91,10 @@ const PLANE_ROWS: u32 = 8u32
 /// The one over a tab, which is small.
 const TAB_COLS: u32 = 8u32
 const TAB_ROWS: u32 = 2u32
+/// The rows of the grid over code: each is a fraction of a line high. Where
+/// a press is across comes from the place of the canvas, which the page
+/// measures; how far down it is does not, as that changes when the page scrolls.
+const LINE_ROWS: u32 = 60u32
 const ARROWS: [str; 4] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
@@ -106,6 +114,11 @@ pub fn key_code(name: str) -> u32 {
     if name == " " { return ovel.input.KEY_SPACE }
     if name == "Backspace" { return ovel.input.KEY_BACKSPACE }
     if name == "Delete" { return ovel.input.KEY_DELETE }
+    if name == "Tab" { return ovel.input.KEY_TAB }
+    if name == "PageUp" { return ovel.input.KEY_PAGE_UP }
+    if name == "PageDown" { return ovel.input.KEY_PAGE_DOWN }
+    let b: [u8] = name
+    if b.len() == 1u64 { return b[0u64].to_u32() }
     0u32
 }
 
@@ -126,7 +139,10 @@ fn parse_u32(s: str) -> u32 {
 
 fn Target.drags(t: Target) -> bool { t.kind == T_SCROLL || t.kind == T_DRAG || t.kind == T_LIFT || t.has_grid() }
 
-fn Target.has_grid(t: Target) -> bool { t.kind == T_PLANE || t.kind == T_TRACK || t.kind == T_GRAB }
+fn Target.has_grid(t: Target) -> bool { t.kind == T_PLANE || t.kind == T_TRACK || t.kind == T_GRAB || t.is_code() }
+
+/// Its grid says only how far down a press is.
+fn Target.is_code(t: Target) -> bool { t.kind == T_CODE || t.kind == T_ROWS }
 
 /// The middle of cell `k` of a grid, 0 to 1 both ways.
 fn cell_at(k: u32, cols: u32, rows: u32) -> (f32, f32) {
@@ -141,12 +157,59 @@ fn unit_of(mut v: web.View<Msg>, targets: Vec<Target>, w: u32) -> f32 {
     let any = false
     for t in targets { if t.drags() { any = true } }
     if !any { return CSS_ZOOM }
-    let _ = v.follow("wide", v.scope_id().child("canvas").edge(.Width))
+    let px = measured(mut v, "wide", .Width)
+    if px > 0.0 { px / w.to_f32() } else { CSS_ZOOM }
+}
+
+/// Where edge `e` of the canvas is, or how far it reaches; 0 until the page
+/// has measured it.
+fn measured(mut v: web.View<Msg>, key: str, e: web.Edge) -> f32 {
+    let _ = v.follow(key, v.scope_id().child("canvas").edge(e))
     // While blood-web hands an event to its listener, `follow` gives 0 and not
     // the value, so it is read by the id that `follow` keeps it under.
-    let wide = v.scope_id().child("follow:wide").raw()
-    let px = v.core.store.spring_value(web.Num.spring(wide)) ?? 0.0
-    if px > 0.0 { px / w.to_f32() } else { CSS_ZOOM }
+    let id = v.scope_id().child("follow:${key}").raw()
+    v.core.store.spring_value(web.Num.spring(id)) ?? 0.0
+}
+
+/// The keys of an editor or of a diff that the page hands on. The browser
+/// keeps the rest: letters come from the field, and Ctrl+C has nothing to copy.
+fn code_keys(s: Scene) -> Vec<(str, u8)> {
+    let (shift, ctrl, alt, meta) = (ovel.input.MOD_SHIFT, ovel.input.MOD_CTRL, ovel.input.MOD_ALT, ovel.input.MOD_META)
+    let out: Vec<(str, u8)> = [("ArrowUp", alt), ("ArrowDown", alt), ("PageUp", 0u8), ("PageDown", 0u8), ("PageUp", shift), ("PageDown", shift), ("a", ctrl), ("a", meta)]
+    for k in ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"] {
+        out.push((k.clone(), 0u8))
+        out.push((k.clone(), shift))
+    }
+    out.push(("Escape", 0u8))
+    out.push(("Enter", 0u8))
+    if s.editors.len() == 0u64 {
+        out.push((" ", 0u8))
+        return out
+    }
+    // After Escape, Tab leaves the editor.
+    if !s.editors[0u64].leaves {
+        out.push(("Tab", 0u8))
+        out.push(("Tab", shift))
+    }
+    for k in ["Backspace", "Delete"] { for m in [0u8, ctrl, alt, meta] { out.push((k.clone(), m)) } }
+    out.push(("Enter", shift))
+    out.push(("Backspace", shift))
+    for m in [ctrl, alt, meta] {
+        for k in ["ArrowLeft", "ArrowRight"] {
+            out.push((k.clone(), m))
+            out.push((k.clone(), m | shift))
+        }
+    }
+    for m in [ctrl, meta] {
+        for k in ["Home", "End"] {
+            out.push((k.clone(), m))
+            out.push((k.clone(), m | shift))
+        }
+        for k in ["z", "/", "[", "]"] { out.push((k.clone(), m)) }
+        for k in ["z", "k"] { out.push((k.clone(), m | shift)) }
+    }
+    out.push(("y", ctrl))
+    out
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
@@ -154,12 +217,15 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     let h = s.scene.height()
     let targets = s.scene.targets()
     let unit = unit_of(mut v, targets, w)
+    let is_code = s.scene.editors.len() > 0u64 || s.scene.diffs.len() > 0u64
+    let left = if is_code { measured(mut v, "left", .Left) } else { 0.0 }
     v.div(class: "stage") { v =>
         v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
         v.on(web.POINTER_MOVE, web.Listen {}, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(NONE, e.x, e.y, unit)) })
         v.on(web.POINTER_UP, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Up) })
         v.on(web.POINTER_CANCEL, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
         v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Blur) })
+        if is_code { v.on(web.DBL_CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Twice) }) }
         v.el("canvas", key: "canvas", decorative: true) { v =>
             v.attr("width", "${s.scene.pixels_w()}")
             v.attr("height", "${s.scene.pixels_h()}")
@@ -172,12 +238,12 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         let kept = s.at == NONE
         for t in targets {
             if !kept && t.node >= s.at {
-                if t.node != s.at { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit) }
+                if t.node != s.at { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit, left) }
                 kept = true
             }
-            draw_target(mut v, t, w, h, focused, unit)
+            draw_target(mut v, t, w, h, focused, unit, left)
         }
-        if !kept { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit) }
+        if !kept { draw_target(mut v, s.scene.gone(s.at), w, h, focused, unit, left) }
         // From the press on, a layer over the whole window takes the pointer,
         // so a release outside the stage still ends the drag. Pointer
         // coordinates are the window's, the same as the stage's.
@@ -191,7 +257,17 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.on(web.POINTER_DOWN, web.Listen { stop: true, prevent: true }, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Cancel) })
             }
         }
-        if s.inside {
+        if s.inside && (is_code && (focused == NONE || kind_is_code(targets, focused))) {
+            for (k, m) in code_keys(s.scene) {
+                let o = web.ShortcutOptions {
+                    shift: (m & ovel.input.MOD_SHIFT) != 0u8, ctrl: (m & ovel.input.MOD_CTRL) != 0u8,
+                    alt: (m & ovel.input.MOD_ALT) != 0u8, meta: (m & ovel.input.MOD_META) != 0u8,
+                    ignore_inputs: false, repeat: true,
+                }
+                let code = key_code(k)
+                v.on_shortcut("code ${k} ${m}", k, o, { move _e => Msg.Chord(code, m) })
+            }
+        } else if s.inside {
             for k in KEYS {
                 v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
             }
@@ -205,17 +281,27 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     }
 }
 
-fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, unit: f32) {
+fn kind_is_code(targets: Vec<Target>, n: u32) -> bool {
+    for t in targets { if t.node == n { return t.is_code() } }
+    false
+}
+
+/// `left` is where the canvas starts, in CSS pixels of the window.
+fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, unit: f32, left: f32) {
     let node = t.node
     let style = "left:${pct(t.x, w)};top:${pct(t.y, h)};width:${pct(t.w, w)};height:${pct(t.h, h)}"
     let tab = if t.tab || node == focused { web.TabStop.Natural } else { web.TabStop.Skip }
     let key = "n${node}"
-    if t.kind == T_TEXT || t.kind == T_AREA {
-        let tag = if t.kind == T_AREA { "textarea" } else { "input" }
+    if t.kind == T_TEXT || t.kind == T_AREA || t.kind == T_CODE {
+        let tag = if t.kind != T_TEXT { "textarea" } else { "input" }
         v.el(tag, key: key, class: "hit field", label: t.label) { v =>
             v.attr("style", style)
             v.attr("spellcheck", "false")
             v.attr("autocomplete", "off")
+            if t.kind == T_CODE {
+                v.attr("autocapitalize", "off")
+                v.attr("autocorrect", "off")
+            }
             if t.most > 0u32 { v.attr("maxlength", "${t.most}") }
             v.value(t.value)
             v.on(web.INPUT, web.Listen {}, |e: web.InputEv| -> Option<Msg> { .Some(Msg.Text(node, e.value.clone())) })
@@ -224,6 +310,14 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
                 v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
                     if e.key == "Enter" || e.key == "ArrowUp" || e.key == "ArrowDown" || e.key == "Escape" { .Some(Msg.Key(e.key.clone())) } else { .None }
                 })
+            }
+        }
+        if t.kind == T_CODE {
+            // The field takes what is typed; the presses come to this.
+            let grid = "g${node}"
+            v.el("div", key: grid, class: "hit grid lines", decorative: true) { v =>
+                v.attr("style", style)
+                draw_lines(mut v, t, unit, left)
             }
         }
         return
@@ -243,7 +337,7 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
     }
     let drags = t.drags()
     let tag = if drags { "div" } else { "button" }
-    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else { "hit" }
+    let cls = if t.kind == T_SCROLL { "hit scroll" } else if t.kind == T_DRAG { "hit handle" } else if t.kind == T_PLANE { "hit grid plane" } else if t.kind == T_TRACK { "hit grid track" } else if t.kind == T_GRAB { "hit grid tab" } else if t.kind == T_LIFT { "hit handle lift" } else if t.kind == T_ROWS { "hit grid lines rows" } else { "hit" }
     // Tab does not stop at a track, where there is nothing to press, nor at
     // the tab of a panel that does not show: the arrow keys go there.
     let stop = if t.kind == T_TRACK || (t.kind == T_GRAB && !t.tab) { web.TabStop.Skip } else if drags { web.TabStop.Yes } else { tab }
@@ -255,7 +349,9 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
         if !drags { v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Press(node)) }) }
         v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         v.on(web.POINTER_MOVE, web.Listen { stop: true }, |e: web.PointerEv| -> Option<Msg> { .Some(Msg.Over(node, e.x, e.y, unit)) })
-        if t.has_grid() {
+        if t.is_code() {
+            draw_lines(mut v, t, unit, left)
+        } else if t.has_grid() {
             let (cols, rows) = if t.kind == T_GRAB { (TAB_COLS, TAB_ROWS) } else { (PLANE_COLS, PLANE_ROWS) }
             for k in 0..cols * rows {
                 let (fx, fy) = cell_at(k, cols, rows)
@@ -276,6 +372,21 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
                 if e.button == 0u8 { .Some(Msg.Down(node, e.x, e.y)) } else { .None }
             })
             v.on(web.FOCUS_OUT, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Lost(node)) })
+        }
+    }
+}
+
+/// The grid over code: a press gives its row, and how far across it is.
+fn draw_lines(mut v: web.View<Msg>, t: Target, unit: f32, left: f32) {
+    let node = t.node
+    let (from, wide) = (left + t.x * unit, t.w * unit)
+    for k in 0..LINE_ROWS {
+        let fy = (k.to_f32() + 0.5) / LINE_ROWS.to_f32()
+        let cell = "c${k}"
+        v.el("i", key: cell, decorative: true) { v =>
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true, stop: true }, |e: web.PointerEv| -> Option<Msg> {
+                if e.button == 0u8 { .Some(Msg.Pick(node, (e.x - from) / wide, fy, e.x, e.y)) } else { .None }
+            })
         }
     }
 }
@@ -335,6 +446,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Pick(n, fx, fy, x, y) => {
             s.hold(n, x, y)
             s.scene.press_plane(n, fx, fy)
+            // The press took the focus from the field, or never gave it. The
+            // rows of a diff need it for the keys.
+            if s.scene.is_code(n) { cmds.focus(cmds.child_id("n${n}")) }
             true
         },
         .Down(n, x, y) => {
@@ -379,6 +493,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             by_key = true
             s.scene.key(key_code(name), ovel.input.MOD_SHIFT)
         },
+        .Chord(code, mods) => s.scene.key(code, mods),
+        .Twice => s.scene.twice(),
         .Text(n, value) => s.scene.text(n, value),
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
         .Tick => {

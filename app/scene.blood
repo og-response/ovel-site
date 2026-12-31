@@ -26,6 +26,8 @@ pub const ACT_REVEAL: u8 = 16u8
 pub const ACT_DOCK: u8 = 17u8
 pub const ACT_FOLD: u8 = 18u8
 pub const ACT_SEND: u8 = 19u8
+pub const ACT_CHANGE: u8 = 20u8
+pub const ACT_SPLIT: u8 = 21u8
 
 /// How the page lays a node over the canvas.
 pub const T_BUTTON: u8 = 0u8
@@ -42,6 +44,11 @@ pub const T_TRACK: u8 = 7u8
 pub const T_GRAB: u8 = 8u8
 /// A drag target that goes up and down.
 pub const T_LIFT: u8 = 9u8
+/// A field for code. The browser's own field is only as wide as what is
+/// typed, so a press asks where it was, as in `T_PLANE`.
+pub const T_CODE: u8 = 10u8
+/// Rows that a drag scrolls and a press selects.
+pub const T_ROWS: u8 = 11u8
 
 @derive(Copy)
 pub struct Action {
@@ -162,6 +169,10 @@ pub struct Scene {
     /// Seconds until the next word of an answer in the chat; negative for none.
     pub wait: f32
     pub said: u64
+    pub editors: Vec<ovel.editor.CodeEditor>
+    /// What changed in a text: in one column, and side by side. One shows.
+    pub diffs: Vec<ovel.diff.Diff>
+    pub split: bool
     pub older: u64
     /// A number, a carousel, a card or a letter may be on its way.
     pub moving: bool
@@ -208,6 +219,14 @@ fn face_at(zoom: f32) -> ovel.font.Font {
         .Some(f) => f,
         .None => ovel.font.Font.bitmap(),
     }
+}
+
+/// The font of code in the scenes: 12 CSS pixels on the page.
+const CODE_SIZE: f32 = 6.0
+
+/// Have the scene draw code in JetBrains Mono. Only those with code ask for it.
+pub fn Scene.with_code_font(mut s: Scene) {
+    if ovel.font.Font.from_ttf(mono(), CODE_SIZE * ZOOM) is .Some(f) { s.h.tree.set_fonts(face(), f) }
 }
 
 /// An empty scene `w` by `h` units.
@@ -305,6 +324,9 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
         chats: []
         wait: -1.0
         said: 0u64
+        editors: []
+        diffs: []
+        split: false
         older: 0u64
         moving: false
         titled: []
@@ -387,6 +409,11 @@ pub fn Scene.after_input(mut s: Scene) {
         if s.tint != NONE { s.h.tree.set_fg(s.tint, s.pickers[i].color()) }
     }
     for i in 0..s.codes.len() { s.codes[i].show_focus(mut s.h.tree, f) }
+    for i in 0..s.editors.len() {
+        s.editors[i].show_focus(mut s.h.tree, f)
+        let (line, column) = s.editors[i].place()
+        s.say("Line ${line}, column ${column}")
+    }
     if s.sliders.len() > 0u64 {
         let v = s.sliders[0u64].permille().to_f32() / 1000.0
         for i in 0..s.bars.len() { s.bars[i].set(mut s.h.tree, v) }
@@ -517,6 +544,11 @@ pub fn Scene.click(mut s: Scene, n: u32) {
         }
     }
     for i in 0..s.chats.len() { if s.chats[i].on_click(mut s.h.tree, n) { s.moving = true } }
+    for i in 0..s.diffs.len() {
+        if n != s.diffs[i].view || !s.aimed { continue }
+        s.aimed = false
+        let _ = s.diffs[i].on_press(mut s.h.tree, n, s.hold_x, s.hold_y, false)
+    }
     for i in 0..s.decks.len() {
         if n != s.decks[i].view || !s.aimed { continue }
         // The page has one element over all the cards. The card pressed is
@@ -737,6 +769,17 @@ fn Scene.run(mut s: Scene, a: Action) {
         s.moving = true
     } else if a.op == ACT_SEND {
         s.send()
+    } else if a.op == ACT_CHANGE {
+        let k = if s.split { 1u64 } else { 0u64 }
+        // After the last change comes the first one again.
+        if !s.diffs[k].next_change(mut s.h.tree) {
+            s.diffs[k].select(mut s.h.tree, 0u64, 0u64, false)
+            let _ = s.diffs[k].next_change(mut s.h.tree)
+        }
+    } else if a.op == ACT_SPLIT {
+        s.split = !s.split
+        for i in 0..2u64 { s.h.tree.set_visible(s.diffs[i].view, s.split == (i == 1u64)) }
+        s.h.tree.set_text(a.node, if s.split { "One column" } else { "Side by side" })
     } else if a.op == ACT_REVEAL {
         for i in 0..s.reveals.len() { s.reveals[i].play() }
         s.moving = true
@@ -753,6 +796,16 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
         s.send()
         s.after_input()
         return true
+    }
+    for i in 0..s.editors.len() {
+        if s.editors[i].view != f { continue }
+        // Copy and cut need the clipboard, which the page does not reach.
+        let took = s.editors[i].on_key(mut s.h.tree, f, key, mods).took()
+        s.after_input()
+        return took
+    }
+    for i in 0..s.diffs.len() {
+        if s.diffs[i].view == f && s.diffs[i].on_key(mut s.h.tree, f, key, mods).took() { return true }
     }
     for i in 0..s.checks.len() { if s.checks[i].on_key(mut s.h.tree, f, key) { done = true } }
     for i in 0..s.switches.len() { if s.switches[i].on_key(mut s.h.tree, f, key) { done = true } }
@@ -906,6 +959,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
 /// the end, so the change reaches the field as text typed or erased there.
 pub fn Scene.text(mut s: Scene, n: u32, typed: str) -> bool {
     s.h.input.focus(n)
+    if s.editors.len() > 0u64 && s.editors[0u64].view == n { return s.code_text(n, typed) }
     // A code reads "407-131" in the page's field; only its digits count.
     let is_code = s.codes.len() > 0u64
     let value = if is_code { digits_of(typed) } else { typed.clone() }
@@ -927,7 +981,51 @@ pub fn Scene.text(mut s: Scene, n: u32, typed: str) -> bool {
     true
 }
 
+/// Before what the field over an editor holds. It gives the backspace of a
+/// phone, which only shortens the field, something to delete at a line's start.
+const GUARD: str = "\u{2060}"
+
+/// What the browser's field over the editor holds: the line up to the caret,
+/// or up to the selection. A phone's keyboard and a screen reader go by it.
+fn Scene.before_caret(s: Scene) -> str {
+    let c = s.editors[0u64].code
+    let (lo, hi) = c.selection()
+    let (from, _) = c.line_range(c.line_of(lo))
+    // With a guard behind it too, what replaces a selection always changes
+    // the field, so the page writes it again.
+    "${GUARD}${c.slice(from, lo)}${if lo == hi { "" } else { GUARD }}"
+}
+
+/// The field over the editor, whose caret is always at its end, now holds
+/// `typed`: give the editor what is gone and what is new.
+fn Scene.code_text(mut s: Scene, n: u32, typed: str) -> bool {
+    let cur = s.before_caret()
+    if cur == typed { return false }
+    let k = common_prefix(cur, typed)
+    for _ in 0..count_chars(cur[k..cur.len()]) { let _ = s.editors[0u64].on_key(mut s.h.tree, n, ovel.input.KEY_BACKSPACE, 0u8) }
+    let rest = typed[k..typed.len()].clone()
+    if rest == "\n" {
+        let _ = s.editors[0u64].on_key(mut s.h.tree, n, ovel.input.KEY_ENTER, 0u8)
+    } else if count_chars(rest) == 1u64 {
+        let _ = s.editors[0u64].on_text(mut s.h.tree, n, rest)
+    } else if !rest.is_empty() {
+        let _ = s.editors[0u64].on_paste(mut s.h.tree, n, rest)
+    }
+    s.after_input()
+    true
+}
+
+/// The second press of two in the editor takes the word there.
+pub fn Scene.twice(mut s: Scene) -> bool {
+    if s.editors.len() == 0u64 || !s.aimed { return false }
+    let n = s.editors[0u64].view
+    let _ = s.editors[0u64].on_press(mut s.h.tree, n, s.from_x, s.from_y, 2u32, false)
+    s.after_input()
+    true
+}
+
 fn Scene.content_of(s: Scene, n: u32) -> str {
+    if s.editors.len() > 0u64 && s.editors[0u64].view == n { return s.before_caret() }
     for i in 0..s.inputs.len() { if s.inputs[i].box_id == n { return s.inputs[i].content() } }
     for i in 0..s.combos.len() { if s.combos[i].field() == n { return s.combos[i].input.content() } }
     for i in 0..s.palettes.len() { if s.palettes[i].field() == n { return s.palettes[i].input.content() } }
@@ -1082,6 +1180,12 @@ pub fn Scene.press_plane(mut s: Scene, n: u32, fx: f32, fy: f32) {
     let (x, y) = s.spot(n, fx, fy)
     s.hold_at(x, y)
     s.aimed = true
+    for i in 0..s.editors.len() {
+        if s.editors[i].view == n {
+            s.h.input.focus(n)
+            let _ = s.editors[i].on_press(mut s.h.tree, n, x, y, 1u32, false)
+        }
+    }
     for i in 0..s.pickers.len() { let _ = s.pickers[i].on_press(mut s.h.tree, n, s.hold_x, s.hold_y) }
     s.after_input()
 }
@@ -1102,6 +1206,7 @@ pub fn Scene.release(mut s: Scene, n: u32) {
             if s.decks[i].chosen != was { s.say_card() }
         }
     }
+    for i in 0..s.editors.len() { s.editors[i].on_drop() }
     if s.lifted {
         let e = s.pulled(n)
         let _ = s.docks[0u64].on_drop(mut s.h.tree, e)
@@ -1173,6 +1278,22 @@ pub fn Scene.drag(mut s: Scene, n: u32, dx: f32, dy: f32) -> bool {
             done = true
         }
     }
+    for i in 0..s.editors.len() {
+        if s.editors[i].view == n && (dx != 0.0 || dy != 0.0) {
+            s.hold_x = s.hold_x + dx
+            s.hold_y = s.hold_y + dy
+            s.editors[i].on_drag(mut s.h.tree, s.hold_x, s.hold_y)
+            s.after_input()
+            s.moving = true
+            done = true
+        }
+    }
+    for i in 0..s.diffs.len() {
+        if s.diffs[i].view == n {
+            let w = ovel.input.Wheel { layer: s.diffs[i].sides[0u64].layer, view: n, dx: -dx, dy: -dy }
+            if s.diffs[i].on_wheel(mut s.h.tree, w) { done = true }
+        }
+    }
     for i in 0..s.chats.len() {
         if s.chats[i].view == n {
             let w = ovel.input.Wheel { layer: s.chats[i].layer, view: n, dx: 0.0, dy: -dy }
@@ -1238,6 +1359,10 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
             s.moving = true
         }
         for i in 0..s.chats.len() { if s.chats[i].tick(mut s.h.tree, dt) { s.moving = true } }
+        for i in 0..s.editors.len() {
+            if s.editors[i].tick(mut s.h.tree, dt) { s.moving = true }
+            s.after_input()
+        }
         for i in 0..s.decks.len() { if s.decks[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.tilts.len() { if s.tilts[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.flips.len() { if s.flips[i].tick(mut s.h.tree, dt) { s.moving = true } }
@@ -1329,7 +1454,7 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
         if s.drawers.len() > 0u64 && s.drawers[0u64].scrim == id && !s.drawers[0u64].is_open() { continue }
         if t.w[i] <= 0.0 || t.h[i] <= 0.0 { continue }
         let kind = s.kind_of(id)
-        let value = if kind == T_TEXT || kind == T_AREA { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
+        let value = if kind == T_TEXT || kind == T_AREA || kind == T_CODE { s.content_of(id) } else if kind == T_RANGE { s.range_of(id) } else { "" }
         // A finger needs more than a gap or a small cross.
         let pad = if s.docks.len() > 0u64 && tab_or_gap(s.docks[0u64], id) != T_GRAB { 2.0 } else { 0.0 }
         // A folded sidebar cuts its rows.
@@ -1375,6 +1500,8 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
         let k = tab_or_gap(s.docks[i], n)
         if k != T_BUTTON { return k }
     }
+    for i in 0..s.editors.len() { if s.editors[i].view == n { return T_CODE } }
+    for i in 0..s.diffs.len() { if s.diffs[i].view == n { return T_ROWS } }
     for i in 0..s.tilts.len() { if s.tilts[i].node == n { return T_TRACK } }
     if contains(s.lens_boxes, n) { return T_TRACK }
     for i in 0..s.sliders.len() { if s.sliders[i].owns(n) { return T_RANGE } }
@@ -1383,6 +1510,12 @@ fn Scene.kind_of(s: Scene, n: u32) -> u8 {
     for i in 0..s.grids.len() { if s.grids[i].view == n { return T_SCROLL } }
     for i in 0..s.splits.len() { if s.splits[i].owns_handle(n) { return T_DRAG } }
     T_BUTTON
+}
+
+/// Node `n` is an editor or a diff.
+pub fn Scene.is_code(s: Scene, n: u32) -> bool {
+    let k = s.kind_of(n)
+    k == T_CODE || k == T_ROWS
 }
 
 /// What node `n` of a dock is to the page: a tab, a gap, or a mere button.
