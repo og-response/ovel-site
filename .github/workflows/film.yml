@@ -1,8 +1,9 @@
 name: film
 
 on:
-  push:
-    branches: ["film/night"]
+  workflow_dispatch:
+  pull_request:
+    paths: ["film/**", ".github/workflows/film.yml", ".github/actions/bloodshot/**"]
 
 permissions:
   contents: read
