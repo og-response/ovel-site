@@ -148,8 +148,7 @@ fn soften(mut t: ovel.core.Tree, field: u32, ring: u32) {
 
 /// The board in `theme`, drawn as `lens` sees it.
 pub fn board(theme: ovel.visual.Theme, lens: Lens, move ui: ovel.font.Font, move bold: ovel.font.Font) -> Board {
-    let s = ovel_app.blank("board", 1u32, 1u32)
-    s.theme = theme
+    let s = ovel_app.blank("board", 1u32, 1u32, theme)
     let spec = ovel.host.WindowSpec { width: (lens.x * lens.zoom).to_u32() + lens.width, height: (lens.y * lens.zoom).to_u32() + lens.height, clear_rgba: theme.bg, transparent_glass: false }
     s.h = ovel.host.HeadlessHost.with_capacity(spec, 1024u64)
     s.h.tree.set_zoom(lens.zoom)

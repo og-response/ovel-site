@@ -7,12 +7,21 @@ namespace ovel_app
 @derive(Eq, Show, Default, web.Wire)
 pub struct Props {
     pub scene: str = ""
+    /// The picture of the scene that shows until the island starts.
     pub still: str = ""
+    /// The colors it starts in, and whether others can be chosen under it.
+    pub look: u32 = 0u32
+    pub looks: bool = false
 }
 
 pub struct State {
     pub scene: Scene
     pub still: str
+    /// The colors the scene wears, whether others can be chosen, and whether
+    /// the next of them is a dark one.
+    pub look: u32
+    pub looks: bool
+    pub dark: bool
     /// The page's focus is inside the island: its keys reach the scene.
     pub inside: bool
     /// The node whose element has the page's focus, or NONE.
@@ -40,15 +49,19 @@ pub struct State {
 /// The island keeps its state in memory; a snapshot keeps only which
 /// scene it shows and builds the scene again.
 impl web.Wire for State {
-    fn schema() -> u64 { web.wire_hash(web.FNV_OFFSET, "ovel_app.State:v1") }
+    fn schema() -> u64 { web.wire_hash(web.FNV_OFFSET, "ovel_app.State:v2") }
     fn put(x: Self, mut out: web.WireOut) {
         out.str(x.scene.name)
         out.str(x.still)
+        out.u32(x.look)
+        out.bool(x.looks)
     }
     fn take(mut src: web.WireIn) -> Self fails { web.WireError } {
         let name = src.str()?
         let still = src.str()?
-        init(Props { scene: name, still })
+        let look = src.u32()?
+        let looks = src.bool()?
+        init(Props { scene: name, still, look, looks })
     }
 }
 
@@ -81,6 +94,8 @@ pub enum Msg {
     Wheel(u32, f32, f32)
     Text(u32, str)
     Range(u32, str)
+    /// Show the scene in other colors.
+    Wear(u32)
     /// Show the scene from its start, or leave it to the visitor.
     Play
     Rest
@@ -109,7 +124,7 @@ const ARROWS: [str; 4] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 const KEYS: [str; 11] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Enter", " ", "Backspace", "Delete"]
 
 pub fn init(move p: Props) -> State {
-    State { scene: make(p.scene), still: move p.still, inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32, hand: [] }
+    State { scene: make_in(p.scene, wear(p.look)), still: move p.still, look: p.look, looks: p.looks, dark: p.look != OWN && is_dark(p.look), inside: false, at: NONE, drag: NONE, px: 0.0, py: 0.0, x0: 0.0, y0: 0.0, moved: false, beat: 0u32, rolled: 0u32, hand: [] }
 }
 
 pub fn key_code(name: str) -> u32 {
@@ -236,7 +251,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     for t in targets { if t.by_lines() { exact = true } }
     let left = if exact { measured(mut v, "left", .Left) } else { 0.0 }
     v.div(class: "stage") { v =>
-        v.attr("style", "aspect-ratio:${w}/${h};background-image:url(${s.still})")
+        v.attr("style", if s.still.is_empty() { "aspect-ratio:${w}/${h}" } else { "aspect-ratio:${w}/${h};background-image:url(${s.still})" })
         v.attr("data-rolled", "${s.rolled}")
         v.attr("data-hand", if !s.hand.is_empty() { "on" } else if script(s.scene.name).is_empty() { "none" } else { "off" })
         v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> {
@@ -300,6 +315,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         }
         if !s.hand.is_empty() || s.scene.animating() { v.after("tick${s.beat % 2u32}", std.time.millis(s.wait_ms()), Msg.Tick) }
     }
+    if s.looks { draw_looks(mut v, s.look, s.dark) }
 }
 
 /// The keys that builder/hands.js sends for what blood-web has no event for.
@@ -461,12 +477,27 @@ fn State.beat_s(s: State) -> f32 {
     if !s.hand.is_empty() && s.scene.pace() >= 16i64 { 0.019 } else { s.scene.beat_s() }
 }
 
-/// Show the scene from its start.
-fn State.show(mut s: State) {
-    s.scene = make(s.scene.name)
-    s.hand = player(s.scene.name, s.scene.width().to_f32(), s.scene.height().to_f32())
+/// The scene as it was at its start, in the colors chosen.
+fn State.again(mut s: State) {
+    s.scene = make_in(s.scene.name, wear(s.look))
     s.drag = NONE
     s.moved = false
+}
+
+/// Show the scene from its start.
+fn State.show(mut s: State) {
+    s.again()
+    s.hand = player(s.scene.name, s.scene.width().to_f32(), s.scene.height().to_f32())
+}
+
+/// Other colors are another theme, which each part takes as it is made. So the
+/// scene is made again, and goes on showing itself if it did.
+fn State.wear(mut s: State, look: u32) {
+    s.look = look
+    if look != OWN { s.dark = is_dark(look) }
+    // The picture under the canvas has the colors of before.
+    s.still = ""
+    if s.hand.is_empty() { s.again() } else { s.show() }
 }
 
 /// Node `n` holds the pointer from (`x`, `y`) of the window on.
@@ -591,6 +622,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Text(n, value) => s.scene.text(n, value),
         .Range(n, value) => s.scene.range(n, parse_u32(value)),
+        .Wear(look) => {
+            s.wear(look)
+            fresh = true
+            true
+        },
         .Play => {
             s.show()
             fresh = true

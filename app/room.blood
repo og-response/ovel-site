@@ -43,8 +43,8 @@ pub fn no_room() -> Room {
 
 // ── Scenes ───────────────────────────────────────────────────────────────────
 
-fn d_time_field() -> Scene {
-    let s = near("time-field")
+fn d_time_field(look: ovel.visual.Theme) -> Scene {
+    let s = near("time-field", look)
     let theme = s.theme
     s.sheet("Quiet hours", 16.0, 8.0, 160.0, 92.0)
     let _ = s.label("From", 26.0, 38.0)
@@ -64,8 +64,8 @@ fn d_time_field() -> Scene {
     s
 }
 
-fn d_shortcut_field() -> Scene {
-    let s = near("shortcut-field")
+fn d_shortcut_field(look: ovel.visual.Theme) -> Scene {
+    let s = near("shortcut-field", look)
     let theme = s.theme
     s.sheet("Shortcuts", 16.0, 8.0, 160.0, 92.0)
     let _ = s.label("New note", 26.0, 38.0)
@@ -88,8 +88,8 @@ fn Scene.own_keys(mut s: Scene, move f: ovel.fields.ShortcutField, name: str) {
     s.alive.room.keys.push(f)
 }
 
-fn d_multi_select() -> Scene {
-    let s = blank("multi-select", SCENE_W, SCENE_H)
+fn d_multi_select(look: ovel.visual.Theme) -> Scene {
+    let s = blank("multi-select", SCENE_W, SCENE_H, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
     let _ = s.big("Who reads this note", 20.0, 16.0)
@@ -108,8 +108,8 @@ fn d_multi_select() -> Scene {
     s
 }
 
-fn d_toolbar() -> Scene {
-    let s = blank_at("toolbar", 240u32, 135u32, 1280.0 / 240.0)
+fn d_toolbar(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("toolbar", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: toolbar
@@ -136,8 +136,8 @@ fn d_toolbar() -> Scene {
     s
 }
 
-fn d_status_bar() -> Scene {
-    let s = blank_at("status-bar", 240u32, 135u32, 1280.0 / 240.0)
+fn d_status_bar(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("status-bar", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     let _ = s.big(NOTES[0u64], 20.0, 16.0)
@@ -155,8 +155,8 @@ fn d_status_bar() -> Scene {
     s
 }
 
-fn d_description_list() -> Scene {
-    let s = blank_at("description-list", 240u32, 135u32, 1280.0 / 240.0)
+fn d_description_list(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("description-list", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     let _ = s.big("About this note", 20.0, 15.0)
@@ -197,8 +197,8 @@ fn Scene.own_panes(mut s: Scene, move p: ovel.bars.Panes) {
     s.fit_panes()
 }
 
-fn d_panes() -> Scene {
-    let s = blank_at("panes", 240u32, 135u32, 1280.0 / 240.0)
+fn d_panes(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("panes", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: panes
@@ -210,8 +210,8 @@ fn d_panes() -> Scene {
     s
 }
 
-fn d_app_window() -> Scene {
-    let s = blank("app-window", SCENE_W, SCENE_H)
+fn d_app_window(look: ovel.visual.Theme) -> Scene {
+    let s = blank("app-window", SCENE_W, SCENE_H, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
     // sample: app-window
@@ -238,8 +238,8 @@ fn d_app_window() -> Scene {
     s
 }
 
-fn d_settings_page() -> Scene {
-    let s = blank("settings-page", SCENE_W, SCENE_H)
+fn d_settings_page(look: ovel.visual.Theme) -> Scene {
+    let s = blank("settings-page", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let _ = ovel.widgets.shadow(mut s.h.tree, NONE, 0u16, theme, 8.0, 6.0, 304.0, 168.0)
     // sample: settings-page

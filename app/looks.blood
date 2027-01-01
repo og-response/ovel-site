@@ -1,0 +1,62 @@
+/// The colors a live scene can wear: the site's own, and Ovel's look in its
+/// six themes, each in light and in dark. A look is one number, which the page
+/// gives to the island and the island to `wear`.
+namespace ovel_app
+
+/// The site's own colors.
+pub const OWN: u32 = 0u32
+/// The last of the looks.
+pub const LAST_LOOK: u32 = 12u32
+
+/// Theme `hue` of `ovel.ledger`, in light or in dark.
+pub fn look_of(hue: u32, dark: bool) -> u32 { 1u32 + 2u32 * hue + (if dark { 1u32 } else { 0u32 }) }
+
+fn hue_of(look: u32) -> u32 { (look - 1u32) / 2u32 }
+
+fn is_dark(look: u32) -> bool { look % 2u32 == 0u32 }
+
+/// The theme that a scene takes for `look`.
+pub fn wear(look: u32) -> ovel.visual.Theme {
+    if look == OWN || look > LAST_LOOK { return ovel.visual.Theme.crimson() }
+    ovel.ledger.look(hue_of(look).to_u8(), is_dark(look)).theme()
+}
+
+/// The line of Blood that makes this theme.
+pub fn look_line(look: u32) -> str {
+    if look == OWN || look > LAST_LOOK { return "let theme = ovel.visual.Theme.crimson()" }
+    "let theme = ovel.ledger.look(ovel.ledger.${ovel.ledger.THEME_NAMES[hue_of(look).to_u64()].upper()}, ${is_dark(look)}).theme()"
+}
+
+/// One button of the row under a scene.
+fn draw_swatch(mut v: web.View<Msg>, name: str, look: u32, chosen: bool) {
+    let key = "look${look}"
+    v.el("button", key: key, class: "swatch", label: name, title: name) { v =>
+        v.attr("type", "button")
+        v.attr("style", "--ink:${ovel.color.hex(wear(look).accent)}")
+        v.aria(web.Aria.Pressed(chosen))
+        v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Wear(look)) })
+    }
+}
+
+/// The colors to choose from, light or dark, and the line that makes them.
+fn draw_looks(mut v: web.View<Msg>, look: u32, dark: bool) {
+    v.div(class: "looks", role: "group", label: "Colors of this scene") { v =>
+        draw_swatch(mut v, "Crimson", OWN, look == OWN)
+        for hue in 0..ovel.ledger.THEMES.to_u32() {
+            draw_swatch(mut v, ovel.ledger.THEME_NAMES[hue.to_u64()], look_of(hue, dark), look != OWN && hue_of(look) == hue)
+        }
+        // The site's own colors are only dark.
+        if look != OWN {
+            for (name, night) in [("Light", false), ("Dark", true)] {
+                let to = look_of(hue_of(look), night)
+                v.el("button", key: name, class: "shade") { v =>
+                    v.attr("type", "button")
+                    v.aria(web.Aria.Pressed(night == is_dark(look)))
+                    v.on(web.CLICK, web.Listen {}, |_e: web.PointerEv| -> Option<Msg> { .Some(Msg.Wear(to)) })
+                    v.text(name)
+                }
+            }
+        }
+    }
+    v.el("code", class: "worn") { v => v.text(look_line(look)) }
+}

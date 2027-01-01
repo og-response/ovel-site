@@ -77,8 +77,8 @@ fn Scene.bubble(mut s: Scene, words: str, x: f32, y: f32) {
     s.alive.talk.question = s.label(words, x - w - 7.0, y + 3.0)
 }
 
-fn d_prompt_box() -> Scene {
-    let s = blank_at("prompt-box", 240u32, 135u32, 1280.0 / 240.0)
+fn d_prompt_box(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("prompt-box", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     let title = "What shall we weave today?"
     let w = ovel.widgets.face_width(s.h.tree, ovel.core.FONT_TITLE, title)
@@ -98,8 +98,8 @@ fn d_prompt_box() -> Scene {
     s
 }
 
-fn d_thinking_steps() -> Scene {
-    let s = blank_at("thinking-steps", 240u32, 135u32, 1280.0 / 240.0)
+fn d_thinking_steps(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("thinking-steps", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: thinking-steps
@@ -117,8 +117,8 @@ fn d_thinking_steps() -> Scene {
     s
 }
 
-fn d_stream_text() -> Scene {
-    let s = blank_at("stream-text", 240u32, 135u32, 1280.0 / 240.0)
+fn d_stream_text(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("stream-text", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     s.bubble(QUESTION, 222.0, 14.0)
@@ -135,8 +135,8 @@ fn d_stream_text() -> Scene {
     s
 }
 
-fn d_markdown() -> Scene {
-    let s = blank("markdown", SCENE_W, SCENE_H)
+fn d_markdown(look: ovel.visual.Theme) -> Scene {
+    let s = blank("markdown", SCENE_W, SCENE_H, look)
     s.with_code_font()
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
@@ -185,8 +185,8 @@ fn Scene.paper_on(mut s: Scene, start: f32, dt: f32) {
     if s.alive.talk.said == b.len() && left < 0.2 { s.end_talk("") }
 }
 
-fn d_voice_ball() -> Scene {
-    let s = blank_at("voice-ball", 240u32, 135u32, 1280.0 / 240.0)
+fn d_voice_ball(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("voice-ball", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: voice-ball
@@ -206,8 +206,8 @@ fn d_voice_ball() -> Scene {
     s
 }
 
-fn d_shimmer() -> Scene {
-    let s = near("shimmer")
+fn d_shimmer(look: ovel.visual.Theme) -> Scene {
+    let s = near("shimmer", look)
     let theme = s.theme
     s.sheet("Red cloth, 40 m", 16.0, 14.0, 160.0, 80.0)
     let state = s.muted("Reading the pattern, thread by thread", 26.0, 38.0)
@@ -222,8 +222,8 @@ fn d_shimmer() -> Scene {
     s
 }
 
-fn d_decode_text() -> Scene {
-    let s = blank_at("decode-text", 240u32, 135u32, 1280.0 / 240.0)
+fn d_decode_text(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("decode-text", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: decode-text
@@ -237,8 +237,8 @@ fn d_decode_text() -> Scene {
     s
 }
 
-fn d_morph_text() -> Scene {
-    let s = blank_at("morph-text", 240u32, 135u32, 1280.0 / 240.0)
+fn d_morph_text(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("morph-text", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: morph-text
@@ -251,8 +251,8 @@ fn d_morph_text() -> Scene {
     s
 }
 
-fn d_pointer_effects() -> Scene {
-    let s = blank_at("pointer-effects", 240u32, 135u32, 1280.0 / 240.0)
+fn d_pointer_effects(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("pointer-effects", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     s.cover(8.0, 6.0, 224.0, 123.0, "A page where the pointer has a trail, a ring and sparks")
@@ -284,8 +284,8 @@ fn d_pointer_effects() -> Scene {
     s
 }
 
-fn d_assistant() -> Scene {
-    let s = blank("assistant", SCENE_W, SCENE_H)
+fn d_assistant(look: ovel.visual.Theme) -> Scene {
+    let s = blank("assistant", SCENE_W, SCENE_H, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
     s.bubble(QUESTION, 302.0, 14.0)
@@ -622,7 +622,7 @@ fn Scene.is_ask(s: Scene, n: u32) -> bool {
 
 // ── Glass, a key and a blind ─────────────────────────────────────────────────
 
-/// Words on a pane of glass, white whatever the theme.
+/// Words on a pane of glass.
 fn Scene.on_glass(mut s: Scene, pane: u32, face: u64, words: str, x: f32, y: f32, ink: u32) -> u32 {
     let theme = s.theme
     let id = ovel.widgets.label_in(mut s.h.tree, pane, 0u16, theme, face, words, x, y).node_id
@@ -630,30 +630,33 @@ fn Scene.on_glass(mut s: Scene, pane: u32, face: u64, words: str, x: f32, y: f32
     id
 }
 
-fn d_glass() -> Scene {
-    let s = blank("glass", SCENE_W, SCENE_H)
+fn d_glass(look: ovel.visual.Theme) -> Scene {
+    let s = blank("glass", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let view = s.h.draw_list.images.add(608u32, 328u32, develop(columns(MORNING, 608u32, 328u32), 608u32, false))
     let _ = picture(mut s.h.tree, NONE, 0u16, view, 8.0, 8.0, 304.0, 164.0, 8.0)
     let tall = ovel.widgets.text_height(s.h.tree, 1u64)
+    // Glass takes the color of the theme's cards, and its words that of the text.
+    let (ink, faint) = (theme.text, ovel.display.with_alpha(theme.text, 176u32))
+    let sun = if theme.is_dark() { 0xFFD9A0FFu32 } else { theme.warn }
     let place = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, ovel.widgets.face_width(s.h.tree, ovel.core.FONT_STRONG, "Three Peaks") + 27.0, 20.0).node_id
     s.h.tree.move_to(place, 18.0, 18.0)
     s.h.tree.set_radius(place, 10.0)
-    let _ = ovel.display.smooth_icon(mut s.h.tree, place, 0u16, ovel.icons.SUN, 24.0, 23.0, 10.0, 0xFFD9A0FFu32)
-    let _ = s.on_glass(place, ovel.core.FONT_STRONG, "Three Peaks", 37.0, 28.0 - 0.5 * tall, 0xFFFFFFFFu32)
+    let _ = ovel.display.smooth_icon(mut s.h.tree, place, 0u16, ovel.icons.SUN, 24.0, 23.0, 10.0, sun)
+    let _ = s.on_glass(place, ovel.core.FONT_STRONG, "Three Peaks", 37.0, 28.0 - 0.5 * tall, ink)
     // The day ahead, at the foot of the picture.
     let day = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 284.0, 66.0).node_id
     s.h.tree.move_to(day, 18.0, 96.0)
     s.h.tree.set_radius(day, 9.0)
-    let _ = s.on_glass(day, ovel.core.FONT_TITLE, "Clear until evening", 28.0, 102.0, 0xFFFFFFFFu32)
-    let _ = s.on_glass(day, ovel.core.FONT_UI, "The path to the hut is open", 28.0, 117.0, 0xFFFFFFB0u32)
+    let _ = s.on_glass(day, ovel.core.FONT_TITLE, "Clear until evening", 28.0, 102.0, ink)
+    let _ = s.on_glass(day, ovel.core.FONT_UI, "The path to the hut is open", 28.0, 117.0, faint)
     for i in 0..8u64 {
         let (x, h) = (150.0 + i.to_f32() * 18.0, 6.0 + 26.0 * [0.25f32, 0.45, 0.7, 0.95, 1.0, 0.75, 0.45, 0.3][i])
-        let bar = s.h.tree.add_node(day, ovel.core.KIND_BOX, 0u16, x, 142.0 - h, 13.0, h, if i == 4u64 { 0xFFD9A0FFu32 } else { 0xFFFFFF38u32 }, theme.text)
+        let bar = s.h.tree.add_node(day, ovel.core.KIND_BOX, 0u16, x, 142.0 - h, 13.0, h, if i == 4u64 { sun } else { ovel.display.with_alpha(theme.text, 56u32) }, theme.text)
         s.h.tree.set_radius(bar, 3.0)
         let hour = ["07", "09", "11", "13", "15", "17", "19", "21"][i]
         let wide = ovel.widgets.text_width(s.h.tree, hour)
-        let _ = s.on_glass(day, ovel.core.FONT_UI, hour, x + 6.5 - 0.5 * wide, 145.0, if i == 4u64 { 0xFFFFFFFFu32 } else { 0xFFFFFFA0u32 })
+        let _ = s.on_glass(day, ovel.core.FONT_UI, hour, x + 6.5 - 0.5 * wide, 145.0, if i == 4u64 { ink } else { faint })
     }
     // sample: glass
     let pane = ovel.widgets.glass_card(mut s.h.tree, NONE, 0u16, theme, 104.0, 58.0).node_id
@@ -673,8 +676,8 @@ fn d_glass() -> Scene {
     s
 }
 
-fn d_raised_button() -> Scene {
-    let s = near("raised-button")
+fn d_raised_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("raised-button", look)
     let theme = s.theme
     s.sheet("Ready when you are", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("It goes down where you press it", 26.0, 38.0)
@@ -687,8 +690,8 @@ fn d_raised_button() -> Scene {
     s
 }
 
-fn d_loading_screen() -> Scene {
-    let s = blank_at("loading-screen", 240u32, 135u32, 1280.0 / 240.0)
+fn d_loading_screen(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("loading-screen", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     let view = s.h.draw_list.images.add(576u32, 324u32, develop(columns(COLD, 576u32, 324u32), 576u32, false))
     let _ = picture(mut s.h.tree, NONE, 0u16, view, 0.0, 0.0, 240.0, 135.0, 0.0)

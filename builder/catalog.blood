@@ -11,7 +11,7 @@ pub fn index(c: Ctx) -> str {
     let about = "${c.demos.len()} Ovel components, each a live scene in WebAssembly with the Blood code that builds it."
     web.page(head(c, "Components: Ovel", about, false)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
-        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>Components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>Each picture shows the part in use, drawn by Ovel when the site was built. Open a page to press it, type in it or drag it yourself.</p><nav class='jump' aria-label='Groups'>"
+        let body = "<main class='wide'><header class='pagehead'><p class='kicker'>Components</p><h1>${c.demos.len()} parts, all live</h1><p class='lead'>Each picture shows the part in use, drawn by Ovel when the site was built. Open a page to press it, type in it or drag it yourself, and to see it in other colors.</p><nav class='jump' aria-label='Groups'>"
         for g in GROUPS { body = "${body}<a href='#${g.lower()}'>${g} <b>${count_in(c, g)}</b></a>" }
         body = "${body}</nav>${stop_films()}</header>"
         for g in GROUPS {
@@ -52,7 +52,8 @@ pub fn component(c: Ctx, i: u64) -> str {
     web.page(head(c, "${d.title}: Ovel components", about, true)) { v =>
         v.html(web.Html.trusted(top(c, "/components/")))
         v.html(web.Html.trusted("<div class='doc'>${side(c, d.slug)}<main class='article'><p class='kicker'><a href='${c.url("/components/")}'>Components</a> / ${d.group}</p><h1>${esc(d.title)}</h1><p class='lead'>${esc(d.blurb)}</p>"))
-        live(mut v, c, d.slug)
+        // The page about themes has eight of them in its scene.
+        if d.slug == "theme" { live(mut v, c, d.slug) } else { live_in(mut v, c, d.slug, ovel_app.OWN, c.still(d.slug)) }
         v.html(web.Html.trusted("<p class='cap'>Live: Ovel draws this in your browser. The drawn pointer shows how it works; take over with your own, or press, type and tab in it.</p>"))
         if !code.is_empty() {
             v.html(web.Html.trusted("<h2>Code</h2>${code_block(code)}"))
