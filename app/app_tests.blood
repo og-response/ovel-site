@@ -31,6 +31,22 @@ test "the scenes draw in Inter, and no label is cut" {
     assert cut == ""
 }
 
+/// The .ttf file `ttf` has a table of this name.
+fn has_table(ttf: [u8], name: [u8]) -> bool {
+    for i in 0..(ttf[4u64].to_u64() * 256u64 + ttf[5u64].to_u64()) {
+        let at = 12u64 + 16u64 * i
+        if ttf[at..at + 4u64] == name { return true }
+    }
+    false
+}
+
+test "the two fonts of the pages have what a browser asks for" {
+    for ttf in [ovel_app.inter(), ovel_app.strong()] {
+        for name in ["cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post", "OS/2"] { assert has_table(ttf, name) }
+        assert !has_table(ttf, "GSUB")
+    }
+}
+
 test "the text scene has a glyph for each character, those of its fallback font too" {
     let s = ovel_app.make("text")
     let t = s.h.tree
