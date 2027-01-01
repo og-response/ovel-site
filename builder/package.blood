@@ -9,7 +9,7 @@ Package {
         Dep { name: "web", caps: [], source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web" } }
         Dep { name: "web_build", caps: [.Fs, .Stdio], source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web_build" } }
         Dep { name: "ovel_app", caps: [] }
-        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "2c9f340991be82ac397b378d197a578c97290761" } }
+        Dep { name: "ovel", caps: [], source: .Git { url: "https://github.com/og-response/Ovel.git", rev: "b2738e9cb98394bde7b810056da390000aa4ea07" } }
         Dep { name: "image", source: .Blood }
         Dep { name: "md", source: .Blood }
     ]
