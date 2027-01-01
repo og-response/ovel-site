@@ -11,14 +11,16 @@ LETTERS = "20-7E,A0-FF,401,410-44F,451,2013,2014,2018,2019,201C,201D,2022,2026,2
 CODE_LETTERS = "20-7E,A0-FF,401,410-44F,451,2013,2014,2026"
 
 
-def embed(source, letters, name, about):
-    """`letters` are code points in hex, or None for all that the file has."""
+def embed(source, letters, name, about, page=False):
+    """`letters` are code points in hex, or None for all that the file has.
+    With `page` the pages take the file as their font too: a browser refuses
+    one without the tables `post` and `OS/2`, which the scenes have no use for."""
     options = subset.Options()
     options.hinting = False
     options.layout_features = ["kern"]
     options.name_IDs = [0, 13, 14]
     options.notdef_outline = True
-    options.drop_tables += ["GSUB", "GDEF", "STAT", "post", "OS/2", "gasp"]
+    options.drop_tables += ["GSUB", "GDEF", "STAT", "gasp"] + ([] if page else ["post", "OS/2"])
     font = TTFont(source, recalcTimestamp=False)
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=subset.parse_unicodes(letters) if letters else font.getBestCmap())
@@ -56,7 +58,7 @@ pub fn {name}() -> Vec<u8> {{
 
 embed("fonts/Inter-Regular.ttf", LETTERS, "inter", """/// Inter Regular, cut to the letters of the scenes by fonts/embed.py: a page
 /// has no files to read a font from. Under the SIL Open Font License, see
-/// fonts/Inter-OFL.txt.""")
+/// fonts/Inter-OFL.txt.""", page=True)
 embed("fonts/JetBrainsMonoNL-Regular.ttf", CODE_LETTERS, "mono", """/// JetBrains Mono NL Regular, cut to the letters of the scenes with code by
 /// fonts/embed.py. Under the SIL Open Font License, see
 /// fonts/JetBrainsMono-OFL.txt.""")
@@ -64,4 +66,4 @@ embed("fonts/NotoSansJP-Regular-scene.ttf", None, "noto", """/// Noto Sans JP Re
 /// fonts/japanese.py and fonts/embed.py. Under the SIL Open Font License, see
 /// fonts/NotoSansJP-OFL.txt.""")
 embed("fonts/Inter-SemiBold.ttf", LETTERS, "strong", """/// Inter SemiBold, for the headings and buttons of the scenes, cut by
-/// fonts/embed.py. Under the SIL Open Font License, see fonts/Inter-OFL.txt.""")
+/// fonts/embed.py. Under the SIL Open Font License, see fonts/Inter-OFL.txt.""", page=True)
