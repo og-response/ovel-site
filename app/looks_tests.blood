@@ -11,8 +11,6 @@ fn faint_buttons(look: u32) -> str {
         for i in 0..t.len() {
             let id = i.to_u32()
             if t.kinds[i] != ovel.core.KIND_BUTTON || !t.has_text(id) || t.bg[i] & 255u32 != 255u32 { continue }
-            // The first letter of a name, which stands beside it, is on a color of Ovel's own.
-            if d.slug == "chat" && t.text(id).len() == 1u64 { continue }
             if ovel.ledger.contrast(t.fg[i], t.bg[i]) < 4.5 { bad = "${bad}${d.slug}: ${t.text_str(id)}; " }
         }
     }
