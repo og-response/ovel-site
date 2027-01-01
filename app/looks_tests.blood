@@ -1,0 +1,50 @@
+namespace ovel_app
+
+/// What cannot be read on a button of the scenes in `look`.
+fn faint_buttons(look: u32) -> str {
+    let bad = ""
+    for d in demos() {
+        let s = make_in(d.slug, wear(look))
+        // This one is about other themes, and wears eight of them.
+        if d.slug == "theme" { continue }
+        let t = s.h.tree
+        for i in 0..t.len() {
+            let id = i.to_u32()
+            if t.kinds[i] != ovel.core.KIND_BUTTON || !t.has_text(id) || t.bg[i] & 255u32 != 255u32 { continue }
+            // The first letter of a name, which stands beside it, is on a color of Ovel's own.
+            if d.slug == "chat" && t.text(id).len() == 1u64 { continue }
+            if ovel.ledger.contrast(t.fg[i], t.bg[i]) < 4.5 { bad = "${bad}${d.slug}: ${t.text_str(id)}; " }
+        }
+    }
+    bad
+}
+
+test "every scene builds in a light look, and its buttons can be read" {
+    std.test.assert_eq("faint", faint_buttons(look_of(0u32, false)), "")
+}
+
+test "every scene builds in a dark look, and its buttons can be read" {
+    std.test.assert_eq("faint", faint_buttons(look_of(3u32, true)), "")
+}
+
+test "a scene in other colors is made again, and goes on if it showed itself" {
+    let s = init(Props { scene: "button", still: "a.png", looks: true })
+    let own = s.scene.theme.accent
+    s.wear(look_of(1u32, false))
+    assert s.hand.is_empty() && s.still == "" && !s.dark
+    assert s.scene.theme.accent != own && s.scene.theme.accent == wear(look_of(1u32, false)).accent
+    s.show()
+    assert s.scene.theme.accent == wear(look_of(1u32, false)).accent
+    s.wear(look_of(1u32, true))
+    assert s.hand.len() == 1u64 && s.dark
+    // Back in the site's own colors it remembers light or dark for the next.
+    s.wear(OWN)
+    assert s.scene.theme.accent == own && s.dark
+}
+
+test "a look is the line of Blood that makes it" {
+    assert look_line(OWN) == "let theme = ovel.visual.Theme.crimson()"
+    assert look_line(look_of(0u32, false)) == "let theme = ovel.ledger.look(ovel.ledger.SAPPHIRE, false).theme()"
+    assert look_line(LAST_LOOK) == "let theme = ovel.ledger.look(ovel.ledger.GRAPHITE, true).theme()"
+    assert look_of(5u32, true) == LAST_LOOK
+}

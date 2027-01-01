@@ -19,6 +19,8 @@ pub struct Ctx {
     pub demos: Vec<ovel_app.Demo>
     pub stills: Vec<str>
     pub home_stills: Vec<str>
+    /// A still frame for each of `LOOKS`.
+    pub look_stills: Vec<str>
     /// The moving picture of each component; empty for one that stands still.
     pub films: Vec<str>
     /// The film on the home page, and the picture that shows until it plays.
@@ -128,8 +130,16 @@ pub fn stop_films() -> str { "<button class='again films' type='button' hidden><
 /// A live scene: the island over the scene's still frame. It shows itself in
 /// use until the visitor takes it; the button stops that or starts it again.
 pub fn live(mut v: web.View<web.Empty>, c: Ctx, slug: str) {
-    let props = ovel_app.Props { scene: slug.clone(), still: c.still(slug) }
+    show(mut v, c, ovel_app.Props { scene: slug.clone(), still: c.still(slug) })
+}
+
+/// The same with a row of colors under it, which starts in those of `look`.
+pub fn live_in(mut v: web.View<web.Empty>, c: Ctx, slug: str, look: u32, still: str) {
+    show(mut v, c, ovel_app.Props { scene: slug.clone(), still: still.clone(), look, looks: true })
+}
+
+fn show(mut v: web.View<web.Empty>, c: Ctx, move props: ovel_app.Props) {
     v.html(web.Html.trusted("<div class='show'>"))
-    v.island(ovel_app.part().with(props), web.IslandOptions { src: c.wasm, boot: .Visible, class: "live" })
+    v.island(ovel_app.part().with(move props), web.IslandOptions { src: c.wasm, boot: .Visible, class: "live" })
     v.html(web.Html.trusted("<button class='again' type='button' hidden></button></div>"))
 }

@@ -139,133 +139,137 @@ pub fn demos() -> Vec<Demo> {
     ]
 }
 
-/// The scene of the page `slug`. Unknown names get the home page's panel.
-pub fn make(slug: str) -> Scene {
-    let s = build(slug)
+/// The scene of the page `slug` in the site's own colors. Unknown names get
+/// the home page's panel.
+pub fn make(slug: str) -> Scene { make_in(slug, ovel.visual.Theme.crimson()) }
+
+/// The same scene in the colors of `look`.
+pub fn make_in(slug: str, look: ovel.visual.Theme) -> Scene {
+    let s = build(slug, look)
     s.finish()
     s
 }
 
-fn build(slug: str) -> Scene {
-    if slug == "button" { return d_button() }
-    if slug == "icon-button" { return d_icon_button() }
-    if slug == "checkbox" { return d_checkbox() }
-    if slug == "switch" { return d_switch() }
-    if slug == "radio-group" { return d_radio() }
-    if slug == "slider" { return d_slider() }
-    if slug == "number-field" { return d_number() }
-    if slug == "segmented" { return d_segmented() }
-    if slug == "text-field" { return d_text_field() }
-    if slug == "text-area" { return d_text_area() }
-    if slug == "select" { return d_select() }
-    if slug == "combobox" { return d_combobox() }
-    if slug == "date-picker" { return d_date_picker() }
-    if slug == "calendar" { return d_calendar() }
-    if slug == "key-cap" { return d_key_cap() }
-    if slug == "tabs" { return d_tabs() }
-    if slug == "breadcrumb" { return d_breadcrumb() }
-    if slug == "pager" { return d_pager() }
-    if slug == "steps" { return d_steps() }
-    if slug == "menu" { return d_menu() }
-    if slug == "command-palette" { return d_palette() }
-    if slug == "tree" { return d_tree() }
-    if slug == "dialog" { return d_dialog() }
-    if slug == "drawer" { return d_drawer() }
-    if slug == "popover" { return d_popover() }
-    if slug == "tooltip" { return d_tooltip() }
-    if slug == "toast" { return d_toast() }
-    if slug == "badge" { return d_badge() }
-    if slug == "avatar" { return d_avatar() }
-    if slug == "callout" { return d_callout() }
-    if slug == "card" { return d_card() }
-    if slug == "chip" { return d_chip() }
-    if slug == "divider" { return d_divider() }
-    if slug == "empty-state" { return d_empty() }
-    if slug == "icons" { return d_icons() }
-    if slug == "meter" { return d_meter() }
-    if slug == "progress" { return d_progress() }
-    if slug == "skeleton" { return d_skeleton() }
-    if slug == "spinner" { return d_spinner() }
-    if slug == "text" { return d_text() }
-    if slug == "theme" { return d_theme() }
-    if slug == "accordion" { return d_accordion() }
-    if slug == "split-pane" { return d_split() }
-    if slug == "scroll-area" { return d_scroll() }
-    if slug == "table" { return d_table() }
-    if slug == "virtual-list" { return d_list() }
-    if slug == "virtual-grid" { return d_grid() }
-    if slug == "effects" { return d_effects() }
-    if slug == "chart" { return d_chart() }
-    if slug == "ring-chart" { return d_ring_chart() }
-    if slug == "color-panel" { return d_color_panel() }
-    if slug == "rating" { return d_rating() }
-    if slug == "toggle-group" { return d_toggle_group() }
-    if slug == "code-field" { return d_code_field() }
-    if slug == "rolling-number" { return d_rolling_number() }
-    if slug == "carousel" { return d_carousel() }
-    if slug == "hover-card" { return d_hover_card() }
-    if slug == "gradient-text" { return d_gradient_text() }
-    if slug == "tilt-card" { return d_tilt_card() }
-    if slug == "flip-card" { return d_flip_card() }
-    if slug == "card-flow" { return d_card_flow() }
-    if slug == "card-ring" { return d_card_ring() }
-    if slug == "card-pile" { return d_card_pile() }
-    if slug == "lens-text" { return d_lens_text() }
-    if slug == "reveal-text" { return d_reveal_text() }
-    if slug == "dock" { return d_dock() }
-    if slug == "sidebar" { return d_sidebar() }
-    if slug == "chat" { return d_chat() }
-    if slug == "code-editor" { return d_code_editor() }
-    if slug == "diff" { return d_diff() }
-    if slug == "launch-bar" { return d_launch_bar() }
-    if slug == "island" { return d_island() }
-    if slug == "opening-card" { return d_opening_card() }
-    if slug == "work-button" { return d_work_button() }
-    if slug == "hold-button" { return d_hold_button() }
-    if slug == "busy-card" { return d_busy_card() }
-    if slug == "drum" { return d_drum() }
-    if slug == "backdrop" { return d_backdrop() }
-    if slug == "endless-row" { return d_endless_row() }
-    if slug == "before-after" { return d_before_after() }
-    if slug == "confetti" { return d_confetti() }
-    if slug == "dashboard" { return d_dashboard() }
-    if slug == "glass" { return d_glass() }
-    if slug == "raised-button" { return d_raised_button() }
-    if slug == "loading-screen" { return d_loading_screen() }
-    if slug == "prompt-box" { return d_prompt_box() }
-    if slug == "thinking-steps" { return d_thinking_steps() }
-    if slug == "markdown" { return d_markdown() }
-    if slug == "stream-text" { return d_stream_text() }
-    if slug == "voice-ball" { return d_voice_ball() }
-    if slug == "shimmer" { return d_shimmer() }
-    if slug == "decode-text" { return d_decode_text() }
-    if slug == "morph-text" { return d_morph_text() }
-    if slug == "pointer-effects" { return d_pointer_effects() }
-    if slug == "assistant" { return d_assistant() }
-    if slug == "time-field" { return d_time_field() }
-    if slug == "shortcut-field" { return d_shortcut_field() }
-    if slug == "multi-select" { return d_multi_select() }
-    if slug == "toolbar" { return d_toolbar() }
-    if slug == "status-bar" { return d_status_bar() }
-    if slug == "description-list" { return d_description_list() }
-    if slug == "panes" { return d_panes() }
-    if slug == "app-window" { return d_app_window() }
-    if slug == "settings-page" { return d_settings_page() }
-    if slug == "countdown" { return d_countdown() }
-    if slug == "day-strip" { return d_day_strip() }
-    if slug == "pick-bars" { return d_pick_bars() }
-    if slug == "dot-columns" { return d_dot_columns() }
-    if slug == "avatar-group" { return d_avatar_group() }
-    if slug == "eyes" { return d_eyes() }
-    if slug == "waveform" { return d_waveform() }
-    if slug == "play-button" { return d_play_button() }
-    if slug == "round-toggle" { return d_round_toggle() }
-    if slug == "pulse-line" { return d_pulse_line() }
-    if slug == "journey" { return d_journey() }
-    if slug == "route-map" { return d_route_map() }
-    if slug == "trip" { return d_trip() }
-    if slug == "feed" { return d_feed() }
-    d_settings()
+fn build(slug: str, look: ovel.visual.Theme) -> Scene {
+    if slug == "button" { return d_button(look) }
+    if slug == "icon-button" { return d_icon_button(look) }
+    if slug == "checkbox" { return d_checkbox(look) }
+    if slug == "switch" { return d_switch(look) }
+    if slug == "radio-group" { return d_radio(look) }
+    if slug == "slider" { return d_slider(look) }
+    if slug == "number-field" { return d_number(look) }
+    if slug == "segmented" { return d_segmented(look) }
+    if slug == "text-field" { return d_text_field(look) }
+    if slug == "text-area" { return d_text_area(look) }
+    if slug == "select" { return d_select(look) }
+    if slug == "combobox" { return d_combobox(look) }
+    if slug == "date-picker" { return d_date_picker(look) }
+    if slug == "calendar" { return d_calendar(look) }
+    if slug == "key-cap" { return d_key_cap(look) }
+    if slug == "tabs" { return d_tabs(look) }
+    if slug == "breadcrumb" { return d_breadcrumb(look) }
+    if slug == "pager" { return d_pager(look) }
+    if slug == "steps" { return d_steps(look) }
+    if slug == "menu" { return d_menu(look) }
+    if slug == "command-palette" { return d_palette(look) }
+    if slug == "tree" { return d_tree(look) }
+    if slug == "dialog" { return d_dialog(look) }
+    if slug == "drawer" { return d_drawer(look) }
+    if slug == "popover" { return d_popover(look) }
+    if slug == "tooltip" { return d_tooltip(look) }
+    if slug == "toast" { return d_toast(look) }
+    if slug == "badge" { return d_badge(look) }
+    if slug == "avatar" { return d_avatar(look) }
+    if slug == "callout" { return d_callout(look) }
+    if slug == "card" { return d_card(look) }
+    if slug == "chip" { return d_chip(look) }
+    if slug == "divider" { return d_divider(look) }
+    if slug == "empty-state" { return d_empty(look) }
+    if slug == "icons" { return d_icons(look) }
+    if slug == "meter" { return d_meter(look) }
+    if slug == "progress" { return d_progress(look) }
+    if slug == "skeleton" { return d_skeleton(look) }
+    if slug == "spinner" { return d_spinner(look) }
+    if slug == "text" { return d_text(look) }
+    if slug == "theme" { return d_theme(look) }
+    if slug == "accordion" { return d_accordion(look) }
+    if slug == "split-pane" { return d_split(look) }
+    if slug == "scroll-area" { return d_scroll(look) }
+    if slug == "table" { return d_table(look) }
+    if slug == "virtual-list" { return d_list(look) }
+    if slug == "virtual-grid" { return d_grid(look) }
+    if slug == "effects" { return d_effects(look) }
+    if slug == "chart" { return d_chart(look) }
+    if slug == "ring-chart" { return d_ring_chart(look) }
+    if slug == "color-panel" { return d_color_panel(look) }
+    if slug == "rating" { return d_rating(look) }
+    if slug == "toggle-group" { return d_toggle_group(look) }
+    if slug == "code-field" { return d_code_field(look) }
+    if slug == "rolling-number" { return d_rolling_number(look) }
+    if slug == "carousel" { return d_carousel(look) }
+    if slug == "hover-card" { return d_hover_card(look) }
+    if slug == "gradient-text" { return d_gradient_text(look) }
+    if slug == "tilt-card" { return d_tilt_card(look) }
+    if slug == "flip-card" { return d_flip_card(look) }
+    if slug == "card-flow" { return d_card_flow(look) }
+    if slug == "card-ring" { return d_card_ring(look) }
+    if slug == "card-pile" { return d_card_pile(look) }
+    if slug == "lens-text" { return d_lens_text(look) }
+    if slug == "reveal-text" { return d_reveal_text(look) }
+    if slug == "dock" { return d_dock(look) }
+    if slug == "sidebar" { return d_sidebar(look) }
+    if slug == "chat" { return d_chat(look) }
+    if slug == "code-editor" { return d_code_editor(look) }
+    if slug == "diff" { return d_diff(look) }
+    if slug == "launch-bar" { return d_launch_bar(look) }
+    if slug == "island" { return d_island(look) }
+    if slug == "opening-card" { return d_opening_card(look) }
+    if slug == "work-button" { return d_work_button(look) }
+    if slug == "hold-button" { return d_hold_button(look) }
+    if slug == "busy-card" { return d_busy_card(look) }
+    if slug == "drum" { return d_drum(look) }
+    if slug == "backdrop" { return d_backdrop(look) }
+    if slug == "endless-row" { return d_endless_row(look) }
+    if slug == "before-after" { return d_before_after(look) }
+    if slug == "confetti" { return d_confetti(look) }
+    if slug == "dashboard" { return d_dashboard(look) }
+    if slug == "glass" { return d_glass(look) }
+    if slug == "raised-button" { return d_raised_button(look) }
+    if slug == "loading-screen" { return d_loading_screen(look) }
+    if slug == "prompt-box" { return d_prompt_box(look) }
+    if slug == "thinking-steps" { return d_thinking_steps(look) }
+    if slug == "markdown" { return d_markdown(look) }
+    if slug == "stream-text" { return d_stream_text(look) }
+    if slug == "voice-ball" { return d_voice_ball(look) }
+    if slug == "shimmer" { return d_shimmer(look) }
+    if slug == "decode-text" { return d_decode_text(look) }
+    if slug == "morph-text" { return d_morph_text(look) }
+    if slug == "pointer-effects" { return d_pointer_effects(look) }
+    if slug == "assistant" { return d_assistant(look) }
+    if slug == "time-field" { return d_time_field(look) }
+    if slug == "shortcut-field" { return d_shortcut_field(look) }
+    if slug == "multi-select" { return d_multi_select(look) }
+    if slug == "toolbar" { return d_toolbar(look) }
+    if slug == "status-bar" { return d_status_bar(look) }
+    if slug == "description-list" { return d_description_list(look) }
+    if slug == "panes" { return d_panes(look) }
+    if slug == "app-window" { return d_app_window(look) }
+    if slug == "settings-page" { return d_settings_page(look) }
+    if slug == "countdown" { return d_countdown(look) }
+    if slug == "day-strip" { return d_day_strip(look) }
+    if slug == "pick-bars" { return d_pick_bars(look) }
+    if slug == "dot-columns" { return d_dot_columns(look) }
+    if slug == "avatar-group" { return d_avatar_group(look) }
+    if slug == "eyes" { return d_eyes(look) }
+    if slug == "waveform" { return d_waveform(look) }
+    if slug == "play-button" { return d_play_button(look) }
+    if slug == "round-toggle" { return d_round_toggle(look) }
+    if slug == "pulse-line" { return d_pulse_line(look) }
+    if slug == "journey" { return d_journey(look) }
+    if slug == "route-map" { return d_route_map(look) }
+    if slug == "trip" { return d_trip(look) }
+    if slug == "feed" { return d_feed(look) }
+    d_settings(look)
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -289,6 +293,15 @@ fn Scene.button(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
     b.node_id
 }
 
+/// A button beside the main one.
+fn Scene.quiet(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
+    let theme = s.theme
+    let w = ovel.widgets.text_width(s.h.tree, text) + 8.0
+    let b = ovel.widgets.button_tone(mut s.h.tree, NONE, 0u16, theme, text, w, 15.0, ovel.widgets.BUTTON_SECONDARY)
+    s.h.tree.move_to(b.node_id, x, y)
+    b.node_id
+}
+
 fn Scene.heading(mut s: Scene, text: str, x: f32, y: f32) -> u32 {
     let theme = s.theme
     ovel.widgets.label_in(mut s.h.tree, NONE, 0u16, theme, ovel.core.FONT_STRONG, text, x, y).node_id
@@ -300,6 +313,13 @@ fn Scene.sheet(mut s: Scene, title: str, x: f32, y: f32, w: f32, h: f32) {
     let _ = ovel.widgets.shadow(mut s.h.tree, NONE, 0u16, theme, x, y, w, h)
     let _ = ovel.widgets.sheet(mut s.h.tree, NONE, 0u16, theme, x, y, w, h, 7.0, theme.surface)
     if !title.is_empty() { let _ = s.heading(title, x + 10.0, y + 9.0) }
+}
+
+/// The theme for words on a picture: white, whatever the page is written in.
+fn on_picture(theme: ovel.visual.Theme) -> ovel.visual.Theme {
+    let t = theme
+    t.text = 0xFFFFFFFFu32
+    t
 }
 
 /// The line at the foot of the scene that says what the last press did.
@@ -315,8 +335,8 @@ fn icon_text(code: u32) -> str { ovel.icons.text(code) }
 
 // ── Input ────────────────────────────────────────────────────────────────────
 
-fn d_button() -> Scene {
-    let s = near("button")
+fn d_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("button", look)
     let theme = s.theme
     s.sheet("Weekly notes", 16.0, 14.0, 160.0, 80.0)
     let _ = s.muted("The loom ran for six days and", 26.0, 36.0)
@@ -324,17 +344,16 @@ fn d_button() -> Scene {
     // sample: button
     let save = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "Save", 40.0, 15.0)
     s.h.tree.move_to(save.node_id, 26.0, 70.0)
-    let del = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.TRASH)} Delete", 48.0, 15.0)
+    let del = ovel.widgets.button_tone(mut s.h.tree, NONE, 0u16, theme, "${icon_text(ovel.icons.TRASH)} Delete", 48.0, 15.0, ovel.widgets.BUTTON_SECONDARY)
     s.h.tree.move_to(del.node_id, 72.0, 70.0)
-    s.h.tree.set_bg(del.node_id, theme.surface_alt)
     // end
     for b in [save.node_id, del.node_id] { s.act(b, ACT_COUNT, 0i64) }
     s.echo = s.muted("Not saved", 126.0, 73.0)
     s
 }
 
-fn d_icon_button() -> Scene {
-    let s = near("icon-button")
+fn d_icon_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("icon-button", look)
     let theme = s.theme
     s.sheet("render.blood", 16.0, 14.0, 160.0, 80.0)
     let _ = s.muted("Changed a minute ago", 26.0, 36.0)
@@ -350,8 +369,8 @@ fn d_icon_button() -> Scene {
     s
 }
 
-fn d_checkbox() -> Scene {
-    let s = near("checkbox")
+fn d_checkbox(look: ovel.visual.Theme) -> Scene {
+    let s = near("checkbox", look)
     let theme = s.theme
     s.sheet("Editor", 16.0, 8.0, 160.0, 92.0)
     // sample: checkbox
@@ -365,8 +384,8 @@ fn d_checkbox() -> Scene {
     s
 }
 
-fn d_switch() -> Scene {
-    let s = near("switch")
+fn d_switch(look: ovel.visual.Theme) -> Scene {
+    let s = near("switch", look)
     let theme = s.theme
     s.sheet("Notifications", 16.0, 10.0, 160.0, 88.0)
     // sample: switch
@@ -384,8 +403,8 @@ fn d_switch() -> Scene {
     s
 }
 
-fn d_radio() -> Scene {
-    let s = near("radio-group")
+fn d_radio(look: ovel.visual.Theme) -> Scene {
+    let s = near("radio-group", look)
     let theme = s.theme
     s.sheet("Text size", 16.0, 8.0, 160.0, 92.0)
     // sample: radio-group
@@ -396,8 +415,8 @@ fn d_radio() -> Scene {
     s
 }
 
-fn d_slider() -> Scene {
-    let s = near("slider")
+fn d_slider(look: ovel.visual.Theme) -> Scene {
+    let s = near("slider", look)
     let theme = s.theme
     s.sheet("Sound", 16.0, 14.0, 160.0, 80.0)
     let _ = s.muted("Volume", 26.0, 36.0)
@@ -410,8 +429,8 @@ fn d_slider() -> Scene {
     s
 }
 
-fn d_number() -> Scene {
-    let s = near("number-field")
+fn d_number(look: ovel.visual.Theme) -> Scene {
+    let s = near("number-field", look)
     let theme = s.theme
     s.sheet("Print", 16.0, 14.0, 160.0, 80.0)
     let _ = s.label("Copies", 26.0, 41.0)
@@ -424,8 +443,8 @@ fn d_number() -> Scene {
     s
 }
 
-fn d_segmented() -> Scene {
-    let s = near("segmented")
+fn d_segmented(look: ovel.visual.Theme) -> Scene {
+    let s = near("segmented", look)
     let theme = s.theme
     s.sheet("Woven this", 16.0, 14.0, 160.0, 80.0)
     // sample: segmented
@@ -444,8 +463,8 @@ fn d_segmented() -> Scene {
     s
 }
 
-fn d_text_field() -> Scene {
-    let s = near("text-field")
+fn d_text_field(look: ovel.visual.Theme) -> Scene {
+    let s = near("text-field", look)
     let theme = s.theme
     s.sheet("Sign up", 16.0, 8.0, 160.0, 92.0)
     let _ = s.muted("Name", 26.0, 27.0)
@@ -463,8 +482,8 @@ fn d_text_field() -> Scene {
     s
 }
 
-fn d_text_area() -> Scene {
-    let s = near("text-area")
+fn d_text_area(look: ovel.visual.Theme) -> Scene {
+    let s = near("text-area", look)
     let theme = s.theme
     s.sheet("New comment", 16.0, 8.0, 160.0, 92.0)
     // sample: text-area
@@ -479,8 +498,8 @@ fn d_text_area() -> Scene {
     s
 }
 
-fn d_select() -> Scene {
-    let s = near("select")
+fn d_select(look: ovel.visual.Theme) -> Scene {
+    let s = near("select", look)
     let theme = s.theme
     s.sheet("New project", 16.0, 8.0, 160.0, 92.0)
     let _ = s.muted("Language", 26.0, 27.0)
@@ -492,8 +511,8 @@ fn d_select() -> Scene {
     s
 }
 
-fn d_combobox() -> Scene {
-    let s = near("combobox")
+fn d_combobox(look: ovel.visual.Theme) -> Scene {
+    let s = near("combobox", look)
     let theme = s.theme
     s.sheet("Add to basket", 16.0, 6.0, 160.0, 96.0)
     // sample: combobox
@@ -505,8 +524,8 @@ fn d_combobox() -> Scene {
     s
 }
 
-fn d_date_picker() -> Scene {
-    let s = blank_at("date-picker", 256u32, 144u32, 5.0)
+fn d_date_picker(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("date-picker", 256u32, 144u32, 5.0, look)
     let theme = s.theme
     s.sheet("", 10.0, 6.0, 236.0, 132.0)
     let _ = s.label("Cut the blue cloth", 148.0, 18.0)
@@ -521,8 +540,8 @@ fn d_date_picker() -> Scene {
     s
 }
 
-fn d_calendar() -> Scene {
-    let s = near("calendar")
+fn d_calendar(look: ovel.visual.Theme) -> Scene {
+    let s = near("calendar", look)
     let theme = s.theme
     // sample: calendar
     let cal = ovel.pickers.calendar(mut s.h.tree, NONE, 0u16, theme, 8.0, 6.0, 2026u32, 12u32, 30u32)
@@ -535,8 +554,8 @@ fn d_calendar() -> Scene {
     s
 }
 
-fn d_key_cap() -> Scene {
-    let s = near("key-cap")
+fn d_key_cap(look: ovel.visual.Theme) -> Scene {
+    let s = near("key-cap", look)
     let theme = s.theme
     s.sheet("Shortcuts", 16.0, 8.0, 160.0, 92.0)
     let _ = s.label("Command palette", 26.0, 36.0)
@@ -560,8 +579,8 @@ fn d_key_cap() -> Scene {
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
-fn d_tabs() -> Scene {
-    let s = near("tabs")
+fn d_tabs(look: ovel.visual.Theme) -> Scene {
+    let s = near("tabs", look)
     let theme = s.theme
     s.sheet("", 8.0, 8.0, 176.0, 92.0)
     // sample: tabs
@@ -585,8 +604,8 @@ fn d_tabs() -> Scene {
     s
 }
 
-fn d_breadcrumb() -> Scene {
-    let s = near("breadcrumb")
+fn d_breadcrumb(look: ovel.visual.Theme) -> Scene {
+    let s = near("breadcrumb", look)
     let theme = s.theme
     s.sheet("", 8.0, 14.0, 176.0, 80.0)
     // sample: breadcrumb
@@ -609,8 +628,8 @@ fn d_breadcrumb() -> Scene {
     s
 }
 
-fn d_pager() -> Scene {
-    let s = near("pager")
+fn d_pager(look: ovel.visual.Theme) -> Scene {
+    let s = near("pager", look)
     let theme = s.theme
     s.sheet("Orders", 8.0, 8.0, 176.0, 92.0)
     for i in 0..3u64 {
@@ -630,25 +649,24 @@ fn d_pager() -> Scene {
     s
 }
 
-fn d_steps() -> Scene {
-    let s = near("steps")
+fn d_steps(look: ovel.visual.Theme) -> Scene {
+    let s = near("steps", look)
     let theme = s.theme
     s.sheet("Your order", 8.0, 8.0, 176.0, 92.0)
     // sample: steps
     let flow = ovel.pickers.steps(mut s.h.tree, NONE, 0u16, theme, ["Cart", "Address", "Payment", "Done"], 22.0, 30.0, 45.0, 1u64)
     // end
     s.steps.push(flow)
-    let back = s.button("Back", 18.0, 78.0)
+    let back = s.quiet("Back", 18.0, 78.0)
     let next = s.button("Next", 50.0, 78.0)
-    s.h.tree.set_bg(back, theme.surface_alt)
     s.act(back, ACT_STEP, -1i64)
     s.act(next, ACT_STEP, 1i64)
     s.echo = s.muted("Step 2 of 4", 128.0, 81.0)
     s
 }
 
-fn d_menu() -> Scene {
-    let s = blank_at("menu", 224u32, 126u32, 1280.0 / 224.0)
+fn d_menu(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("menu", 224u32, 126u32, 1280.0 / 224.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 208.0, 114.0)
     let open = s.button("${icon_text(ovel.icons.MENU)} Edit", 16.0, 12.0)
@@ -665,8 +683,8 @@ fn d_menu() -> Scene {
     s
 }
 
-fn d_palette() -> Scene {
-    let s = blank_at("command-palette", 240u32, 135u32, 1280.0 / 240.0)
+fn d_palette(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("command-palette", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     // sample: command-palette
     let cmds = ovel.pickers.palette(mut s.h.tree, NONE, 0u16, theme, ["Open file", "Open recent", "Save all", "Close editor", "Toggle sidebar", "Go to line", "Format document", "Run tests"], ["Ctrl+O", "", "Ctrl+K S", "Ctrl+W", "Ctrl+B", "Ctrl+G", "Shift+Alt+F", ""], 20.0, 8.0, 200.0, 8u64)
@@ -677,8 +695,8 @@ fn d_palette() -> Scene {
     s
 }
 
-fn d_tree() -> Scene {
-    let s = blank_at("tree", 240u32, 135u32, 1280.0 / 240.0)
+fn d_tree(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("tree", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     // sample: tree
@@ -699,8 +717,8 @@ fn d_tree() -> Scene {
 
 // ── Overlay ──────────────────────────────────────────────────────────────────
 
-fn d_dialog() -> Scene {
-    let s = near("dialog")
+fn d_dialog(look: ovel.visual.Theme) -> Scene {
+    let s = near("dialog", look)
     let theme = s.theme
     s.sheet("Files", 8.0, 8.0, 176.0, 92.0)
     let files = ["core.blood", "input.blood", "render.blood"]
@@ -722,8 +740,8 @@ fn d_dialog() -> Scene {
     s
 }
 
-fn d_drawer() -> Scene {
-    let s = near("drawer")
+fn d_drawer(look: ovel.visual.Theme) -> Scene {
+    let s = near("drawer", look)
     let theme = s.theme
     let open = s.button("${icon_text(ovel.icons.MENU)} Menu", 10.0, 8.0)
     let _ = ovel.widgets.divider(mut s.h.tree, NONE, 0u16, theme, 0.0, 29.0, 192.0)
@@ -740,14 +758,13 @@ fn d_drawer() -> Scene {
     s
 }
 
-fn d_popover() -> Scene {
-    let s = near("popover")
+fn d_popover(look: ovel.visual.Theme) -> Scene {
+    let s = near("popover", look)
     let theme = s.theme
     s.sheet("Release 0.1", 8.0, 8.0, 176.0, 92.0)
     let _ = s.muted("Ready since this morning", 18.0, 30.0)
     let a = s.button("${icon_text(ovel.icons.INFO)} What is new", 18.0, 44.0)
-    let b = s.button("Share", 82.0, 44.0)
-    s.h.tree.set_bg(b, theme.surface_alt)
+    let b = s.quiet("Share", 82.0, 44.0)
     // sample: popover
     let top = s.h.tree.add_layer()
     let pop = ovel.surfaces.popover(mut s.h.tree, top, theme, "Release 0.1", "Ovel draws every frame from one kept tree.", 98.0)
@@ -758,15 +775,14 @@ fn d_popover() -> Scene {
     s
 }
 
-fn d_tooltip() -> Scene {
-    let s = near("tooltip")
+fn d_tooltip(look: ovel.visual.Theme) -> Scene {
+    let s = near("tooltip", look)
     let theme = s.theme
     s.sheet("Weekly notes", 16.0, 8.0, 160.0, 92.0)
     let beta = ovel.widgets.badge(mut s.h.tree, NONE, 0u16, theme, "beta", 76.0, 16.0).node_id
     let _ = s.muted("The loom ran for six days.", 26.0, 36.0)
     let save = s.button("Save", 26.0, 60.0)
-    let print = s.button("Print", 60.0, 60.0)
-    s.h.tree.set_bg(print, theme.surface_alt)
+    let print = s.quiet("Print", 60.0, 60.0)
     // sample: tooltip
     let tip = ovel.controls.tooltip(mut s.h.tree, theme)
     tip.show(mut s.h.tree, save, "Ctrl+S saves too")
@@ -781,16 +797,15 @@ fn d_tooltip() -> Scene {
     s
 }
 
-fn d_toast() -> Scene {
-    let s = near("toast")
+fn d_toast(look: ovel.visual.Theme) -> Scene {
+    let s = near("toast", look)
     let theme = s.theme
     s.sheet("Weekly notes", 8.0, 8.0, 176.0, 92.0)
     let _ = s.muted("Press one: the note comes and goes.", 18.0, 30.0)
     let names = ["Save", "Upload", "Build"]
     let x = 18.0
     for k in 0..names.len() {
-        let b = s.button(names[k], x, 42.0)
-        if k > 0u64 { s.h.tree.set_bg(b, theme.surface_alt) }
+        let b = if k == 0u64 { s.button(names[k], x, 42.0) } else { s.quiet(names[k], x, 42.0) }
         s.act(b, ACT_TOAST, [0i64, 2i64, 3i64][k])
         x = x + ovel.widgets.text_width(s.h.tree, names[k]) + 14.0
     }
@@ -804,8 +819,8 @@ fn d_toast() -> Scene {
 
 // ── Display ──────────────────────────────────────────────────────────────────
 
-fn d_badge() -> Scene {
-    let s = near("badge")
+fn d_badge(look: ovel.visual.Theme) -> Scene {
+    let s = near("badge", look)
     let theme = s.theme
     s.sheet("Mail", 16.0, 8.0, 160.0, 92.0)
     // sample: badge
@@ -824,8 +839,8 @@ fn d_badge() -> Scene {
     s
 }
 
-fn d_avatar() -> Scene {
-    let s = near("avatar")
+fn d_avatar(look: ovel.visual.Theme) -> Scene {
+    let s = near("avatar", look)
     let theme = s.theme
     s.sheet("At the loom", 16.0, 8.0, 160.0, 92.0)
     // sample: avatar
@@ -845,8 +860,8 @@ fn d_avatar() -> Scene {
     s
 }
 
-fn d_callout() -> Scene {
-    let s = near("callout")
+fn d_callout(look: ovel.visual.Theme) -> Scene {
+    let s = near("callout", look)
     let theme = s.theme
     // sample: callout
     let note = ovel.display.callout(mut s.h.tree, NONE, 0u16, theme, ovel.display.TONE_DANGER, "Build failed", "3 tests failed on Windows.", 16.0, 10.0, 160.0)
@@ -858,8 +873,8 @@ fn d_callout() -> Scene {
     s
 }
 
-fn d_card() -> Scene {
-    let s = near("card")
+fn d_card(look: ovel.visual.Theme) -> Scene {
+    let s = near("card", look)
     let theme = s.theme
     let dawn = s.h.draw_list.images.add(420u32, 440u32, develop(columns(MORNING, 420u32, 440u32), 420u32, false))
     let _ = picture(mut s.h.tree, NONE, 0u16, dawn, 100.0, 10.0, 84.0, 88.0, 7.0)
@@ -878,8 +893,8 @@ fn d_card() -> Scene {
     s
 }
 
-fn d_chip() -> Scene {
-    let s = near("chip")
+fn d_chip(look: ovel.visual.Theme) -> Scene {
+    let s = near("chip", look)
     let theme = s.theme
     s.sheet("Labels", 8.0, 14.0, 176.0, 80.0)
     // sample: chip
@@ -897,14 +912,13 @@ fn d_chip() -> Scene {
         s.title(close, "Remove ${["render", "layout", "text", "a11y"][i]}")
         s.clicks.push(close)
     }
-    let b = s.button("Bring them back", 18.0, 66.0)
-    s.h.tree.set_bg(b, theme.surface_alt)
+    let b = s.quiet("Bring them back", 18.0, 66.0)
     s.act(b, ACT_CHIPS, 0i64)
     s
 }
 
-fn d_divider() -> Scene {
-    let s = near("divider")
+fn d_divider(look: ovel.visual.Theme) -> Scene {
+    let s = near("divider", look)
     let theme = s.theme
     s.sheet("Account", 16.0, 10.0, 160.0, 88.0)
     // sample: divider
@@ -918,8 +932,8 @@ fn d_divider() -> Scene {
     s
 }
 
-fn d_empty() -> Scene {
-    let s = near("empty-state")
+fn d_empty(look: ovel.visual.Theme) -> Scene {
+    let s = near("empty-state", look)
     let theme = s.theme
     s.sheet("Projects", 8.0, 6.0, 176.0, 96.0)
     // sample: empty-state
@@ -935,8 +949,8 @@ fn d_empty() -> Scene {
     s
 }
 
-fn d_icons() -> Scene {
-    let s = near("icons")
+fn d_icons(look: ovel.visual.Theme) -> Scene {
+    let s = near("icons", look)
     let theme = s.theme
     for k in 0..ovel.font.ICON_COUNT.to_u64() {
         let code = ovel.font.ICON_FIRST + k.to_u32()
@@ -957,8 +971,8 @@ fn d_icons() -> Scene {
     s
 }
 
-fn d_meter() -> Scene {
-    let s = near("meter")
+fn d_meter(look: ovel.visual.Theme) -> Scene {
+    let s = near("meter", look)
     let theme = s.theme
     s.sheet("Battery", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("20% full", 26.0, 36.0)
@@ -966,16 +980,15 @@ fn d_meter() -> Scene {
     let battery = ovel.display.meter(mut s.h.tree, NONE, 0u16, theme, 26.0, 48.0, 140.0, 10u64, 0.2, 0.3, 0.6)
     // end
     s.meters.push(battery)
-    let down = s.button("${icon_text(ovel.icons.MINUS)} Use", 26.0, 68.0)
+    let down = s.quiet("${icon_text(ovel.icons.MINUS)} Use", 26.0, 68.0)
     let up = s.button("${icon_text(ovel.icons.PLUS)} Charge", 62.0, 68.0)
-    s.h.tree.set_bg(down, theme.surface_alt)
     s.act(down, ACT_METER, -1i64)
     s.act(up, ACT_METER, 1i64)
     s
 }
 
-fn d_progress() -> Scene {
-    let s = near("progress")
+fn d_progress(look: ovel.visual.Theme) -> Scene {
+    let s = near("progress", look)
     let theme = s.theme
     s.sheet("Uploading 24 pictures", 16.0, 18.0, 160.0, 72.0)
     // sample: progress
@@ -983,15 +996,14 @@ fn d_progress() -> Scene {
     // end
     s.bars.push(up)
     s.echo = s.muted("0%", 26.0, 54.0)
-    let again = s.button("Again", 26.0, 68.0)
-    s.h.tree.set_bg(again, theme.surface_alt)
+    let again = s.quiet("Again", 26.0, 68.0)
     s.act(again, ACT_FILL, 0i64)
     s.fill = 0.0
     s
 }
 
-fn d_skeleton() -> Scene {
-    let s = near("skeleton")
+fn d_skeleton(look: ovel.visual.Theme) -> Scene {
+    let s = near("skeleton", look)
     let theme = s.theme
     s.sheet("", 16.0, 6.0, 160.0, 96.0)
     // sample: skeleton
@@ -1001,8 +1013,8 @@ fn d_skeleton() -> Scene {
     s
 }
 
-fn d_spinner() -> Scene {
-    let s = near("spinner")
+fn d_spinner(look: ovel.visual.Theme) -> Scene {
+    let s = near("spinner", look)
     let theme = s.theme
     s.sheet("Search", 16.0, 14.0, 160.0, 80.0)
     // sample: spinner
@@ -1014,8 +1026,8 @@ fn d_spinner() -> Scene {
     s
 }
 
-fn d_text() -> Scene {
-    let s = near("text")
+fn d_text(look: ovel.visual.Theme) -> Scene {
+    let s = near("text", look)
     if with_japanese(TEXT_SIZE * NEAR_ZOOM) is .Some(f) { s.h.tree.set_fonts(f, ovel.font.Font.bitmap()) }
     let theme = s.theme
     // sample: text
@@ -1042,8 +1054,8 @@ pub fn with_japanese(size: f32) -> Option<ovel.font.Font> {
     .Some(font)
 }
 
-fn d_theme() -> Scene {
-    let s = blank("theme", SCENE_W, SCENE_H)
+fn d_theme(look: ovel.visual.Theme) -> Scene {
+    let s = blank("theme", SCENE_W, SCENE_H, look)
     let themes = [ovel.visual.Theme.crimson(), ovel.visual.Theme.obsidian(), ovel.visual.Theme.pearl(), ovel.visual.Theme.ovel_glass(), ovel.visual.Theme.indigo(), ovel.visual.Theme.daylight(), ovel.visual.Theme.graphite(), ovel.visual.Theme.porcelain()]
     let names = ["crimson", "obsidian", "pearl", "glass", "indigo", "daylight", "graphite", "porcelain"]
     for k in 0..8u64 {
@@ -1067,8 +1079,8 @@ fn d_theme() -> Scene {
 
 // ── Layout and data ──────────────────────────────────────────────────────────
 
-fn d_accordion() -> Scene {
-    let s = near("accordion")
+fn d_accordion(look: ovel.visual.Theme) -> Scene {
+    let s = near("accordion", look)
     let theme = s.theme
     // sample: accordion
     let faq = ovel.surfaces.accordion(mut s.h.tree, NONE, 0u16, theme, ["What is Ovel?", "Does it need a GPU?", "Does it run on the web?"], ["A UI framework in Blood that keeps its tree between frames.", "No. It draws on the CPU too.", "Yes. You look at it right now."], 12.0, 10.0, 168.0, 0u64)
@@ -1078,8 +1090,8 @@ fn d_accordion() -> Scene {
     s
 }
 
-fn d_split() -> Scene {
-    let s = near("split-pane")
+fn d_split(look: ovel.visual.Theme) -> Scene {
+    let s = near("split-pane", look)
     let theme = s.theme
     // sample: split-pane
     let pane = ovel.surfaces.split_pane(mut s.h.tree, NONE, 0u16, theme, "Files\n\ncore.blood\ninput.blood\nrender.blood", "render.blood\n\nEach node owns a run of instances. A change rewrites its run in place, and only the damaged pixels are painted again.", 8.0, 8.0, 176.0, 92.0, 0.35)
@@ -1088,8 +1100,8 @@ fn d_split() -> Scene {
     s
 }
 
-fn d_scroll() -> Scene {
-    let s = blank("scroll-area", SCENE_W, SCENE_H)
+fn d_scroll(look: ovel.visual.Theme) -> Scene {
+    let s = blank("scroll-area", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let text = "Release notes\n\nA popup now patches the frame in place, because the renderer keeps a run for every node.\n\nText glyphs are instances, and damage is a list of rects. A scroll moves a layer, not the nodes in it.\n\nA drawer slides by its own scroll layer. The virtual grid fills only the row that wraps around.\n\nTables sort stably. The calendar moves across months with the arrow keys.\n\nToasts fade as groups, so their text fades with them. Icons live in the font, so any label can hold one.\n\nThe code editor colours only the line that you change, and the diff finds the words that differ in it.\n\nThat was all. Thank you for reading to the end."
     // sample: scroll-area
@@ -1099,8 +1111,8 @@ fn d_scroll() -> Scene {
     s
 }
 
-fn d_table() -> Scene {
-    let s = near("table")
+fn d_table(look: ovel.visual.Theme) -> Scene {
+    let s = near("table", look)
     let theme = s.theme
     // sample: table
     let files = ovel.surfaces.table(mut s.h.tree, NONE, 0u16, theme, ["File", "Lines", "Tests"], [84.0, 44.0, 44.0], ["core.blood", "620", "14", "render.blood", "1190", "22", "input.blood", "410", "9", "text.blood", "380", "11", "list.blood", "330", "8", "pickers.blood", "1240", "12"], 10.0, 8.0)
@@ -1111,8 +1123,8 @@ fn d_table() -> Scene {
     s
 }
 
-fn d_list() -> Scene {
-    let s = blank("virtual-list", SCENE_W, SCENE_H)
+fn d_list(look: ovel.visual.Theme) -> Scene {
+    let s = blank("virtual-list", SCENE_W, SCENE_H, look)
     let theme = s.theme
     for r in 0..10000u64 { s.rows.push("${r + 1u64}  ${["Grey", "Blue", "White", "Green", "Red"][r % 5u64]} thread, ${40u64 + r * 7u64 % 60u64} m") }
     // sample: virtual-list
@@ -1128,8 +1140,8 @@ fn d_list() -> Scene {
     s
 }
 
-fn d_grid() -> Scene {
-    let s = blank("virtual-grid", SCENE_W, SCENE_H)
+fn d_grid(look: ovel.visual.Theme) -> Scene {
+    let s = blank("virtual-grid", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: virtual-grid
     let photos = ovel.surfaces.virtual_grid(mut s.h.tree, NONE, 0u16, theme, 16.0, 12.0, 200.0, 156.0, 5u64, 58.0, 100000u64)
@@ -1145,8 +1157,8 @@ fn d_grid() -> Scene {
     s
 }
 
-fn d_effects() -> Scene {
-    let s = blank("effects", SCENE_W, SCENE_H)
+fn d_effects(look: ovel.visual.Theme) -> Scene {
+    let s = blank("effects", SCENE_W, SCENE_H, look)
     let theme = s.theme
     for k in 0..2u64 {
         let x = 16.0 + k.to_f32() * 124.0
@@ -1168,8 +1180,8 @@ fn d_effects() -> Scene {
 
 // ── Charts, color and motion ─────────────────────────────────────────────────
 
-fn d_chart() -> Scene {
-    let s = blank("chart", SCENE_W, SCENE_H)
+fn d_chart(look: ovel.visual.Theme) -> Scene {
+    let s = blank("chart", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: chart
     let sales = ovel.charts.chart(mut s.h.tree, NONE, 0u16, theme, ["Jan", "Feb", "Mar", "Apr", "May", "Jun"], ["Revenue", "Costs"], [ovel.charts.MARK_BARS, ovel.charts.MARK_LINE], [42.0, 55.0, 48.0, 63.0, 71.0, 66.0, 31.0, 36.0, 40.0, 41.0, 47.0, 52.0], "K", 16.0, 10.0, 288.0, 138.0)
@@ -1191,8 +1203,8 @@ fn d_chart() -> Scene {
     s
 }
 
-fn d_ring_chart() -> Scene {
-    let s = blank("ring-chart", SCENE_W, SCENE_H)
+fn d_ring_chart(look: ovel.visual.Theme) -> Scene {
+    let s = blank("ring-chart", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: ring-chart
     let code = ovel.charts.ring_chart(mut s.h.tree, NONE, 0u16, theme, ["Blood", "Rust", "C", "Other"], [58.0, 24.0, 12.0, 6.0], "Code", 34.0, 12.0, 128.0, 252.0)
@@ -1203,8 +1215,8 @@ fn d_ring_chart() -> Scene {
     s
 }
 
-fn d_color_panel() -> Scene {
-    let s = blank("color-panel", SCENE_W, SCENE_H)
+fn d_color_panel(look: ovel.visual.Theme) -> Scene {
+    let s = blank("color-panel", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: color-panel
     let ready = [theme.accent, theme.accent_2, theme.warn, theme.ok, 0x4A7FA8FFu32, 0x8A6F9EFFu32]
@@ -1222,8 +1234,8 @@ fn d_color_panel() -> Scene {
     s
 }
 
-fn d_rating() -> Scene {
-    let s = near("rating")
+fn d_rating(look: ovel.visual.Theme) -> Scene {
+    let s = near("rating", look)
     let theme = s.theme
     s.sheet("How was the cloth?", 16.0, 18.0, 160.0, 72.0)
     // sample: rating
@@ -1237,8 +1249,8 @@ fn d_rating() -> Scene {
     s
 }
 
-fn d_toggle_group() -> Scene {
-    let s = near("toggle-group")
+fn d_toggle_group(look: ovel.visual.Theme) -> Scene {
+    let s = near("toggle-group", look)
     let theme = s.theme
     s.sheet("", 16.0, 18.0, 160.0, 72.0)
     // sample: toggle-group
@@ -1251,8 +1263,8 @@ fn d_toggle_group() -> Scene {
     s
 }
 
-fn d_code_field() -> Scene {
-    let s = near("code-field")
+fn d_code_field(look: ovel.visual.Theme) -> Scene {
+    let s = near("code-field", look)
     let theme = s.theme
     s.sheet("Enter the code", 16.0, 14.0, 160.0, 80.0)
     let _ = s.muted("We sent it to your phone", 26.0, 36.0)
@@ -1265,8 +1277,8 @@ fn d_code_field() -> Scene {
     s
 }
 
-fn d_rolling_number() -> Scene {
-    let s = near("rolling-number")
+fn d_rolling_number(look: ovel.visual.Theme) -> Scene {
+    let s = near("rolling-number", look)
     let theme = s.theme
     s.count = 1024i64
     s.sheet("Stars", 16.0, 18.0, 160.0, 72.0)
@@ -1276,16 +1288,15 @@ fn d_rolling_number() -> Scene {
     s.rolls.push(move stars)
     let x = 26.0
     for (name, by) in [("-250", -250i64), ("-1", -1i64), ("+1", 1i64), ("+250", 250i64)] {
-        let b = s.button(name, x, 64.0)
-        if by < 0i64 { s.h.tree.set_bg(b, theme.surface_alt) }
+        let b = if by < 0i64 { s.quiet(name, x, 64.0) } else { s.button(name, x, 64.0) }
         s.act(b, ACT_ROLL, by)
         x = x + ovel.widgets.text_width(s.h.tree, name) + 13.0
     }
     s
 }
 
-fn d_carousel() -> Scene {
-    let s = blank("carousel", SCENE_W, SCENE_H)
+fn d_carousel(look: ovel.visual.Theme) -> Scene {
+    let s = blank("carousel", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let words = ["One tree, every frame", "A slide moves one layer", "No page is drawn again"]
     let art = [
@@ -1298,7 +1309,7 @@ fn d_carousel() -> Scene {
     for i in 0..3u64 {
         let x = slides.page_x(i)
         let page = picture(mut s.h.tree, slides.view, slides.layer, art[i], x, 16.0, 240.0, 124.0, 0.0)
-        let _ = ovel.widgets.label_in(mut s.h.tree, page, slides.layer, theme, ovel.core.FONT_TITLE, words[i], x + 14.0, 118.0)
+        let _ = ovel.widgets.label_in(mut s.h.tree, page, slides.layer, on_picture(theme), ovel.core.FONT_TITLE, words[i], x + 14.0, 118.0)
     }
     // end
     s.title(slides.view, "Pages, drag to turn")
@@ -1311,8 +1322,8 @@ fn d_carousel() -> Scene {
     s
 }
 
-fn d_hover_card() -> Scene {
-    let s = near("hover-card")
+fn d_hover_card(look: ovel.visual.Theme) -> Scene {
+    let s = near("hover-card", look)
     let theme = s.theme
     s.sheet("", 8.0, 8.0, 176.0, 92.0)
     let name = s.label("@ovel", 18.0, 18.0)
@@ -1331,8 +1342,8 @@ fn d_hover_card() -> Scene {
     s
 }
 
-fn d_gradient_text() -> Scene {
-    let s = near("gradient-text")
+fn d_gradient_text(look: ovel.visual.Theme) -> Scene {
+    let s = near("gradient-text", look)
     let theme = s.theme
     // sample: gradient-text
     let title = ovel.widgets.gradient_text(mut s.h.tree, NONE, 0u16, theme, "Every frame from one tree, in two colors", 14.0, 24.0, theme.accent, theme.warn)
@@ -1347,8 +1358,8 @@ fn d_gradient_text() -> Scene {
 
 // ── Cards in depth, and letters ──────────────────────────────────────────────
 
-fn d_tilt_card() -> Scene {
-    let s = blank_at("tilt-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+fn d_tilt_card(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("tilt-card", SCENE_W, SCENE_H, DEPTH_ZOOM, look)
     let theme = s.theme
     // sample: tilt-card
     let card = ovel.cards.tilt_card(mut s.h.tree, NONE, 0u16, theme, 65.0, 30.0, 190.0, 110.0, 0x1E0709FFu32, 0xB02A33FFu32)
@@ -1366,8 +1377,8 @@ fn d_tilt_card() -> Scene {
     s
 }
 
-fn d_flip_card() -> Scene {
-    let s = blank_at("flip-card", SCENE_W, SCENE_H, DEPTH_ZOOM)
+fn d_flip_card(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("flip-card", SCENE_W, SCENE_H, DEPTH_ZOOM, look)
     let theme = s.theme
     // sample: flip-card
     let card = ovel.cards.flip_card(mut s.h.tree, NONE, 0u16, theme, 80.0, 36.0, 160.0, 96.0, (0xEDE8DEFFu32, 0x1E0709FFu32))
@@ -1418,8 +1429,8 @@ fn Scene.deck(mut s: Scene, move cards: ovel.cards.Cards) {
     s.say_card()
 }
 
-fn d_card_flow() -> Scene {
-    let s = blank_at("card-flow", SCENE_W, SCENE_H, DEPTH_ZOOM)
+fn d_card_flow(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("card-flow", SCENE_W, SCENE_H, DEPTH_ZOOM, look)
     let theme = s.theme
     // sample: card-flow
     let row = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.FLOW, 0.0, 12.0, 320.0, 136.0, 84.0, 108.0)
@@ -1427,7 +1438,7 @@ fn d_card_flow() -> Scene {
         let (name, from, to, _) = CLOTHS[i]
         let card = row.add(mut s.h.tree, theme, from, to)
         s.weave(row.layer, card, i)
-        let _ = ovel.widgets.label(mut s.h.tree, card, row.layer, theme, name, row.x + 8.0, row.y + row.h - 20.0)
+        let _ = ovel.widgets.label(mut s.h.tree, card, row.layer, on_picture(theme), name, row.x + 8.0, row.y + row.h - 20.0)
     }
     row.go_to(3u64)
     // end
@@ -1436,8 +1447,8 @@ fn d_card_flow() -> Scene {
     s
 }
 
-fn d_card_ring() -> Scene {
-    let s = blank_at("card-ring", SCENE_W, SCENE_H, DEPTH_ZOOM)
+fn d_card_ring(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("card-ring", SCENE_W, SCENE_H, DEPTH_ZOOM, look)
     let theme = s.theme
     // sample: card-ring
     let ring = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.RING, 0.0, 8.0, 320.0, 144.0, 72.0, 96.0)
@@ -1445,15 +1456,15 @@ fn d_card_ring() -> Scene {
         let (name, from, to, _) = CLOTHS[i]
         let card = ring.add(mut s.h.tree, theme, from, to)
         s.weave(ring.layer, card, i)
-        let _ = ovel.widgets.label(mut s.h.tree, card, ring.layer, theme, name, ring.x + 8.0, ring.y + ring.h - 20.0)
+        let _ = ovel.widgets.label(mut s.h.tree, card, ring.layer, on_picture(theme), name, ring.x + 8.0, ring.y + ring.h - 20.0)
     }
     // end
     s.deck(move ring)
     s
 }
 
-fn d_card_pile() -> Scene {
-    let s = blank_at("card-pile", SCENE_W, SCENE_H, DEPTH_ZOOM)
+fn d_card_pile(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("card-pile", SCENE_W, SCENE_H, DEPTH_ZOOM, look)
     let theme = s.theme
     // sample: card-pile
     let pile = ovel.cards.cards(mut s.h.tree, NONE, 0u16, theme, ovel.cards.PILE, 40.0, 8.0, 240.0, 144.0, 92.0, 116.0)
@@ -1461,7 +1472,7 @@ fn d_card_pile() -> Scene {
         let (name, from, to, _) = CLOTHS[i]
         let card = pile.add(mut s.h.tree, theme, from, to)
         s.weave(pile.layer, card, i)
-        let _ = ovel.widgets.label(mut s.h.tree, card, pile.layer, theme, name, pile.x + 8.0, pile.y + pile.h - 20.0)
+        let _ = ovel.widgets.label(mut s.h.tree, card, pile.layer, on_picture(theme), name, pile.x + 8.0, pile.y + pile.h - 20.0)
     }
     // end
     s.deck(move pile)
@@ -1476,8 +1487,8 @@ fn Scene.over_letters(mut s: Scene, l: ovel.effects.Letters, text: str) -> u32 {
     id
 }
 
-fn d_lens_text() -> Scene {
-    let s = blank("lens-text", SCENE_W, SCENE_H)
+fn d_lens_text(look: ovel.visual.Theme) -> Scene {
+    let s = blank("lens-text", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: lens-text
     let lens = ovel.effects.lens_text(mut s.h.tree, NONE, 0u16, theme, "Point at the letters", 24.0, 60.0, 4.0)
@@ -1489,8 +1500,8 @@ fn d_lens_text() -> Scene {
     s
 }
 
-fn d_reveal_text() -> Scene {
-    let s = blank("reveal-text", SCENE_W, SCENE_H)
+fn d_reveal_text(look: ovel.visual.Theme) -> Scene {
+    let s = blank("reveal-text", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: reveal-text
     let rise = ovel.effects.reveal_text(mut s.h.tree, NONE, 0u16, theme, "Good morning", ovel.effects.Reveal.Rise, 16.0, 20.0, 4.0)
@@ -1516,8 +1527,8 @@ fn d_reveal_text() -> Scene {
 /// Where the panels of the dock are at first, as `Dock.layout` writes it.
 pub const DOCK_LAYOUT: str = "row 300 (0*) column 600 (1* 3) (2*)"
 
-fn d_dock() -> Scene {
-    let s = blank("dock", SCENE_W, SCENE_H)
+fn d_dock(look: ovel.visual.Theme) -> Scene {
+    let s = blank("dock", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: dock
     let dock = ovel.dock.dock(mut s.h.tree, NONE, 0u16, theme, ["Files", "Code", "Log", "Notes"], 8.0, 8.0, 304.0, 144.0, true)
@@ -1553,8 +1564,8 @@ fn d_dock() -> Scene {
     s
 }
 
-fn d_sidebar() -> Scene {
-    let s = blank("sidebar", SCENE_W, SCENE_H)
+fn d_sidebar(look: ovel.visual.Theme) -> Scene {
+    let s = blank("sidebar", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: sidebar
     let items = [
@@ -1582,8 +1593,8 @@ fn d_sidebar() -> Scene {
     s
 }
 
-fn d_chat() -> Scene {
-    let s = blank("chat", SCENE_W, SCENE_H)
+fn d_chat(look: ovel.visual.Theme) -> Scene {
+    let s = blank("chat", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: chat
     let chat = ovel.chat.chat(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 304.0, 144.0)
@@ -1630,8 +1641,8 @@ pub struct Loom {
 }
 "
 
-fn d_code_editor() -> Scene {
-    let s = blank("code-editor", SCENE_W, SCENE_H)
+fn d_code_editor(look: ovel.visual.Theme) -> Scene {
+    let s = blank("code-editor", SCENE_W, SCENE_H, look)
     s.with_code_font()
     let theme = s.theme
     let code = LOOM
@@ -1688,8 +1699,8 @@ pub struct Pattern {
 }
 "
 
-fn d_diff() -> Scene {
-    let s = blank("diff", SCENE_W, SCENE_H)
+fn d_diff(look: ovel.visual.Theme) -> Scene {
+    let s = blank("diff", SCENE_W, SCENE_H, look)
     s.with_code_font()
     let theme = s.theme
     let (before, after) = (PATTERN_OLD, PATTERN_NEW)
@@ -1715,8 +1726,8 @@ fn d_diff() -> Scene {
 // ── Home page ────────────────────────────────────────────────────────────────
 
 /// The settings panel of the first page: many controls in one scene.
-fn d_settings() -> Scene {
-    let s = blank("settings", SCENE_W, SCENE_H)
+fn d_settings(look: ovel.visual.Theme) -> Scene {
+    let s = blank("settings", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let tabs = ovel.controls.tabs(mut s.h.tree, NONE, 0u16, theme, ["General", "Display", "About"], 8.0, 4.0, 0u64)
     s.click_all(tabs.tabs)
@@ -1744,8 +1755,8 @@ fn d_settings() -> Scene {
 }
 
 /// A feed of 1,000 rows that a reply streams into, one word a frame.
-fn d_feed() -> Scene {
-    let s = blank("feed", SCENE_W, SCENE_H)
+fn d_feed(look: ovel.visual.Theme) -> Scene {
+    let s = blank("feed", SCENE_W, SCENE_H, look)
     let theme = s.theme
     let _ = s.label("Feed", 8.0, 6.0)
     let go = s.button("${icon_text(ovel.icons.PLAY)} Stream a reply", 196.0, 2.0)

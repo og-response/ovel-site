@@ -48,8 +48,8 @@ Lock {
       name: "ovel"
       url: "https://github.com/og-response/Ovel.git"
       version: "0.1.0"
-      commit: "b2738e9cb98394bde7b810056da390000aa4ea07"
-      hash: "blake3:2fdc3439551a1365cd92bfd30c8838209d8ac0600bc04390c9d9bfab26ea9313"
+      commit: "6e8ff570db5f55833a5bedd632dbaefd9e51a655"
+      hash: "blake3:1b5a5ffd8364e45c85bccab42e90d061ac70588e66d96e1acf991497041ddae7"
     }
     LockedDep {
       name: "web"

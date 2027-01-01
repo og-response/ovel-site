@@ -76,6 +76,10 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     // Ovel's own docs, at the rev the packages pin, give the guide and compare
     // pages, so the site and the repository cannot disagree.
     let how = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/docs/guide.md")?)
+    for name in pictures_of(how) {
+        let url = site.add_asset(name, ".ovel/docs/images/${name}")?
+        how = how.replace("](images/${name})", "](${url})")
+    }
     let numbers = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/docs/benchmarks.md")?)
 
     let demos = ovel_app.demos()
@@ -94,6 +98,11 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         let png = still(ovel_app.make(name))?
         home_stills.push(site.add_asset_bytes("${name}.png", move png))
     }
+    let look_stills: Vec<str> = []
+    for (name, _, hue, dark) in LOOKS {
+        let png = still(ovel_app.make_in(name, ovel_app.wear(ovel_app.look_of(hue, dark))))?
+        look_stills.push(site.add_asset_bytes("${name}-look.png", move png))
+    }
     // A fetch of Ovel without its sources would count no tests: stop, not print 0.
     let ovel_tests = count_tests(".ovel")?
     if ovel_tests == 0u64 { fail std.sys.IoError { kind: std.sys.IoKind.NotFound, path: ".ovel/*.blood" } }
@@ -104,6 +113,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
         demos: move demos,
         stills: move stills,
         home_stills: move home_stills,
+        look_stills: move look_stills,
         films: move films,
         film: night, poster, fast, fast_poster,
         src: move src,
@@ -123,6 +133,25 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     site.add_raw("llms.txt", llms(c, how, numbers))
     let report = site.build()?
     std.sys.Stdio.write_out(report.format_table())?
+}
+
+/// The pictures that `text` shows from its folder `images`, each once.
+fn pictures_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let parts = text.split("](images/")
+    for i in 1..parts.len() {
+        let name = parts[i].split(")")[0u64]
+        let known = false
+        for n in out { if n == name { known = true } }
+        if !known { out.push(name.clone()) }
+    }
+    out
+}
+
+test "the pictures of the guide are found, each once" {
+    let names = pictures_of("a ![one](images/a.webp) b [x](#y)\n![two](images/b.webp) ![one](images/a.webp)")
+    assert names.len() == 2u64 && names[0u64] == "a.webp" && names[1u64] == "b.webp"
+    assert pictures_of("none").is_empty()
 }
 
 /// The `test` blocks in the `.blood` files under `dir`, hidden folders left out.

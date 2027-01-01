@@ -4,6 +4,10 @@ namespace ovel_site
 /// The parts whose moving pictures the first page shows; the rest are one link away.
 const SHOWN: [str; 12] = ["command-palette", "island", "chat", "tree", "chart", "code-editor", "dock", "launch-bar", "backdrop", "dashboard", "card-flow", "before-after"]
 
+/// The scenes in Ovel's look: each with its tab, and with the theme of
+/// `ovel.ledger` it starts in, which is a dark one or not.
+pub const LOOKS: [(str, str, u32, bool); 4] = [("dashboard", "Dashboard", 0u32, false), ("trip", "On the way", 2u32, true), ("settings-page", "Settings", 4u32, false), ("chat", "Chat", 3u32, true)]
+
 /// Frame kinds of Ovel's benchmark against pkg/ui: the names shown here,
 /// and how the rows of its table start.
 const BENCH_NAMES: [str; 6] = ["Change a row's color", "Change a row's text", "Stream into a row", "Append a row", "Scroll 2 px", "Build + first frame"]
@@ -123,6 +127,23 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(panel_open("live", "live-color", false)))
         live(mut v, c, "color-panel")
         v.html(web.Html.trusted("<p class='cap'>Drag in the area or along the hues, or type a code and press Enter. The star takes the color.</p></div>"))
+        v.html(web.Html.trusted(row_close()))
+
+        // One look
+        v.html(web.Html.trusted(row_open("look", "One look", "<p>Every component takes its colors, corners and shadows from one <mark>theme</mark>, so one line of Blood changes all of them.</p><p>Six colors, each in light and in dark. Words on cards and buttons keep a contrast of 4.5 or more in all twelve.</p><p><a href='${c.url("/components/")}'>Each component has this row of colors &rarr;</a></p>")))
+        let names: Vec<str> = []
+        let ids: Vec<str> = []
+        for (slug, name, _, _) in LOOKS {
+            names.push(name.clone())
+            ids.push("look-${slug}")
+        }
+        v.html(web.Html.trusted(tab_bar("look", names, ids)))
+        for i in 0..LOOKS.len() {
+            let (slug, _, hue, dark) = LOOKS[i]
+            v.html(web.Html.trusted(panel_open("look", ids[i], i == 0u64)))
+            live_in(mut v, c, slug, ovel_app.look_of(hue, dark), c.look_stills[i])
+            v.html(web.Html.trusted("</div>"))
+        }
         v.html(web.Html.trusted(row_close()))
 
         // Fast

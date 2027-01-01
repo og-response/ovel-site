@@ -87,13 +87,13 @@ fn Scene.cover(mut s: Scene, x: f32, y: f32, w: f32, h: f32, name: str) {
     s.alive.area = id
 }
 
-fn d_launch_bar() -> Scene {
-    let s = blank_at("launch-bar", 240u32, 135u32, 1280.0 / 240.0)
+fn d_launch_bar(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("launch-bar", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     s.sheet("Good morning", 8.0, 6.0, 224.0, 123.0)
     s.echo = s.muted("Nothing is open", 18.0, 28.0)
     // sample: launch-bar
-    let bar = ovel.launch.launch_bar(mut s.h.tree, NONE, 0u16, theme, 34.0, 88.0)
+    let bar = ovel.launch.launch_bar(mut s.h.tree, NONE, 0u16, theme.lifted(), 34.0, 88.0)
     for (name, icon) in [("Home", HOME), ("Mail", MAIL), ("Music", MUSIC), ("Charts", BARS), ("Notes", PEN), ("Saved", HEART)] {
         let _ = bar.add(mut s.h.tree, name, theme.surface_alt)
         // SVG path data, 24 wide, in lines 1.6 wide.
@@ -106,15 +106,15 @@ fn d_launch_bar() -> Scene {
     s
 }
 
-fn d_island() -> Scene {
-    let s = near("island")
+fn d_island(look: ovel.visual.Theme) -> Scene {
+    let s = near("island", look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 176.0, 96.0)
     let _ = s.muted("The loom runs. A song plays.", 48.0, 58.0)
     let _ = s.muted("Press the pill to see more.", 48.0, 70.0)
     let art = s.h.draw_list.images.add(200u32, 200u32, red_cloth(200u32, 200u32))
     // sample: island
-    let song = ovel.launch.island(mut s.h.tree, NONE, 0u16, theme, 96.0, 14.0, (96.0, 22.0), (164.0, 62.0))
+    let song = ovel.launch.island(mut s.h.tree, NONE, 0u16, theme.lifted(), 96.0, 14.0, (96.0, 22.0), (164.0, 62.0))
     let _ = picture(mut s.h.tree, song.face, song.layer, art, 53.0, 19.0, 12.0, 12.0, 6.0)
     let _ = ovel.widgets.label_in(mut s.h.tree, song.face, song.layer, theme, ovel.core.FONT_STRONG, "Red thread", 71.0, 19.5)
     // What it shows open goes under `song.more`.
@@ -137,8 +137,8 @@ fn d_island() -> Scene {
     s
 }
 
-fn d_opening_card() -> Scene {
-    let s = blank_at("opening-card", 240u32, 135u32, 1280.0 / 240.0)
+fn d_opening_card(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("opening-card", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     let _ = s.heading("Walks", 140.0, 18.0)
     for i in 0..3u64 {
@@ -174,8 +174,8 @@ fn d_opening_card() -> Scene {
     s
 }
 
-fn d_work_button() -> Scene {
-    let s = near("work-button")
+fn d_work_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("work-button", look)
     let theme = s.theme
     s.sheet("Release 0.2", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("Ready since this morning", 26.0, 38.0)
@@ -189,8 +189,8 @@ fn d_work_button() -> Scene {
     s
 }
 
-fn d_hold_button() -> Scene {
-    let s = near("hold-button")
+fn d_hold_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("hold-button", look)
     let theme = s.theme
     s.sheet("Old drafts", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("12 files. This can not be undone.", 26.0, 38.0)
@@ -203,8 +203,8 @@ fn d_hold_button() -> Scene {
     s
 }
 
-fn d_busy_card() -> Scene {
-    let s = near("busy-card")
+fn d_busy_card(look: ovel.visual.Theme) -> Scene {
+    let s = near("busy-card", look)
     let theme = s.theme
     // sample: busy-card
     let card = ovel.work.busy_card(mut s.h.tree, NONE, 0u16, theme, 12.0, 8.0, 168.0, 68.0)
@@ -224,8 +224,8 @@ fn d_busy_card() -> Scene {
     s
 }
 
-fn d_drum() -> Scene {
-    let s = near("drum")
+fn d_drum(look: ovel.visual.Theme) -> Scene {
+    let s = near("drum", look)
     let theme = s.theme
     let hours: Vec<str> = []
     for i in 0..36u64 { hours.push("${if i < 8u64 { "0" } else { "" }}${6u64 + i / 2u64}:${if i % 2u64 == 0u64 { "00" } else { "30" }}") }
@@ -239,8 +239,8 @@ fn d_drum() -> Scene {
     s
 }
 
-fn d_endless_row() -> Scene {
-    let s = blank_at("endless-row", 240u32, 135u32, 1280.0 / 240.0)
+fn d_endless_row(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("endless-row", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     let _ = s.heading("What is new", 16.0, 16.0)
     let _ = s.muted("They stand while the pointer is on them.", 16.0, 30.0)
@@ -272,8 +272,8 @@ fn d_endless_row() -> Scene {
     s
 }
 
-fn d_backdrop() -> Scene {
-    let s = blank_at("backdrop", 240u32, 135u32, 1280.0 / 240.0)
+fn d_backdrop(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("backdrop", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     // sample: backdrop
     let sky = ovel.backdrop.backdrop(mut s.h.tree, NONE, 0u16, ovel.backdrop.SATIN, 12.0, 8.0, 216.0, 119.0)
@@ -314,8 +314,8 @@ fn d_backdrop() -> Scene {
     s
 }
 
-fn d_before_after() -> Scene {
-    let s = blank_at("before-after", 240u32, 135u32, 1280.0 / 240.0)
+fn d_before_after(look: ovel.visual.Theme) -> Scene {
+    let s = blank_at("before-after", 240u32, 135u32, 1280.0 / 240.0, look)
     let theme = s.theme
     let light = mountains(MORNING, 576u32, 318u32)
     let done = s.h.draw_list.images.add(576u32, 318u32, develop(light, 576u32, false))
@@ -333,8 +333,8 @@ fn d_before_after() -> Scene {
     s
 }
 
-fn d_confetti() -> Scene {
-    let s = near("confetti")
+fn d_confetti(look: ovel.visual.Theme) -> Scene {
+    let s = near("confetti", look)
     let theme = s.theme
     s.sheet("Order 1072", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("39 of 40 m are woven", 26.0, 38.0)
@@ -352,8 +352,8 @@ const WEEK: [f32; 7] = [120.0, 190.0, 90.0, 150.0, 260.0, 170.0, 290.0]
 const FORTNIGHT: [f32; 14] = [160.0, 200.0, 250.0, 150.0, 140.0, 150.0, 130.0, 240.0, 280.0, 300.0, 380.0, 310.0, 330.0, 270.0]
 const MONTH: [f32; 30] = [220.0, 260.0, 210.0, 215.0, 225.0, 190.0, 230.0, 245.0, 250.0, 248.0, 330.0, 340.0, 345.0, 360.0, 420.0, 390.0, 398.0, 405.0, 395.0, 380.0, 372.0, 392.0, 420.0, 455.0, 430.0, 440.0, 462.0, 470.0, 466.0, 474.0]
 
-fn d_dashboard() -> Scene {
-    let s = blank("dashboard", SCENE_W, SCENE_H)
+fn d_dashboard(look: ovel.visual.Theme) -> Scene {
+    let s = blank("dashboard", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: dashboard
     let a = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 92.0, 78.0).body

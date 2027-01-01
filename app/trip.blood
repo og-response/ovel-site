@@ -131,8 +131,8 @@ fn km(v: f32) -> str {
 // ── Scenes ───────────────────────────────────────────────────────────────────
 
 /// A scene with one sheet, which has room for a part and what is around it.
-fn on_sheet(name: str) -> Scene {
-    let s = blank_at(name, 240u32, 135u32, 1280.0 / 240.0)
+fn on_sheet(name: str, look: ovel.visual.Theme) -> Scene {
+    let s = blank_at(name, 240u32, 135u32, 1280.0 / 240.0, look)
     s.sheet("", 8.0, 6.0, 224.0, 123.0)
     s
 }
@@ -155,8 +155,8 @@ fn Scene.button_to(mut s: Scene, words: str, x: f32, y: f32) -> u32 {
     b
 }
 
-fn d_countdown() -> Scene {
-    let s = on_sheet("countdown")
+fn d_countdown(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("countdown", look)
     let theme = s.theme
     let _ = s.big("Boarding starts in", 20.0, 15.0)
     s.echo = s.muted("Gate 14, to Bergen", 20.0, 31.0)
@@ -170,8 +170,8 @@ fn d_countdown() -> Scene {
     s
 }
 
-fn d_day_strip() -> Scene {
-    let s = on_sheet("day-strip")
+fn d_day_strip(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("day-strip", look)
     let theme = s.theme
     let _ = s.big("This week", 20.0, 15.0)
     // sample: day-strip
@@ -192,8 +192,8 @@ fn d_day_strip() -> Scene {
     s
 }
 
-fn d_pick_bars() -> Scene {
-    let s = on_sheet("pick-bars")
+fn d_pick_bars(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("pick-bars", look)
     let theme = s.theme
     let walked = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, km(KM[5u64]), 20.0, 13.0, 2.2, 10u64)
     let _ = s.muted_to("walked in two hours", 220.0, 22.0)
@@ -215,11 +215,11 @@ fn Scene.own_bars(mut s: Scene, move bars: ovel.glance.PickBars) {
     s.alive.trip.picks.push(bars)
 }
 
-fn d_dot_columns() -> Scene {
-    let s = on_sheet("dot-columns")
+fn d_dot_columns(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("dot-columns", look)
     let theme = s.theme
     let _ = s.big("Seven weeks at the loom", 20.0, 15.0)
-    s.echo = s.muted("This week in red", 20.0, 31.0)
+    s.echo = s.muted("This week in color", 20.0, 31.0)
     // sample: dot-columns
     let dots = ovel.glance.dot_columns(mut s.h.tree, NONE, 0u16, theme, weeks(0u32), 42u64, 49u64, 20.0, 50.0, 200.0, 70.0, theme.surface)
     // Other values: dots.set(values). No dot is drawn again for them.
@@ -229,8 +229,8 @@ fn d_dot_columns() -> Scene {
     s
 }
 
-fn d_avatar_group() -> Scene {
-    let s = near("avatar-group")
+fn d_avatar_group(look: ovel.visual.Theme) -> Scene {
+    let s = near("avatar-group", look)
     s.sheet("On the way too", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("Seven people", 26.0, 36.0)
     s.own_people(26.0, 52.0, 34.0, 4u64)
@@ -256,8 +256,8 @@ fn Scene.own_people(mut s: Scene, x: f32, y: f32, size: f32, most: u64) {
     s.alive.trip.groups.push(group)
 }
 
-fn d_eyes() -> Scene {
-    let s = on_sheet("eyes")
+fn d_eyes(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("eyes", look)
     let _ = s.big("Somebody is watching", 20.0, 15.0)
     let _ = s.muted("Move over the page", 20.0, 31.0)
     // sample: eyes
@@ -270,8 +270,8 @@ fn d_eyes() -> Scene {
     s
 }
 
-fn d_waveform() -> Scene {
-    let s = blank("waveform", SCENE_W, SCENE_H)
+fn d_waveform(look: ovel.visual.Theme) -> Scene {
+    let s = blank("waveform", SCENE_W, SCENE_H, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
     let view = s.h.draw_list.images.add(496u32, 592u32, develop(mountains(COLD, 496u32, 592u32), 496u32, false))
@@ -310,8 +310,8 @@ fn Scene.own_player(mut s: Scene, x: f32, y: f32, size: f32, side: f32, gap: f32
     s.alive.trip.plays.push(play)
 }
 
-fn d_play_button() -> Scene {
-    let s = near("play-button")
+fn d_play_button(look: ovel.visual.Theme) -> Scene {
+    let s = near("play-button", look)
     let theme = s.theme
     s.sheet("Meltwater", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("Paused", 26.0, 36.0)
@@ -324,8 +324,8 @@ fn d_play_button() -> Scene {
     s
 }
 
-fn d_round_toggle() -> Scene {
-    let s = near("round-toggle")
+fn d_round_toggle(look: ovel.visual.Theme) -> Scene {
+    let s = near("round-toggle", look)
     let theme = s.theme
     s.sheet("Meltwater", 16.0, 14.0, 160.0, 80.0)
     s.echo = s.muted("You like it", 26.0, 36.0)
@@ -343,8 +343,8 @@ fn d_round_toggle() -> Scene {
     s
 }
 
-fn d_pulse_line() -> Scene {
-    let s = on_sheet("pulse-line")
+fn d_pulse_line(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("pulse-line", look)
     let theme = s.theme
     let beats = ovel.living.morph_text(mut s.h.tree, NONE, 0u16, theme, "67", 20.0, 13.0, 2.2, 6u64)
     s.echo = s.muted("beats a minute, at rest", 20.0, 36.0)
@@ -360,8 +360,8 @@ fn d_pulse_line() -> Scene {
     s
 }
 
-fn d_journey() -> Scene {
-    let s = on_sheet("journey")
+fn d_journey(look: ovel.visual.Theme) -> Scene {
+    let s = on_sheet("journey", look)
     let theme = s.theme
     let _ = s.big("To Bergen", 20.0, 15.0)
     s.echo = s.muted("2 h 5 min to go", 20.0, 31.0)
@@ -379,8 +379,8 @@ fn d_journey() -> Scene {
     s
 }
 
-fn d_route_map() -> Scene {
-    let s = blank("route-map", SCENE_W, SCENE_H)
+fn d_route_map(look: ovel.visual.Theme) -> Scene {
+    let s = blank("route-map", SCENE_W, SCENE_H, look)
     let theme = s.theme
     s.sheet("", 8.0, 6.0, 304.0, 168.0)
     let _ = s.big("To the airport", 20.0, 140.0)
@@ -399,8 +399,8 @@ fn d_route_map() -> Scene {
     s
 }
 
-fn d_trip() -> Scene {
-    let s = blank("trip", SCENE_W, SCENE_H)
+fn d_trip(look: ovel.visual.Theme) -> Scene {
+    let s = blank("trip", SCENE_W, SCENE_H, look)
     let theme = s.theme
     // sample: trip
     let a = ovel.dashboard.card(mut s.h.tree, NONE, 0u16, theme, 8.0, 8.0, 116.0, 164.0).body

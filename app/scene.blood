@@ -271,14 +271,13 @@ pub fn Scene.with_code_font(mut s: Scene) {
     if ovel.font.Font.from_ttf(mono(), CODE_SIZE * ZOOM) is .Some(f) { s.h.tree.set_fonts(face(), f) }
 }
 
-/// An empty scene `w` by `h` units.
-pub fn blank(name: str, w: u32, h: u32) -> Scene { blank_at(name, w, h, ZOOM) }
+/// An empty scene `w` by `h` units, in the colors of `look`.
+pub fn blank(name: str, w: u32, h: u32, look: ovel.visual.Theme) -> Scene { blank_at(name, w, h, ZOOM, look) }
 
 /// An empty scene for a small part, seen from near.
-pub fn near(name: str) -> Scene { blank_at(name, NEAR_W, NEAR_H, NEAR_ZOOM) }
+pub fn near(name: str, look: ovel.visual.Theme) -> Scene { blank_at(name, NEAR_W, NEAR_H, NEAR_ZOOM, look) }
 
-fn blank_at(name: str, w: u32, h: u32, zoom: f32) -> Scene {
-    let theme = ovel.visual.Theme.crimson()
+fn blank_at(name: str, w: u32, h: u32, zoom: f32, theme: ovel.visual.Theme) -> Scene {
     let spec = ovel.host.WindowSpec {
         width: (w.to_f32() * zoom + 0.5).to_u32(), height: (h.to_f32() * zoom + 0.5).to_u32(), clear_rgba: theme.bg, transparent_glass: false
     }
