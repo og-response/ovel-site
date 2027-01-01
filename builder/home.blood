@@ -83,7 +83,7 @@ pub fn home(c: Ctx, readme: str) -> str {
         v.html(web.Html.trusted(top(c, "/")))
         v.html(web.Html.trusted("<main class='home'><section class='hero'><h1 class='mark'>${c.logo}</h1>"))
         v.html(web.Html.trusted("<p class='lead'>A <mark>retained</mark> UI framework written in <mark>Blood</mark>.<br>It keeps the tree between frames and repaints <mark>only what changed</mark>.<br>${c.demos.len()} components. The core has no C code. No GPU needed: <mark>this page runs it</mark> in WebAssembly.</p>"))
-        v.html(web.Html.trusted("<p class='warn'>Young. Built on Blood 0.0.29; text has kerning but no shaping yet; the GPU host is Direct3D 11 on Windows only.</p>"))
+        v.html(web.Html.trusted("<p class='warn'>Young. Built on Blood 0.0.30; text has kerning but no shaping yet; the GPU host is Direct3D 11 on Windows only.</p>"))
         v.html(web.Html.trusted(tab_bar("start", ["Clone", "Test", "Site"], ["start-clone", "start-test", "start-site"])))
         v.html(web.Html.trusted("${panel_open("start", "start-clone", true)}${command("git clone https://github.com/og-response/Ovel && cd Ovel")}</div>"))
         v.html(web.Html.trusted("${panel_open("start", "start-test", false)}${command("blood test")}<p class='note'>Linux needs the X11 headers and Xvfb: libx11-dev and xvfb on Debian and Ubuntu. The window test needs a display:</p>${command("xvfb-run -s \"-screen 0 1280x1024x24 -noreset\" blood test")}</div>"))
