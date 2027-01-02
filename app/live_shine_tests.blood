@@ -1,0 +1,53 @@
+/// The scenes of live_shine.blood, through the events of the page. Places are
+/// in ten-thousandths of the canvas, as builder/hands.js tells them.
+namespace ovel_app
+
+fn shine_at(mut s: Scene, verb: str, x: f32, y: f32, rest: str) -> bool { s.told("${verb} ${(x * 31.25).to_u32()} ${(y * 10000.0 / 180.0).to_u32()}${rest}") }
+
+fn shine_tap(mut s: Scene, x: f32, y: f32, ms: u32) {
+    let _ = shine_at(mut s, "down", x, y, " 0 ${ms}")
+    let _ = shine_at(mut s, "up", x, y, "")
+}
+
+fn shine_pass(mut s: Scene, n: u64) { for _ in 0..n { let _ = s.tick(0.02) } }
+
+fn shine_tabs_out(mut s: Scene) -> bool {
+    for _ in 0..20u64 { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "live: the beam goes out on Pause and comes back" {
+    let s = make("border-beam")
+    shine_tap(mut s, 36.0, 147.0, 1000u32)
+    assert !s.live.shine.building
+    shine_pass(mut s, 100u64)
+    assert !s.h.tree.shown(s.live.shine.beams[0].glow) && s.h.tree.shown(s.live.shine.beams[1].glow)
+    assert s.told("press 0 Enter") && s.live.shine.building
+    shine_pass(mut s, 10u64)
+    assert s.h.tree.shown(s.live.shine.beams[0].glow)
+    assert shine_tabs_out(mut s)
+}
+
+test "live: a card is opened by a press and by the keys" {
+    let s = make("spotlight-card")
+    let _ = shine_at(mut s, "at", 60.0, 40.0, "")
+    shine_pass(mut s, 30u64)
+    assert s.h.tree.shown(s.live.shine.spots[0].cards[0].wash)
+    shine_tap(mut s, 160.0, 45.0, 1000u32)
+    assert s.h.tree.text_str(s.echo) == "Opened Reviews"
+    assert s.told("press 0 ArrowDown") && s.told("press 0 Enter") && s.h.tree.text_str(s.echo) == "Opened People"
+    assert shine_tabs_out(mut s)
+}
+
+test "live: a button leans, is pressed, and takes keys" {
+    let s = make("magnetic-button")
+    let start = s.live.shine.magnets[0].body.to_u64()
+    let was = s.h.tree.x[start]
+    let _ = shine_at(mut s, "at", 150.0, 106.0, "")
+    shine_pass(mut s, 40u64)
+    assert s.h.tree.x[start] > was + 1.0
+    shine_tap(mut s, 120.0, 106.0, 1000u32)
+    assert s.h.tree.text_str(s.echo) == "Setting up your project"
+    assert s.told("press 0 Tab") && s.told("press 0 Enter") && s.h.tree.text_str(s.echo) == "The tour starts"
+    assert shine_tabs_out(mut s)
+}

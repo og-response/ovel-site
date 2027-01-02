@@ -1,0 +1,60 @@
+namespace ovel_app
+
+/// Tell the scene something at a place in units.
+fn plots_hand(mut s: Scene, verb: str, x: f32, y: f32, rest: str) -> bool {
+    let (across, down) = ((x * 31.25).round().to_u32(), (y / 0.018).round().to_u32())
+    s.told("${verb} ${across} ${down}${rest}")
+}
+
+fn plots_press(mut s: Scene, x: f32, y: f32) {
+    let _ = plots_hand(mut s, "down", x, y, " 0 0")
+    let _ = plots_hand(mut s, "up", x, y, "")
+}
+
+fn plots_runs(mut s: Scene, frames: u64) { for _ in 0..frames { let _ = s.tick(0.02) } }
+
+/// Tab goes through what is left and then leaves to the rest of the page.
+fn plots_leaves(mut s: Scene, most: u64) -> bool {
+    for _ in 0..most { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "radar-chart: the pointer reads a scale, another year glides in, and Tab leaves" {
+    let s = make("radar-chart")
+    let _ = plots_hand(mut s, "at", 219.0, 79.0, "")
+    assert s.live.plots.radars[0u64].axis_shown() < 6u64
+    plots_press(mut s, 262.0, 14.0)
+    assert s.live.plots.times[0u64].selected == 0u64
+    assert s.tick(0.02)
+    plots_runs(mut s, 120u64)
+    assert s.told("press 0 Tab")
+    assert plots_leaves(mut s, 8u64)
+}
+
+test "funnel-chart: a stage is read by pointer and keys, and Tab leaves" {
+    let s = make("funnel-chart")
+    let _ = plots_hand(mut s, "at", 100.0, 100.0, "")
+    assert s.live.plots.funnels[0u64].stage() == 1u64
+    plots_press(mut s, 100.0, 100.0)
+    assert s.told("press 0 ArrowRight")
+    assert s.live.plots.funnels[0u64].stage() == 2u64
+    assert plots_leaves(mut s, 8u64)
+}
+
+test "treemap: a press goes into a group and All comes back, and Tab leaves" {
+    let s = make("treemap")
+    let first = s.live.plots.maps[0u64].node_of(0u64)
+    let i = first.to_u64()
+    let (x, y) = (s.h.tree.x[i] + 4.0, s.h.tree.y[i] + 4.0)
+    plots_press(mut s, x, y)
+    assert s.live.plots.maps[0u64].inside() == 0u64
+    plots_runs(mut s, 60u64)
+    plots_press(mut s, 11.0, 11.0)
+    assert s.live.plots.maps[0u64].inside() > 10u64
+    plots_runs(mut s, 60u64)
+    assert s.told("press 0 ArrowRight")
+    assert s.told("press 0 Enter")
+    assert s.live.plots.maps[0u64].inside() < 4u64
+    assert s.told("press 0 Escape")
+    assert plots_leaves(mut s, 4u64)
+}

@@ -23,9 +23,9 @@ test "the scenes draw in Inter, and no label is cut" {
         let t = s.h.tree
         for i in 0..t.len() {
             let id = i.to_u32()
-            if t.kinds[i] != ovel.core.KIND_TEXT || !t.has_text(id) || !t.shown(id) { continue }
-            let lines = ovel.widgets.wrapped_lines(t, t.text_str(id), t.w[i])
-            if ovel.widgets.text_height(t, lines) > t.h[i] + 0.01 { cut = "${cut} ${d.slug}: ${t.text_str(id)};" }
+            if t.kinds[i] != ovel.core.KIND_TEXT || t.text_str(id) == "" || !t.shown(id) { continue }
+            let lines = ovel.widgets.sized_lines(t, t.text_str(id), t.w[i], t.text_size(i))
+            if ovel.widgets.sized_height(t, lines, t.text_size(i)) > t.h[i] + 0.01 { cut = "${cut} ${d.slug}: ${t.text_str(id)};" }
         }
     }
     assert cut == ""

@@ -1,0 +1,42 @@
+namespace ovel_app
+
+/// Press and let go at a place in units.
+fn range_tap(mut s: Scene, x: f32, y: f32) {
+    let (across, down) = ((x * 31.25).round().to_u32(), (y / 0.018).round().to_u32())
+    let _ = s.told("down ${across} ${down} 0 0")
+    let _ = s.told("up ${across} ${down}")
+}
+
+fn range_runs(mut s: Scene, frames: u64) { for _ in 0..frames { let _ = s.tick(0.02) } }
+
+fn range_words(s: Scene, n: u32) -> str { s.h.tree.text_str(n).clone() }
+
+test "date-range: two presses make a span, and the numbers follow it" {
+    let s = make("date-range")
+    let from = s.live.range.views[0u64].from
+    assert range_words(s, from) == "17 Feb"
+    let was = s.live.range.views[0u64].count
+    range_tap(mut s, 60.0, 27.0)
+    range_runs(mut s, 40u64)
+    assert s.live.range.views[0u64].picker.is_open()
+    // 15 February and 10 March.
+    range_tap(mut s, 91.5, 95.0)
+    range_tap(mut s, 236.5, 83.0)
+    assert s.live.range.views[0u64].picker.iso() == "2027-02-15/2027-03-10"
+    assert range_words(s, from) == "15 Feb" && s.live.range.views[0u64].count != was
+    range_runs(mut s, 80u64)
+    assert !s.live.range.views[0u64].picker.is_open() && !s.tick(0.02)
+}
+
+test "date-range: a press beside it closes, the keys choose, and Tab leaves" {
+    let s = make("date-range")
+    range_tap(mut s, 60.0, 27.0)
+    range_tap(mut s, 300.0, 175.0)
+    assert !s.live.range.views[0u64].picker.is_open()
+    assert s.told("press 0 Tab") && s.told("press 0 Enter") && s.live.range.views[0u64].picker.is_open()
+    assert s.told("press 0 ArrowUp") && s.told("press 0 Enter") && s.told("press 0 ArrowRight") && s.told("press 0 Enter")
+    assert s.live.range.views[0u64].picker.iso() == "2027-03-11/2027-03-12"
+    range_runs(mut s, 80u64)
+    assert !s.live.range.views[0u64].picker.is_open()
+    assert !s.told("press 0 Tab")
+}

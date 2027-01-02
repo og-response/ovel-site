@@ -1,0 +1,39 @@
+/// The beam and the globe, told what the page tells them.
+namespace ovel_app
+
+/// A press and its release at (`x`, `y`) in units, `ms` after the start.
+fn links_tap(mut s: Scene, x: f32, y: f32, ms: u32) {
+    let (px, py) = ((x / 320.0 * 10000.0).round(), (y / 180.0 * 10000.0).round())
+    assert s.told("down ${px.to_u32()} ${py.to_u32()} 0 $ms")
+    let _ = s.told("up ${px.to_u32()} ${py.to_u32()}")
+}
+
+fn said(s: Scene) -> str { s.h.tree.text_str(s.echo) }
+
+test "animated-beam: a press pauses a service, and Tab leaves" {
+    let s = make("animated-beam")
+    links_tap(mut s, 60.0, 38.0, 1000u32)
+    assert s.live.links.paused[0u64] && said(s) == "Shop is paused."
+    links_tap(mut s, 60.0, 38.0, 3000u32)
+    assert !s.live.links.paused[0u64]
+    // The focus is on the tile: the arrows go on from it, and Enter presses.
+    assert s.told("press 0 ArrowRight") && s.told("press 0 Enter") && s.live.links.paused[1u64]
+    assert !s.told("press 0 Tab")
+    for _ in 0..10u64 { assert s.live_tick(0.016) }
+}
+
+test "globe: a row turns it, a drag spins it, the keys move it and Tab leaves" {
+    let s = make("globe")
+    links_tap(mut s, 50.0, 74.0, 1000u32)
+    assert said(s) == "Showing Nairobi."
+    for _ in 0..150u64 { let _ = s.live_tick(0.016) }
+    let there = s.live.links.globes[0u64].facing().0
+    assert std.f32.abs(there - 36.8) < 12.0
+    assert s.told("down 6800 5000 0 5000") && s.told("at 5600 5000") && s.told("up 5600 5000")
+    assert s.live.links.globes[0u64].facing().0 > there + 10.0
+    // The globe has the focus now; Tab goes on to the rows and leaves after the last.
+    assert s.told("press 0 ArrowLeft") && s.told("press 0 Enter") && said(s).starts_with("Showing ")
+    for _ in 0..4u64 { assert s.told("press 0 Tab") }
+    assert s.told("press 0 Enter") && said(s) == "Showing Sao Paulo."
+    assert !s.told("press 0 Tab")
+}

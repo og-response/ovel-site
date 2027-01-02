@@ -1,0 +1,115 @@
+/// The scenes of live_agenda.blood, told of the pointer and the keys as the
+/// page tells them.
+namespace ovel_app
+
+/// A place in units as the page gives it, in ten-thousandths of the canvas.
+fn agenda_at(x: f32, y: f32) -> str { "${(x / 320.0 * 10000.0).round().to_u32()} ${(y / 180.0 * 10000.0).round().to_u32()}" }
+
+/// Press at one place, go to the other and let go there.
+fn agenda_drag(mut s: Scene, x0: f32, y0: f32, x1: f32, y1: f32) {
+    assert s.told("down ${agenda_at(x0, y0)} 0 0")
+    let _ = s.told("at ${agenda_at(0.5 * (x0 + x1), 0.5 * (y0 + y1))}")
+    let _ = s.told("at ${agenda_at(x1, y1)}")
+    for _ in 0..30u64 { let _ = s.tick(0.02) }
+    let _ = s.told("up ${agenda_at(x1, y1)}")
+    for _ in 0..30u64 { let _ = s.tick(0.02) }
+}
+
+fn agenda_tap(mut s: Scene, x: f32, y: f32) {
+    assert s.told("down ${agenda_at(x, y)} 0 0")
+    assert s.told("up ${agenda_at(x, y)}")
+    for _ in 0..40u64 { let _ = s.tick(0.02) }
+}
+
+/// Tab goes through the scene and leaves it.
+fn agenda_leaves(mut s: Scene, most: u64) -> bool {
+    s.live_enter(false)
+    for _ in 0..most { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "week-schedule: an event goes from Monday to Thursday and gets longer" {
+    let s = make("week-schedule")
+    agenda_drag(mut s, 50.0, 85.0, 222.0, 98.0)
+    let e = s.live.agenda.weeks[0u64].slots[1u64].event
+    assert e.day == 3u64 && e.from == 600u32 && e.to == 690u32
+    assert s.h.tree.text_str(s.echo) == "Plan the autumn cloth: Thursday, 10:00 – 11:30"
+    agenda_drag(mut s, 222.0, 118.5, 223.0, 139.5)
+    assert s.live.agenda.weeks[0u64].slots[1u64].event.to == 735u32
+    // The pointer taken away in a drag leaves the event where it was.
+    assert s.told("down ${agenda_at(222.0, 90.0)} 0 0")
+    let _ = s.told("at ${agenda_at(50.0, 90.0)}")
+    assert s.told("lost") && s.live.agenda.weeks[0u64].slots[1u64].event.day == 3u64
+    let was = s.live.agenda.weeks[0u64].scrolled
+    assert s.told("wheel ${agenda_at(200.0, 90.0)} 0 2000 0") && s.live.agenda.weeks[0u64].scrolled > was
+    assert !s.told("wheel ${agenda_at(200.0, 175.0)} 0 2000 0")
+}
+
+test "week-schedule: free hours take a new event, which is named, and Delete removes it" {
+    let s = make("week-schedule")
+    agenda_drag(mut s, 222.0, 65.0, 222.0, 90.0)
+    let id = s.live.agenda.naming
+    assert id != NO_ITEM && s.live.typing
+    assert !s.told("press 0 é") && s.told("text é") && s.told("text t") && s.told("press 0 Backspace") && s.told("paste tude")
+    assert s.live.agenda.weeks[0u64].slots[id].event.title == "étude"
+    assert s.told("press 0 Enter") && !s.live.typing && s.live_copy().starts_with("étude: Thursday")
+    assert s.told("press 4 ArrowRight") && s.live.agenda.weeks[0u64].slots[id].event.day == 4u64
+    assert !s.told("text x")
+    assert s.told("press 0 Delete") && !s.live.agenda.weeks[0u64].slots[id].used
+    assert s.h.tree.text_str(s.echo).starts_with("Removed étude") && s.h.input.focused != NONE
+    // Escape while the name is typed takes the event back.
+    agenda_drag(mut s, 222.0, 65.0, 222.0, 90.0)
+    let other = s.live.agenda.naming
+    assert s.told("press 0 Escape") && !s.live.agenda.weeks[0u64].slots[other].used && !s.live.typing
+    assert agenda_leaves(mut s, 5u64)
+}
+
+test "heatmap: a day tells its date, a press chooses it, and the other year has its own" {
+    let s = make("heatmap")
+    let y = s.live.agenda.maps[1u64].y
+    let _ = s.told("at ${agenda_at(224.0, y + 10.0)}")
+    assert s.live.agenda.maps[1u64].told != NO_ITEM
+    let sum = s.h.tree.text_str(s.live.agenda.figures[0u64]).clone()
+    agenda_tap(mut s, 224.0, y + 10.0)
+    assert s.live.agenda.maps[1u64].chosen == s.live.agenda.maps[1u64].told && s.live_copy().ends_with(" metres")
+    let _ = s.told("lost")
+    assert s.live.agenda.maps[1u64].told == NO_ITEM
+    let .Some((bx, by, bw, bh)) = s.live_find("2025") else { assert false; return }
+    agenda_tap(mut s, bx + 0.5 * bw, by + 0.5 * bh)
+    assert s.live.agenda.shown == 0u64 && s.h.tree.text_str(s.live.agenda.figures[0u64]) != sum
+    assert !s.h.tree.shown(s.live.agenda.maps[1u64].node) && s.h.tree.shown(s.live.agenda.maps[0u64].node)
+    // The keys, on the button and then on the days.
+    assert s.told("press 0 ArrowRight") && s.live.agenda.shown == 1u64
+    assert s.told("press 0 Tab") && s.h.input.focused == s.live.agenda.maps[1u64].spot
+    let was = s.live.agenda.maps[1u64].chosen
+    assert s.told("press 0 ArrowLeft") && s.live.agenda.maps[1u64].chosen == was - 7u64
+    assert agenda_leaves(mut s, 6u64)
+}
+
+test "event-feed: a press adds an entry at the top, and one opens" {
+    let s = make("event-feed")
+    let .Some((bx, by, bw, bh)) = s.live_find("Publish") else { assert false; return }
+    agenda_tap(mut s, bx + 0.5 * bw, by + 0.5 * bh)
+    assert s.live.agenda.feeds[0u64].feed.count() == 5u64 && label_of(s, s.live.agenda.feeds[0u64].feed.node_of(0u64)) == "Build 214 is live, 9:41, shut"
+    agenda_tap(mut s, 200.0, 87.0)
+    assert s.live.agenda.feeds[0u64].feed.is_open(1u64) && s.live_copy() == "Maple joined the workspace. Invited by Fern"
+    assert s.told("press 0 ArrowLeft") && !s.live.agenda.feeds[0u64].feed.is_open(1u64)
+    // End goes to the last entry, which has to come into view.
+    assert s.told("press 0 End")
+    for _ in 0..40u64 { let _ = s.tick(0.02) }
+    assert s.live.agenda.feeds[0u64].scrolled > 0.0
+    assert s.told("wheel ${agenda_at(200.0, 90.0)} 0 -9000 0") && s.live.agenda.feeds[0u64].scrolled == 0.0
+    assert !s.told("wheel ${agenda_at(200.0, 90.0)} 0 -9000 0")
+    // The thumb goes along with the pointer.
+    agenda_drag(mut s, 307.0, 45.0, 307.0, 75.0)
+    assert s.live.agenda.feeds[0u64].scrolled > 0.0
+    assert agenda_leaves(mut s, 7u64)
+}
+
+test "event-feed: the keys press the buttons, and twenty presses keep twelve entries" {
+    let s = make("event-feed")
+    assert s.told("press 0 Tab")
+    for _ in 0..20u64 { assert s.told("press 0 Enter") }
+    for _ in 0..60u64 { let _ = s.tick(0.02) }
+    assert s.live.agenda.feeds[0u64].feed.count() == 12u64 && !s.tick(0.02)
+}

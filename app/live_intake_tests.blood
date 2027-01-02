@@ -1,0 +1,156 @@
+/// The scenes of live_intake.blood, used as the page tells of it.
+namespace ovel_app
+
+/// Tell of the pointer at (`x`, `y`) in units: `verb` is "at", "down" or "up".
+fn hand(mut s: Scene, verb: str, x: f32, y: f32) {
+    let (px, py) = ((x * 10000.0 / 320.0).round().to_u32(), (y * 10000.0 / 180.0).round().to_u32())
+    let _ = s.told(if verb == "down" { "down ${px} ${py} 0 0" } else { "${verb} ${px} ${py}" })
+}
+
+fn tap(mut s: Scene, x: f32, y: f32) {
+    hand(mut s, "down", x, y)
+    hand(mut s, "up", x, y)
+}
+
+fn tap_on(mut s: Scene, name: str) {
+    let (x, y, w, h) = s.live_find(name) ?? (-1.0f32, 0.0f32, 0.0f32, 0.0f32)
+    assert x >= 0.0
+    tap(mut s, x + 0.5 * w, y + 0.5 * h)
+}
+
+fn pass(mut s: Scene, secs: f32) {
+    let t: f32 = 0.0
+    while t < secs {
+        let _ = s.tick(0.02)
+        t = t + 0.02
+    }
+}
+
+fn told_line(s: Scene) -> str { s.h.tree.text_str(s.echo) }
+
+/// Tab gets to the end of the scene, and there it goes on to the page.
+fn leaves(mut s: Scene) -> bool {
+    for _ in 0..30u64 { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "file-drop: a file is carried to the zone, and one that is no good is not taken" {
+    let s = make("file-drop")
+    hand(mut s, "down", 40.0, 44.0)
+    hand(mut s, "at", 120.0, 60.0)
+    hand(mut s, "at", 180.0, 40.0)
+    assert s.live.intake.drops[0u64].over
+    hand(mut s, "up", 180.0, 40.0)
+    assert !s.live.intake.drops[0u64].over && s.live.intake.drops[0u64].len() == 1u64
+    pass(mut s, 1.5)
+    std.test.assert_eq("sent", told_line(s), "1 of 1 sent")
+    // It is back on the desktop, with its name.
+    let f = s.live.intake.desk[0u64].node.to_u64()
+    let l = s.live.intake.desk[0u64].label.to_u64()
+    assert s.h.tree.x[f] == 14.0 && s.h.tree.y[f] == 32.0 && std.f32.abs(s.h.tree.x[l] - 36.0) < 0.01
+    // A sound is not wanted here, and beside the zone nothing is dropped.
+    hand(mut s, "down", 40.0, 146.0)
+    hand(mut s, "at", 180.0, 40.0)
+    hand(mut s, "up", 180.0, 40.0)
+    std.test.assert_eq("refused", told_line(s), "Song.wav was not taken")
+    hand(mut s, "down", 40.0, 44.0)
+    hand(mut s, "at", 60.0, 90.0)
+    assert s.told("lost")
+    pass(mut s, 0.5)
+    assert s.h.tree.y[f] == 32.0 && s.live.intake.drops[0u64].len() == 1u64
+}
+
+test "file-drop: the chosen ones come one by one, and the one that failed is tried again" {
+    let s = make("file-drop")
+    tap_on(mut s, "Choose files")
+    pass(mut s, 0.3)
+    assert s.live.intake.drops[0u64].len() == 1u64
+    pass(mut s, 2.5)
+    std.test.assert_eq("one failed", told_line(s), "1 of 2 sent")
+    std.test.assert_eq("why", s.h.tree.text_str(s.live.intake.drops[0u64].rows[0u64].note), "The line broke off")
+    tap_on(mut s, "Try again")
+    pass(mut s, 1.5)
+    std.test.assert_eq("both", told_line(s), "2 of 2 sent")
+    tap_on(mut s, "Remove Members.pdf")
+    std.test.assert_eq("one left", told_line(s), "1 of 1 sent")
+    assert leaves(mut s)
+}
+
+test "file-drop: the keys send a file, and the wheel leaves a list that fits to the page" {
+    let s = make("file-drop")
+    while s.h.input.focused != s.live.intake.desk[1u64].node { assert s.told("press 0 Tab") }
+    assert s.told("press 0 Enter") && s.live.intake.drops[0u64].len() == 1u64
+    assert !s.told("wheel 6000 5000 0 500 0")
+    for _ in 0..4u64 { let _ = s.told("press 0 Enter") }
+    pass(mut s, 3.0)
+    assert s.told("wheel 6000 5000 0 -500 0")
+}
+
+test "code-boxes: a wrong code is told from the right one, typed or pasted" {
+    let s = make("code-boxes")
+    assert !s.told("text 4") && !s.live.typing
+    tap(mut s, 94.0, 88.0)
+    assert s.live.typing
+    for c in ["4", "1", "7", "9", "0", "2"] { assert s.told("text ${c}") }
+    pass(mut s, 1.2)
+    assert s.live.intake.codes[0u64].state == ovel.work.FAILED
+    std.test.assert_eq("wrong", told_line(s), "This is not the code. Try again")
+    assert s.told("paste 417 206")
+    std.test.assert_eq("copy", s.live_copy(), "417206")
+    pass(mut s, 1.2)
+    assert s.live.intake.codes[0u64].state == ovel.work.DONE && !s.live.typing
+    // The page puts its ring round the buttons, and never round the boxes.
+    assert !s.live.ring && s.told("press 0 Tab") && s.live.ring
+    assert leaves(mut s)
+}
+
+test "code-boxes: Backspace, Hide and Start again" {
+    let s = make("code-boxes")
+    tap(mut s, 94.0, 88.0)
+    assert s.told("text 41") && s.told("press 0 Backspace")
+    std.test.assert_eq("one", told_line(s), "1 of 6 digits")
+    tap_on(mut s, "Hide")
+    assert s.live.intake.codes[0u64].kind.hidden && s.live_copy().is_empty()
+    tap_on(mut s, "Show")
+    assert !s.live.intake.codes[0u64].kind.hidden
+    // A code that is wiped while it is checked is not judged.
+    tap(mut s, 94.0, 88.0)
+    assert s.told("paste 111111")
+    tap_on(mut s, "Start again")
+    pass(mut s, 1.0)
+    assert s.live.typing && s.live.intake.codes[0u64].state == ovel.work.IDLE && s.live.intake.codes[0u64].code().is_empty()
+}
+
+test "signature: two strokes, one of them taken back, and the picture of the other" {
+    let s = make("signature")
+    tap_on(mut s, "Accept")
+    std.test.assert_eq("empty", told_line(s), "Please sign first")
+    for y in [90.0f32, 120.0] {
+        hand(mut s, "down", 60.0, y)
+        for i in 1..20u64 {
+            hand(mut s, "at", 60.0 + 6.0 * i.to_f32(), y + 10.0 * i.to_f32().sin())
+            let _ = s.tick(0.016)
+        }
+        hand(mut s, "up", 180.0, y)
+    }
+    std.test.assert_eq("two", told_line(s), "2 strokes")
+    // A visitor's line goes to where the pointer is.
+    let last = s.live.intake.signs[0u64].points[s.live.intake.signs[0u64].points.len() - 1u64]
+    assert last.x > 155.0
+    tap_on(mut s, "Undo")
+    std.test.assert_eq("one", told_line(s), "1 stroke")
+    tap_on(mut s, "Accept")
+    assert s.live.intake.picture != NONE
+    assert leaves(mut s)
+}
+
+test "signature: the keys draw, and a lost pointer ends the stroke" {
+    let s = make("signature")
+    assert s.told("press 0 Tab") && s.h.input.focused == s.live.intake.signs[0u64].node
+    assert s.told("press 0  ") && s.told("press 1 ArrowRight") && s.told("press 0  ")
+    std.test.assert_eq("drawn", told_line(s), "1 stroke")
+    assert s.told("press 2 z") && s.live.intake.signs[0u64].is_empty()
+    hand(mut s, "down", 60.0, 90.0)
+    hand(mut s, "at", 90.0, 90.0)
+    assert s.told("lost") && !s.live.intake.signs[0u64].down
+}

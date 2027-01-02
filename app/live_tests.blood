@@ -1,0 +1,55 @@
+namespace ovel_app
+
+/// Tell scene `s` of a press at (`x`, `y`), a drag in steps to (`x1`, `y1`)
+/// and the release, in units, as builder/hands.js does.
+pub fn pull_over(mut s: Scene, x: f32, y: f32, x1: f32, y1: f32) {
+    let (w, h) = (10000.0 / s.width().to_f32(), 10000.0 / s.height().to_f32())
+    let _ = s.told("down ${(x * w).to_u64()} ${(y * h).to_u64()} 0 1000")
+    for i in 1..9u64 {
+        let k = i.to_f32() / 8.0
+        let _ = s.told("at ${((x + (x1 - x) * k) * w).to_u64()} ${((y + (y1 - y) * k) * h).to_u64()}")
+        let _ = s.tick(0.016)
+    }
+    let _ = s.told("up ${(x1 * w).to_u64()} ${(y1 * h).to_u64()}")
+    for _ in 0..60u64 { let _ = s.tick(0.016) }
+}
+
+test "the whole canvas is one element, and a card goes where the pointer lets it go" {
+    let s = make("kanban")
+    let all = s.targets()
+    assert all.len() == 1u64 && all[0u64].node == WHOLE && all[0u64].kind == T_WHOLE
+    let card = s.live.board.boards[0u64].cards_in(0u64)[1u64]
+    pull_over(mut s, 50.0, 70.0, 160.0, 62.0)
+    assert s.live.board.boards[0u64].place_of(card) is .Some((column, _)) && column == 1u64
+}
+
+test "a pointer that the system takes away drops nothing" {
+    let s = make("kanban")
+    let card = s.live.board.boards[0u64].cards_in(0u64)[1u64]
+    let _ = s.told("down 1500 3900 0 10")
+    let _ = s.told("at 5000 3900")
+    let _ = s.told("lost")
+    assert !s.h.input.down && s.live.board.boards[0u64].held_card() == ovel.board.NONE
+    assert s.live.board.boards[0u64].place_of(card) is .Some((column, _)) && column == 0u64
+}
+
+test "a bar of the plan goes two days on, and the page keeps what no part took" {
+    let s = make("gantt")
+    let was = s.live.board.plans[0u64].task(4u64).from
+    pull_over(mut s, 250.0, 108.0, 272.0, 108.0)
+    std.test.assert_eq("two days", s.live.board.plans[0u64].task(4u64).from, was + 2i32)
+    // A letter that says nothing here, and words that are none of the bridge's.
+    for line in ["press 0 q", "wheel 1 1", "down 5", "nothing at all", ""] { assert !s.told(line) }
+}
+
+test "Tab goes round in a scene and then leaves it, both ways" {
+    for name in ["kanban", "gantt"] {
+        let s = make(name)
+        for mods in ["0", "1"] {
+            let _ = s.focus(NONE)
+            let steps: u64 = 0u64
+            while s.told("press ${mods} Tab") { steps = steps + 1u64 }
+            assert steps > 0u64 && steps < 200u64
+        }
+    }
+}

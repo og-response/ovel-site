@@ -1,0 +1,164 @@
+/// Live scenes: radar-chart, funnel-chart, treemap. live.blood has the bridge from the page.
+namespace ovel_app
+
+/// Three bikes, six marks out of ten each, in two years.
+const BIKES_NOW: [f32; 18] = [9.0, 8.0, 5.0, 3.0, 6.0, 7.0, 5.0, 9.0, 8.0, 7.0, 4.0, 5.0, 7.0, 4.0, 7.0, 9.0, 8.0, 6.0]
+const BIKES_WAS: [f32; 18] = [7.0, 6.0, 4.0, 3.0, 8.0, 5.0, 4.0, 7.0, 9.0, 6.0, 5.0, 4.0, 6.0, 5.0, 5.0, 8.0, 6.0, 7.0]
+const SHOP_MAY: [f32; 5] = [18600.0, 7400.0, 3300.0, 1240.0, 610.0]
+const SHOP_JUNE: [f32; 5] = [24800.0, 13100.0, 7900.0, 4200.0, 2650.0]
+
+pub struct PlotsScenes {
+    pub radars: Vec<ovel.plots.Radar>
+    pub funnels: Vec<ovel.plots.Funnel>
+    pub maps: Vec<ovel.plots.Treemap>
+    /// The switch between the two times, for a radar or a funnel.
+    pub times: Vec<ovel.pickers.Segmented>
+}
+
+pub fn no_plots() -> PlotsScenes { PlotsScenes { radars: [], funnels: [], maps: [], times: [] } }
+
+pub fn plots_demos() -> Vec<Demo> {
+    [
+        demo("radar-chart", "Radar chart", "Data", "Several things compared on a few scales at once. Point at a scale or a name to read its values, or go round with the arrow keys."),
+        demo("funnel-chart", "Funnel chart", "Data", "Stages that narrow, with how many reach each and what share goes on. Point at a stage to see how many stopped there."),
+        demo("treemap", "Treemap", "Data", "Shares as rectangles, grouped by color. Press a group to go into it, and All to come back."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn plots_script(slug: str) -> str {
+    match slug {
+        "radar-chart" => "to Tourer|wait 0.8|click 2026|wait 0.8|click 2027|wait 0.3|to Tourer|wait 0.6",
+        "funnel-chart" => "at 100 100|wait 0.6|click May|wait 0.8|click June|wait 0.4|at 165 110|wait 0.8",
+        "treemap" => "to Photos|wait 0.6|click Video|wait 0.8|to Raw takes|wait 0.5|click All|wait 0.9",
+        _ => "",
+    }
+}
+
+pub fn plots_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "radar-chart" => .Some(d_radar(look)),
+        "funnel-chart" => .Some(d_funnel(look)),
+        "treemap" => .Some(d_treemap(look)),
+        _ => .None,
+    }
+}
+
+fn d_radar(look: ovel.visual.Theme) -> Scene {
+    let s = blank("radar-chart", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_PLOTS, "Three bikes marked on six scales")
+    let theme = s.theme
+    let _ = s.heading("City bikes, marked out of 10", 10.0, 9.0)
+    let years = ovel.dashboard.period_switch(mut s.h.tree, NONE, 0u16, theme, ["2026", "2027"], 246.0, 7.0, 66.0, 1u64)
+    // sample: radar-chart
+    let scales = ["Speed", "Range", "Comfort", "Load", "Price", "Repair"]
+    let chart = ovel.plots.radar_chart(mut s.h.tree, NONE, 0u16, theme, scales, ["Courier", "Tourer", "City"], BIKES_NOW, "", 10.0, 28.0, 300.0, 146.0)
+    // The pointer picks a scale or a bike: chart.on_move(t, x, y).
+    // chart.set_values(t, values) glides to other ones.
+    // end
+    chart.finish(mut s.h.tree)
+    s.live.plots.radars.push(chart)
+    s.live.plots.times.push(years)
+    s
+}
+
+fn d_funnel(look: ovel.visual.Theme) -> Scene {
+    let s = blank("funnel-chart", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_PLOTS, "How visitors of a shop became buyers who came back")
+    let theme = s.theme
+    let _ = s.heading("From visit to second order", 10.0, 9.0)
+    let months = ovel.dashboard.period_switch(mut s.h.tree, NONE, 0u16, theme, ["May", "June"], 246.0, 7.0, 66.0, 1u64)
+    // sample: funnel-chart
+    let stages = ["Visited", "Looked", "In basket", "Ordered", "Came back"]
+    let chart = ovel.plots.funnel_chart(mut s.h.tree, NONE, 0u16, theme, stages, SHOP_JUNE, " people", 8.0, 28.0, 304.0, 146.0)
+    // The pointer picks a stage: chart.on_move(t, x, y), or Left and Right.
+    // end
+    chart.finish(mut s.h.tree)
+    s.live.plots.funnels.push(chart)
+    s.live.plots.times.push(months)
+    s
+}
+
+fn d_treemap(look: ovel.visual.Theme) -> Scene {
+    let s = blank("treemap", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_PLOTS, "What fills the storage of a studio")
+    let theme = s.theme
+    // sample: treemap
+    let groups = ["Media", "Work", "System", "Other"]
+    let names = ["Video", "Photos", "Raw takes", "Music", "Projects", "Mail", "Archive", "Apps", "Cache", "Logs", "Downloads", "Fonts"]
+    let of: [u32; 12] = [0u32, 0u32, 0u32, 0u32, 1u32, 1u32, 1u32, 2u32, 2u32, 2u32, 3u32, 3u32]
+    let sizes: [f32; 12] = [142.0, 86.0, 58.0, 24.0, 96.0, 34.0, 27.0, 58.0, 21.0, 9.0, 41.0, 5.0]
+    let map = ovel.plots.treemap(mut s.h.tree, NONE, 0u16, theme, groups, names, of, sizes, " GB", 8.0, 7.0, 304.0, 166.0)
+    // A press goes into a group: map.on_click(t, node).
+    // end
+    s.live.plots.maps.push(map)
+    s
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.plots_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    for i in 0..s.live.plots.times.len() {
+        let was = s.live.plots.times[i].selected
+        match e {
+            .Click(n) => { took = s.live.plots.times[i].on_click(mut s.h.tree, n) },
+            .Key(key, _) => { took = s.live.plots.times[i].on_key(mut s.h.tree, mut s.h.input, key) },
+            _ => {},
+        }
+        let at = s.live.plots.times[i].selected
+        if at == was { continue }
+        for k in 0..s.live.plots.radars.len() {
+            if at == 0u64 { s.live.plots.radars[k].set_values(mut s.h.tree, BIKES_WAS) } else { s.live.plots.radars[k].set_values(mut s.h.tree, BIKES_NOW) }
+        }
+        for k in 0..s.live.plots.funnels.len() {
+            if at == 0u64 { s.live.plots.funnels[k].set_values(mut s.h.tree, SHOP_MAY) } else { s.live.plots.funnels[k].set_values(mut s.h.tree, SHOP_JUNE) }
+        }
+    }
+    if took { return true }
+    let focused = s.h.input.focused
+    for i in 0..s.live.plots.radars.len() {
+        match e {
+            .Press { hit: _, x, y, mods: _ } => { took = s.live.plots.radars[i].on_move(mut s.h.tree, x, y) },
+            .Move { x, y } => { took = s.live.plots.radars[i].on_move(mut s.h.tree, x, y) },
+            .Leave => { let _ = s.live.plots.radars[i].on_move(mut s.h.tree, -1.0, -1.0) },
+            .Click(n) => { took = s.live.plots.radars[i].on_click(mut s.h.tree, n) },
+            .Key(key, _) => { took = s.live.plots.radars[i].on_key(mut s.h.tree, focused, key) },
+            _ => {},
+        }
+    }
+    for i in 0..s.live.plots.funnels.len() {
+        match e {
+            .Move { x, y } => { took = s.live.plots.funnels[i].on_move(mut s.h.tree, x, y) },
+            .Leave => { let _ = s.live.plots.funnels[i].on_move(mut s.h.tree, -1.0, -1.0) },
+            .Click(n) => { took = s.live.plots.funnels[i].on_click(mut s.h.tree, n) },
+            .Key(key, _) => { took = s.live.plots.funnels[i].on_key(mut s.h.tree, focused, key) },
+            _ => {},
+        }
+    }
+    for i in 0..s.live.plots.maps.len() {
+        match e {
+            .Move { x, y } => { took = s.live.plots.maps[i].on_move(mut s.h.tree, x, y) },
+            .Leave => { let _ = s.live.plots.maps[i].on_move(mut s.h.tree, -1.0, -1.0) },
+            .Click(n) => { took = s.live.plots.maps[i].on_click(mut s.h.tree, n) },
+            .Key(key, _) => { took = s.live.plots.maps[i].on_key(mut s.h.tree, focused, key) },
+            _ => {},
+        }
+    }
+    took
+}
+
+/// The focus is on node `_f` now.
+fn Scene.plots_focus(mut s: Scene, _f: u32) { s.moving = true }
+
+/// What a copy takes now.
+fn Scene.plots_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.plots_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.plots.times.len() { if s.live.plots.times[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.plots.radars.len() { if s.live.plots.radars[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.plots.funnels.len() { if s.live.plots.funnels[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.plots.maps.len() { if s.live.plots.maps[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

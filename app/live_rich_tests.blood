@@ -1,0 +1,67 @@
+// The scene with the rich text editor, through what the page tells.
+namespace ovel_app
+
+/// A press and its release at a place in units.
+fn rich_press(mut s: Scene, x: f32, y: f32, mods: u32, ms: u32) {
+    let at = "${(x / 320.0 * 10000.0).to_u32()} ${(y / 180.0 * 10000.0).to_u32()}"
+    assert s.told("down ${at} ${mods} ${ms}")
+    assert s.told("up ${at}")
+}
+
+/// The middle of what is called `name`.
+fn rich_middle(s: Scene, name: str) -> (f32, f32) {
+    let .Some((x, y, w, h)) = s.live_find(name) else { assert false; return (0.0, 0.0) }
+    (x + 0.5 * w, y + 0.5 * h)
+}
+
+fn rich_rest(mut s: Scene) { for _ in 0u64..40u64 { let _ = s.rich_tick(0.02) } }
+
+test "rich-editor: letters become a heading and a list, a word becomes bold, and Tab leaves" {
+    let s = make("rich-editor")
+    rich_press(mut s, 236.0, 50.0, 0u32, 1000u32)
+    assert s.live.typing && s.live_target().value == "typing"
+    for c in ["#", " ", "N", "o", "t", "e", "s"] { assert s.told("text ${c}") }
+    assert s.told("press 0 Enter") && s.told("text -") && s.told("text  ") && s.told("text Lamp")
+    assert s.live.rich.notes[0u64].markdown().starts_with("# Notes\n\n- Lamp\n\nThe ferry leaves at seven")
+    // A double press takes the word; then the bar over it has room for the hand.
+    rich_press(mut s, 169.0, 85.0, 0u32, 5000u32)
+    rich_press(mut s, 169.0, 85.0, 0u32, 5100u32)
+    assert s.live_copy() == "less"
+    rich_rest(mut s)
+    let (x, y) = rich_middle(s, "Selection: bold")
+    rich_press(mut s, x, y, 0u32, 9000u32)
+    assert s.live.rich.notes[0u64].markdown().contains("Bring **less** than")
+    // What the page copied comes back with its formats.
+    assert s.told("press 0 ArrowRight") && s.live_copy() == "" && s.told("paste less")
+    assert s.live.rich.notes[0u64].markdown().contains("Bring **lessless** than")
+    assert s.told("press 2 z") && s.told("press 2 z") && !s.live.rich.notes[0u64].markdown().contains("**")
+    // No tool is cut off at the right.
+    for k in s.live.rich.notes[0u64].tools { if !k.above { assert s.h.tree.shown(k.node) } }
+    // Tab goes from the text to the row of tools, which is one stop with the
+    // arrows inside, and then it leaves; the other way it leaves from the text.
+    assert s.told("press 0 Escape") && s.told("press 0 Tab")
+    assert label_of(s, s.h.input.focused) == "Bold" && !s.live.typing
+    assert s.told("press 0 ArrowRight") && label_of(s, s.h.input.focused) == "Italic"
+    assert !s.told("press 0 Tab")
+    assert s.told("press 1 Tab") && s.live.typing && !s.told("press 1 Tab")
+}
+
+test "rich-editor: a box is ticked, a link is opened and another is made, and the wheel is left to the page" {
+    let s = make("rich-editor")
+    let n = s.live.rich.notes[0u64].doc.blocks.len()
+    assert !s.told("wheel 5000 5000 0 300 0")
+    // The box of the last task is left of its text.
+    let (_, y) = rich_middle(s, "Print the map")
+    rich_press(mut s, 27.0, y, 0u32, 1000u32)
+    assert s.live.rich.notes[0u64].doc.blocks[n - 1u64].ticked
+    rich_press(mut s, 136.0, 77.0, 2u32, 3000u32)
+    assert s.h.tree.text_str(s.echo) == "Your app opens https://example.com/times now"
+    // A drag over words, then a link for them.
+    assert s.told("down 600 3700 0 9000") && s.told("at 1500 3700") && s.told("at 2200 3700") && s.told("up 2200 3700")
+    assert !s.live_copy().is_empty() && s.told("press 2 k") && s.live.typing
+    assert s.told("text https://example.com/a") && s.told("press 0 Enter")
+    assert s.live.rich.notes[0u64].markdown().contains("](https://example.com/a)")
+    assert s.told("lost")
+    s.live_enter(false)
+    assert !s.live.typing && !s.live_copy().is_empty()
+}

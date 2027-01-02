@@ -1,0 +1,44 @@
+namespace ovel_app
+
+/// Tell the scene something at a place in units.
+fn showcase_hand(mut s: Scene, verb: str, x: f32, y: f32, rest: str) -> bool {
+    let (across, down) = ((x * 31.25).round().to_u32(), (y / 0.018).round().to_u32())
+    s.told("${verb} ${across} ${down}${rest}")
+}
+
+fn showcase_runs(mut s: Scene, frames: u64) { for _ in 0..frames { let _ = s.tick(0.02) } }
+
+/// Tab goes through what is left and then leaves to the rest of the page.
+fn showcase_leaves(mut s: Scene, most: u64) -> bool {
+    for _ in 0..most { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "bento grid: a press opens a card, the arrows go on, and Tab leaves" {
+    let s = make("bento-grid")
+    showcase_runs(mut s, 80u64)
+    let _ = showcase_hand(mut s, "down", 40.0, 40.0, " 0 0")
+    let _ = showcase_hand(mut s, "up", 40.0, 40.0, "")
+    assert s.h.tree.text_str(s.echo) == "Opened Delivery times"
+    assert s.told("press 0 ArrowRight") && s.told("press 0 Enter")
+    assert s.h.tree.text_str(s.echo) == "Opened On shift"
+    let top = s.h.tree.y[s.live.showcase.art.bars[0u64].to_u64()]
+    showcase_runs(mut s, 60u64)
+    assert s.h.tree.y[s.live.showcase.art.bars[0u64].to_u64()] != top
+    assert showcase_leaves(mut s, 3u64)
+}
+
+test "terminal: a typed command runs, its job ends, and Tab leaves" {
+    let s = make("terminal")
+    let was = s.live.showcase.terms[0u64].len()
+    let _ = showcase_hand(mut s, "down", 240.0, 140.0, " 0 0")
+    let _ = showcase_hand(mut s, "up", 240.0, 140.0, "")
+    assert s.live.typing && s.told("text pack --today") && s.told("press 0 Enter")
+    showcase_runs(mut s, 250u64)
+    assert s.live.showcase.job <= 0.0 && s.live.showcase.terms[0u64].len() == was + 6u64
+    assert s.live.showcase.terms[0u64].text().contains("214 labels printed")
+    assert s.told("text nonsense") && s.told("press 0 Enter")
+    showcase_runs(mut s, 40u64)
+    assert s.live.showcase.terms[0u64].text().contains("no such command: nonsense")
+    assert showcase_leaves(mut s, 3u64)
+}

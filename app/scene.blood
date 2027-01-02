@@ -61,6 +61,8 @@ pub const T_KEY: u8 = 15u8
 /// A field for a time: the page's own field takes what is typed, and a press
 /// asks where it was.
 pub const T_TIME: u8 = 16u8
+/// The whole canvas, for a scene of live.blood.
+pub const T_WHOLE: u8 = 17u8
 
 @derive(Copy)
 pub struct Action {
@@ -89,6 +91,7 @@ pub struct Target {
 
 pub struct Scene {
     pub name: str
+    pub live: Live
     pub h: ovel.host.HeadlessHost
     pub theme: ovel.visual.Theme
     pub checks: Vec<ovel.controls.Checkbox>
@@ -286,6 +289,7 @@ fn blank_at(name: str, w: u32, h: u32, zoom: f32, theme: ovel.visual.Theme) -> S
     host.tree.set_fonts(face_at(zoom), ovel.font.Font.bitmap())
     headings(mut host.tree, zoom)
     Scene {
+        live: no_live()
         name: name.clone()
         h: move host
         theme: theme
@@ -448,6 +452,7 @@ pub fn Scene.say(mut s: Scene, text: str) {
 
 /// Keep the focus ring, the text fields and the tooltips in step.
 pub fn Scene.after_input(mut s: Scene) {
+    if s.is_live() { return }
     let f = s.h.input.focused
     // A field shows by its caret and its edge that it has the focus.
     let k = s.kind_of(f)
@@ -477,6 +482,10 @@ pub fn Scene.after_input(mut s: Scene) {
 }
 
 pub fn Scene.focus(mut s: Scene, n: u32) -> bool {
+    if s.is_live() {
+        s.live_enter(n != NONE)
+        return true
+    }
     if s.h.input.focused == n { return false }
     if n != NONE && !s.h.tree.can_focus(n) { return false }
     s.h.input.focus(n)
@@ -486,6 +495,7 @@ pub fn Scene.focus(mut s: Scene, n: u32) -> bool {
 
 /// A press on node `n`: every widget gets a look, then the scene's actions.
 pub fn Scene.click(mut s: Scene, n: u32) {
+    if s.is_live() { return }
     if s.h.tree.can_focus(n) { s.h.input.focus(n) }
     for i in 0..s.checks.len() { let _ = s.checks[i].on_click(mut s.h.tree, n) }
     for k in 0..s.named.len() { if s.named[k] == n { s.say(s.names[k]) } }
@@ -967,6 +977,7 @@ fn Scene.run(mut s: Scene, a: Action) {
 /// A key while the scene holds the focus. Enter and Space press a focused
 /// button that no widget took.
 pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
+    if s.is_live() { return s.live_key(key, mods) }
     let f = s.h.input.focused
     let done = false
     s.aimed = false
@@ -1141,6 +1152,7 @@ pub fn Scene.key(mut s: Scene, key: u32, mods: u8) -> bool {
 /// The page's field for node `n` now holds `value`. Ovel's caret stays at
 /// the end, so the change reaches the field as text typed or erased there.
 pub fn Scene.text(mut s: Scene, n: u32, typed: str) -> bool {
+    if s.is_live() { return s.live_text(typed) }
     s.h.input.focus(n)
     if s.editors.len() > 0u64 && s.editors[0u64].view == n { return s.code_text(n, typed) }
     if s.is_tag_field(n) { return s.tag_text(n, typed) }
@@ -1269,6 +1281,7 @@ pub fn Scene.range(mut s: Scene, n: u32, permille: u32) -> bool {
 
 /// The pointer is over node `n`, or over none.
 pub fn Scene.hover(mut s: Scene, n: u32) -> bool {
+    if s.is_live() { return false }
     if s.h.input.hovered == n { return false }
     s.h.input.hovered = n
     for i in 0..s.selects.len() { s.selects[i].hover(mut s.h.tree, n) }
@@ -1600,6 +1613,7 @@ pub fn Scene.tick(mut s: Scene, dt: f32) -> bool {
         for i in 0..s.cards.len() { if s.cards[i].tick(mut s.h.tree, dt) { s.moving = true } }
         for i in 0..s.trees.len() { if s.trees[i].tick(mut s.h.tree, dt) { s.moving = true } }
         if s.alive_tick(dt) { s.moving = true }
+        if s.is_live() && s.live_tick(dt) { s.moving = true }
         for i in 0..s.sides.len() {
             if s.sides[i].tick(mut s.h.tree, dt) { s.moving = true }
             s.fit_beside()
@@ -1702,6 +1716,7 @@ fn Scene.stream(mut s: Scene) {
 /// lays a real element over each, so the scene works with a screen reader,
 /// the keyboard and touch.
 pub fn Scene.targets(s: Scene) -> Vec<Target> {
+    if s.is_live() { return [s.live_target()] }
     let out: Vec<Target> = []
     let t = s.h.tree
     let n = t.len()
@@ -1743,10 +1758,12 @@ pub fn Scene.targets(s: Scene) -> Vec<Target> {
 
 /// Node `n`, which no press reaches now, as an element with no size.
 pub fn Scene.gone(s: Scene, n: u32) -> Target {
+    if s.is_live() { return s.live_target() }
     Target { node: n, kind: s.kind_of(n), x: 0.0, y: 0.0, w: 0.0, h: 0.0, label: label_of(s, n), value: "", copy: "", tab: false, most: 0u32 }
 }
 
 fn Scene.kind_of(s: Scene, n: u32) -> u8 {
+    if s.is_live() { return T_WHOLE }
     for i in 0..s.inputs.len() {
         if s.inputs[i].box_id == n { return if i < s.areas.len() && s.areas[i] { T_AREA } else { T_TEXT } }
     }

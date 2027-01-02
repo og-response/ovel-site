@@ -1,0 +1,111 @@
+namespace ovel_app
+
+/// Tell the scene something at a place in units.
+fn market_hand(mut s: Scene, verb: str, x: f32, y: f32, rest: str) -> bool {
+    let (across, down) = ((x * 31.25).round().to_u32(), (y / 0.018).round().to_u32())
+    s.told("${verb} ${across} ${down}${rest}")
+}
+
+fn market_runs(mut s: Scene, frames: u64) { for _ in 0..frames { let _ = s.tick(0.02) } }
+
+fn market_words(s: Scene, n: u32) -> str { s.h.tree.text_str(n).clone() }
+
+/// Tab goes through what is left and then leaves to the rest of the page.
+fn market_leaves(mut s: Scene, most: u64) -> bool {
+    for _ in 0..most { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "candles: the last one lives, and the hand goes through time" {
+    let s = make("candles")
+    let n = s.live.market.charts[0u64].list.len()
+    let was = market_words(s, s.live.market.price)
+    market_runs(mut s, 150u64)
+    assert s.live.market.charts[0u64].list.len() == n + 1u64 && market_words(s, s.live.market.price) != was
+    let _ = market_hand(mut s, "at", 150.0, 90.0, "")
+    let at = s.live.market.charts[0u64].at
+    assert at < n
+    // Away from the user makes candles wider, until they are at their widest.
+    let wide = s.live.market.charts[0u64].goal().1
+    assert market_hand(mut s, "wheel", 150.0, 90.0, " 0 -600 0")
+    assert s.live.market.charts[0u64].goal().1 > wide
+    for _ in 0..30u64 { let _ = market_hand(mut s, "wheel", 150.0, 90.0, " 0 -600 0") }
+    assert !market_hand(mut s, "wheel", 150.0, 90.0, " 0 -600 0")
+    // Over the heading the page has the wheel.
+    assert !market_hand(mut s, "wheel", 100.0, 20.0, " 0 -600 0")
+    market_runs(mut s, 40u64)
+    let right = s.live.market.charts[0u64].goal().0
+    let _ = market_hand(mut s, "down", 150.0, 90.0, " 0 0")
+    let held = s.live.market.charts[0u64].at
+    let _ = market_hand(mut s, "at", 220.0, 90.0, "")
+    // What it took hold of stays under it.
+    assert s.live.market.charts[0u64].goal().0 < right && s.live.market.charts[0u64].at == held
+    let _ = market_hand(mut s, "up", 220.0, 90.0, "")
+    let back = s.live.market.charts[0u64].goal().0
+    let _ = market_hand(mut s, "at", 100.0, 90.0, "")
+    assert s.live.market.charts[0u64].goal().0 == back
+    let _ = s.told("lost")
+    assert s.live.market.charts[0u64].at > s.live.market.charts[0u64].list.len()
+}
+
+test "candles: the keys go along, and Tab leaves" {
+    let s = make("candles")
+    assert s.told("press 0 Tab") && s.told("press 0 Home") && s.live.market.charts[0u64].at == 0u64
+    assert s.told("press 0 ArrowRight") && s.live.market.charts[0u64].at == 1u64
+    assert s.told("press 0 Escape") && !s.told("press 0 Escape") && !s.told("press 0 Tab")
+}
+
+test "range-slider: the list and its number go by the span" {
+    let s = make("range-slider")
+    assert market_words(s, s.live.market.number) == "96 lamps" && market_words(s, s.live.market.rows[0u64].1).starts_with("$$")
+    let _ = market_hand(mut s, "down", 23.0, 117.0, " 0 0")
+    let _ = market_hand(mut s, "at", 62.0, 117.0, "")
+    let _ = market_hand(mut s, "up", 62.0, 117.0, "")
+    let from = s.live.market.spans[0u64].from
+    assert from > 60.0 && from < 100.0
+    let fit: u64 = 0u64
+    for l in s.live.market.lamps { if l.1.to_f64() >= from { fit = fit + 1u64 } }
+    assert fit < 96u64 && market_words(s, s.live.market.number) == "${fit} lamps"
+    // The button is not held, and the pointer alone moves nothing.
+    let _ = market_hand(mut s, "at", 120.0, 117.0, "")
+    assert s.live.market.spans[0u64].from == from
+    // The upper thumb by the keys, down to where no lamp is left.
+    let high = s.live.market.spans[0u64].high
+    s.h.input.focus(high)
+    assert s.told("press 0 ArrowLeft") && s.live.market.spans[0u64].to == 245.0
+    assert s.told("press 0 Home")
+    assert s.live.market.spans[0u64].to == s.live.market.spans[0u64].from
+    assert !s.h.tree.shown(s.live.market.rows[7u64].0)
+    let all = s.live.market.all.to_u64()
+    let (x, y) = (s.h.tree.x[all] + 5.0, s.h.tree.y[all] + 5.0)
+    let _ = market_hand(mut s, "down", x, y, " 0 900")
+    let _ = market_hand(mut s, "up", x, y, "")
+    assert market_words(s, s.live.market.number) == "96 lamps" && s.h.tree.shown(s.live.market.rows[7u64].0)
+    market_runs(mut s, 60u64)
+    assert !s.tick(0.02) && market_leaves(mut s, 3u64)
+}
+
+test "qr: the code says what is typed" {
+    let s = make("qr")
+    assert !s.told("text a")
+    let _ = market_hand(mut s, "down", 142.0, 64.0, " 0 0")
+    let _ = market_hand(mut s, "up", 142.0, 64.0, "")
+    assert s.live.typing && s.told("text /menu") && s.told("paste /today")
+    assert s.live.market.codes[0u64].code == ovel.qr.encode("https://example.com/menu/today", .High)
+    assert market_words(s, s.live.market.facts.1) == "30"
+    assert s.told("press 0 Backspace") && market_words(s, s.live.market.facts.1) == "29"
+    assert s.told("press 2 a") && s.live_target().copy == "https://example.com/menu/toda"
+    let long = ""
+    for _ in 0..130u64 { long = "${long}0123456789abcdef" }
+    assert s.told("paste ${long}")
+    assert s.live.market.codes[0u64].code.is_none() && market_words(s, s.live.market.facts.0) == "Too much for one"
+    // Another kind starts afresh, and there the letters are the page's again.
+    let email = s.live.market.kinds[0u64].segs[1].to_u64()
+    let (x, y) = (s.h.tree.x[email] + 5.0, s.h.tree.y[email] + 5.0)
+    let _ = market_hand(mut s, "down", x, y, " 0 900")
+    let _ = market_hand(mut s, "up", x, y, "")
+    assert s.live.market.codes[0u64].code == ovel.qr.encode("mailto:hello@example.com", .High)
+    assert !s.live.typing && !s.told("text a") && s.told("press 0 ArrowRight") && s.live.market.kinds[0u64].selected == 2u64
+    market_runs(mut s, 60u64)
+    assert !s.tick(0.02) && market_leaves(mut s, 3u64)
+}

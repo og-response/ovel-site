@@ -1,0 +1,416 @@
+/// Live scenes: image-viewer, crop-tool, video-controls. live.blood has the bridge from the page.
+namespace ovel_app
+
+/// One frame of the film in pixels, and how wide the land is that it goes over.
+const FILM_W: u32 = 600u32
+const FILM_H: u32 = 300u32
+const LAND_W: u32 = 720u32
+/// Its length in seconds, and how long each frame stays.
+const FILM_S: f32 = 60.0
+const FRAME_S: f32 = 0.08
+/// What is said in it, ten seconds each.
+const SPOKEN: [str; 6] = ["We left before the sun was up.", "From here the path is only snow.", "The north side never gets warm.", "You hear the wind before you feel it.", "And then the light again.", "Home was behind that last hill."]
+
+pub struct ViewerScenes {
+    pub viewers: Vec<ovel.viewer.ImageViewer>
+    /// The pictures on the page that it opens from.
+    pub shots: Vec<u32>
+    pub crops: Vec<ovel.viewer.CropTool>
+    /// The picture that is cut, the node that shows the part, and the button.
+    photo: u32
+    pub part: u32
+    pub cut: u32
+    pub films: Vec<Film>
+}
+
+pub fn no_viewer() -> ViewerScenes { ViewerScenes { viewers: [], shots: [], crops: [], photo: 0u32, part: NONE, cut: NONE, films: [] } }
+
+/// What an app has behind the controls: here a slow way over two pictures.
+pub struct Film {
+    pub video: ovel.viewer.VideoControls
+    lands: Vec<Vec<u32>>
+    pub time: f32
+    pub speed: f32
+    /// How much of it is there.
+    ready: f32
+    /// The frame that shows, and the seconds until the next one.
+    frame: u32
+    wait: f32
+    pub words: u32
+    said: u64
+}
+
+pub fn viewer_demos() -> Vec<Demo> {
+    [
+        demo("image-viewer", "Image viewer", "Overlay", "A picture that grows out of its thumbnail to fill the window. Turn to the next one, zoom in where you point, and it goes back to its place."),
+        demo("crop-tool", "Crop tool", "Input", "A frame over a picture, for the part to keep. Eight handles, fixed proportions and quarter turns, and it gives back the pixels."),
+        demo("video-controls", "Video controls", "Display", "The bar for a video that your app plays: a time line with chapters, volume, speed and subtitles. It hides while you watch. Ovel itself plays no video."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn viewer_script(slug: str) -> str {
+    match slug {
+        "image-viewer" => "tap 64 74|wait 0.3|click Next picture|wait 0.2|at 212 70|wheel -50|wait 0.3|click Close|away",
+        "crop-tool" => "click 4:5|wait 0.2|at 72 23|down|at 90 45|wait 0.4|up|click Turn right|wait 0.3|click Cut it out|away",
+        "video-controls" => "click Play|at 100 124|at 143 124|wait 0.3|down|up|wait 0.2|click 1x|click 1.5x|click Subtitles|away|wait 0.5",
+        _ => "",
+    }
+}
+
+pub fn viewer_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "image-viewer" => .Some(d_image_viewer(look)),
+        "crop-tool" => .Some(d_crop_tool(look)),
+        "video-controls" => .Some(d_video_controls(look)),
+        _ => .None,
+    }
+}
+
+fn d_image_viewer(look: ovel.visual.Theme) -> Scene {
+    let s = blank("image-viewer", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_VIEWER, "Six pictures, each opens large")
+    let theme = s.theme
+    let _ = s.heading("Autumn", 12.0, 13.0)
+    let _ = s.muted("6 pictures", 48.0, 13.0)
+    let photos: Vec<ovel.viewer.Photo> = []
+    let shots: Vec<u32> = []
+    for (i, w, h, caption) in [
+        (0u64, 640u32, 360u32, "First light on the ridge"), (1u64, 600u32, 332u32, "The north side"), (2u64, 480u32, 480u32, "The red curtain"),
+        (3u64, 480u32, 360u32, "Moss green velvet"), (4u64, 420u32, 560u32, "Night blue silk"), (5u64, 560u32, 400u32, "Sand, folded"),
+    ] {
+        let pixels = match i {
+            0u64 => develop(mountains(MORNING, w, h), w, false),
+            1u64 => develop(mountains(COLD, w, h), w, false),
+            2u64 => red_cloth(w, h),
+            3u64 => cloth(w, h, 0x0A140CFFu32, 0x3E6B45FFu32, 0xD8E8B8FFu32),
+            4u64 => cloth(w, h, 0x070A18FFu32, 0x2C3F86FFu32, 0xBFD0FFFFu32),
+            _ => cloth(w, h, 0x3A2A1CFFu32, 0xB58C5EFFu32, 0xFFF0D2FFu32),
+        }
+        let image = s.h.draw_list.images.add(w, h, pixels)
+        photos.push(ovel.viewer.Photo { image, w, h, caption: caption.clone() })
+        let shot = picture(mut s.h.tree, NONE, 0u16, image, 12.0 + 101.0 * (i % 3u64).to_f32(), 32.0 + 70.0 * (i / 3u64).to_f32(), 94.0, 63.0, theme.radius)
+        s.h.tree.set_focusable(shot, true)
+        s.title(shot, caption)
+        shots.push(shot)
+    }
+    // sample: image-viewer
+    let viewer = ovel.viewer.image_viewer(mut s.h.tree, NONE, 0u16, theme, photos, 0.0, 0.0, 320.0, 180.0)
+    // The pictures on the page: each one grows out of its own.
+    viewer.set_homes(shots)
+    // On a click on shots[i]: viewer.open(mut t, mut input, i)
+    // end
+    s.title(viewer.stage, "Picture")
+    s.title(viewer.close_tool.0, "Close")
+    s.title(viewer.back.0, "Previous picture")
+    s.title(viewer.next.0, "Next picture")
+    s.live.viewer.shots = shots
+    s.live.viewer.viewers.push(viewer)
+    s
+}
+
+fn d_crop_tool(look: ovel.visual.Theme) -> Scene {
+    let s = blank("crop-tool", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_VIEWER, "A picture with a frame over the part to keep")
+    let theme = s.theme
+    let image = s.h.draw_list.images.add(800u32, 450u32, develop(mountains(MORNING, 800u32, 450u32), 800u32, false))
+    // sample: crop-tool
+    let crop = ovel.viewer.crop_tool(mut s.h.tree, NONE, 0u16, theme, image, 800u32, 450u32, "Free", 10.0, 10.0, 216.0, 162.0)
+    // When the user is done:
+    //     let part = crop.rect()                      // x, y, w, h and turns
+    //     let cut = cut_pixels(800, 450, pixels, part)
+    //     images.add(cut.w, cut.h, cut.pixels)
+    // end
+    s.title(crop.frame, "Part to keep")
+    for (i, name) in [(0u64, "Top edge"), (1u64, "Right edge"), (2u64, "Bottom edge"), (3u64, "Left edge"), (4u64, "Top left corner"), (5u64, "Top right corner"), (6u64, "Bottom right corner"), (7u64, "Bottom left corner")] { s.title(crop.grips[i], name) }
+    s.title(crop.left.0, "Turn left")
+    s.title(crop.right.0, "Turn right")
+    s.sheet("Your part", 236.0, 10.0, 74.0, 140.0)
+    s.live.viewer.part = picture(mut s.h.tree, NONE, 0u16, image, 244.0, 34.0, 58.0, 90.0, 0.0)
+    s.h.tree.set_fit(s.live.viewer.part, ovel.image.FIT_CONTAIN)
+    s.echo = s.muted("The whole", 246.0, 133.0)
+    let b = ovel.widgets.button(mut s.h.tree, NONE, 0u16, theme, "Cut it out", 74.0, 16.0)
+    s.h.tree.move_to(b.node_id, 236.0, 156.0)
+    s.live.viewer.cut = b.node_id
+    s.live.viewer.photo = image
+    s.live.viewer.crops.push(crop)
+    s
+}
+
+fn d_video_controls(look: ovel.visual.Theme) -> Scene {
+    let s = blank("video-controls", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_VIEWER, "A film of a minute with its controls")
+    let theme = s.theme
+    let _ = s.heading("Over the ridge and back", 10.0, 163.0)
+    s.echo = s.muted("Your app plays it", 200.0, 163.0)
+    let lands: Vec<Vec<u32>> = [develop(mountains(MORNING, LAND_W, FILM_H), LAND_W, false), develop(mountains(COLD, LAND_W, FILM_H), LAND_W, false)]
+    // sample: video-controls
+    let chapters = [
+        ovel.viewer.Chapter { at: 0.0, name: "Up the ridge" },
+        ovel.viewer.Chapter { at: 20.0, name: "The north side" },
+        ovel.viewer.Chapter { at: 40.0, name: "Home" },
+    ]
+    let video = ovel.viewer.video_controls(mut s.h.tree, NONE, 0u16, theme, 60.0, chapters, true, 10.0, 8.0, 300.0, 150.0)
+    // Your app decodes. It gives each frame, and the time:
+    //     video.set_frame(mut t, image); video.set_time(mut t, seconds)
+    // and does what the user asked for:
+    //     while video.next_ask() is .Some(ask) { player.obey(ask) }
+    // end
+    for (node, name) in [(video.node, "Film"), (video.line, "Time"), (video.play.node, "Play or pause"), (video.sound.0, "Sound"), (video.volume.area, "Volume"), (video.words.0, "Subtitles"), (video.full.0, "Full screen")] { s.title(node, name) }
+    // The words lie over the frame and under the controls.
+    let from = s.h.tree.len().to_u32()
+    let words = s.h.tree.add_node(video.node, ovel.core.KIND_BUTTON, 0u16, 10.0, 90.0, 10.0, 13.0, 0x000000B8u32, 0xFFFFFFFFu32)
+    s.h.tree.set_radius(words, 3.0)
+    s.h.tree.set_focusable(words, false)
+    s.h.tree.set_paint_only(words, true)
+    s.h.tree.set_visible(words, false)
+    s.h.tree.paint_after(from, video.frame)
+    let film = Film { video, lands, time: 6.0, speed: 1.0, ready: 0.0, frame: ovel.image.NO_IMAGE, wait: 0.0, words, said: SPOKEN.len() }
+    film.show(mut s.h)
+    s.live.viewer.films.push(film)
+    s
+}
+
+// ── The film ─────────────────────────────────────────────────────────────────
+
+/// Show the film as it is at its time: over the ridge, over the north side,
+/// and the first way back.
+fn Film.show(mut f: Film, mut h: ovel.host.HeadlessHost) {
+    let part = std.num.min((f.time / 20.0).to_u64(), 2u64)
+    let gone = std.f32.min((f.time - 20.0 * part.to_f32()) / 20.0, 1.0)
+    let across = ((if part == 2u64 { 1.0 - gone } else { gone }) * (LAND_W - FILM_W).to_f32()).to_u64()
+    // The pixels of the last frame make room for those of this one.
+    let pixels = h.draw_list.images.remove(f.frame)
+    pixels.clear()
+    for y in 0..FILM_H.to_u64() {
+        let at = y * LAND_W.to_u64() + across
+        for p in f.lands[part % 2u64][at..at + FILM_W.to_u64()] { pixels.push(p) }
+    }
+    f.frame = h.draw_list.images.add(FILM_W, FILM_H, pixels)
+    f.video.set_frame(mut h.tree, f.frame)
+    f.video.set_time(mut h.tree, f.time)
+    f.ready = std.f32.max(f.ready, f.time + 14.0)
+    f.video.set_loaded(mut h.tree, f.ready)
+    f.say(mut h.tree)
+}
+
+/// The words that belong to this time, over the bar.
+fn Film.say(mut f: Film, mut t: ovel.core.Tree) {
+    let i = if f.video.words_on { std.num.min((f.time / 10.0).to_u64(), SPOKEN.len() - 1u64) } else { SPOKEN.len() }
+    t.set_visible(f.words, i < SPOKEN.len())
+    if i == SPOKEN.len() { return }
+    if i != f.said { t.set_text(f.words, SPOKEN[i]) }
+    f.said = i
+    let (k, bar) = (f.video.node.to_u64(), f.video.bar.to_u64())
+    let w = ovel.widgets.text_width(t, SPOKEN[i]) + 10.0
+    let _ = t.set_rect(f.words, t.x[k] + 0.5 * (t.w[k] - w), t.y[bar] - 20.0, w, 13.0)
+}
+
+/// Do what the user asked for, and say it.
+fn Scene.obey(mut s: Scene, i: u64) {
+    while s.live.viewer.films[i].video.next_ask() is .Some(ask) {
+        let asked = match ask {
+            .Play(on) => {
+                // At its end it begins again.
+                if on && s.live.viewer.films[i].time >= FILM_S { s.live.viewer.films[i].time = 0.0 }
+                if on { "play" } else { "pause" }
+            },
+            .Seek(to) => {
+                s.live.viewer.films[i].time = to
+                s.live.viewer.films[i].show(mut s.h)
+                "go to ${ovel.viewer.clock(to)}"
+            },
+            .Volume(v) => "volume ${(v * 100.0 + 0.5).to_u32()}%",
+            .Mute(on) => if on { "sound off" } else { "sound on" },
+            .Speed(v) => {
+                s.live.viewer.films[i].speed = v
+                "speed ${v}"
+            },
+            .Subtitles(on) => if on { "subtitles" } else { "no subtitles" },
+            .FullScreen(on) => {
+                // In a window of its own the app would fill the screen.
+                if on { s.live.viewer.films[i].video.set_rect(mut s.h.tree, 0.0, 0.0, 320.0, 180.0) } else { s.live.viewer.films[i].video.set_rect(mut s.h.tree, 10.0, 8.0, 300.0, 150.0) }
+                if on { "full screen" } else { "a small picture" }
+            },
+        }
+        s.say("Asked for: ${asked}")
+        s.live.viewer.films[i].say(mut s.h.tree)
+    }
+}
+
+// ── The cut ──────────────────────────────────────────────────────────────────
+
+/// Cut the part out of the picture, and show it.
+fn Scene.cut_out(mut s: Scene, i: u64) {
+    let r = s.live.viewer.crops[i].rect()
+    let .Some(slot) = s.h.draw_list.images.find(s.live.viewer.photo) else { return }
+    let cut = ovel.viewer.cut_pixels(800u32, 450u32, s.h.draw_list.images.list[slot].pixels, r)
+    if cut.w == 0u32 { return }
+    let was = s.h.tree.image_of(s.live.viewer.part)
+    if was != s.live.viewer.photo { let _ = s.h.draw_list.images.remove(was) }
+    s.say("${cut.w} x ${cut.h}")
+    let image = s.h.draw_list.images.add(cut.w, cut.h, cut.pixels)
+    s.h.tree.set_image(s.live.viewer.part, image)
+}
+
+// ── The events ───────────────────────────────────────────────────────────────
+
+fn for_the_browser(mods: u8) -> bool { (mods & (ovel.input.MOD_CTRL | ovel.input.MOD_ALT)) != 0u8 }
+
+fn Scene.photo_ev(mut s: Scene, i: u64, e: LiveEv) -> bool {
+    match e {
+        .Press { hit, x, y, mods: _ } => {
+            if !s.live.viewer.viewers[i].on_press(s.h.tree, hit, x, y, s.h.input.clicks) { return false }
+            s.h.input.capture(s.live.viewer.viewers[i].stage, ovel.input.DRAG_START)
+            true
+        },
+        .Hover { from: _, to } => {
+            s.live.viewer.viewers[i].on_hover(s.h.tree, to)
+            false
+        },
+        .Drag(d) => {
+            s.live.viewer.viewers[i].drag_to(mut s.h.tree, d.x, d.y)
+            true
+        },
+        .Drop(_) | .Cancel => {
+            s.live.viewer.viewers[i].drop(mut s.h.tree)
+            true
+        },
+        .Click(n) => {
+            if s.live.viewer.viewers[i].on_click(mut s.h.tree, mut s.h.input, n) { return true }
+            s.open_shot(i, n)
+        },
+        .Key(key, mods) => {
+            if for_the_browser(mods) { return false }
+            if key == ovel.input.KEY_TAB { return s.live.viewer.viewers[i].on_tab(s.h.tree, mut s.h.input, (mods & ovel.input.MOD_SHIFT) != 0u8) }
+            if s.live.viewer.viewers[i].on_key(mut s.h.tree, mut s.h.input, key) { return true }
+            (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.open_shot(i, s.h.input.focused)
+        },
+        .Wheel { x, y, dx, dy, mods: _ } => s.live.viewer.viewers[i].on_wheel(s.h.tree, x, y, dx, dy),
+        _ => false,
+    }
+}
+
+/// Open the picture that node `n` of the page shows.
+fn Scene.open_shot(mut s: Scene, i: u64, n: u32) -> bool {
+    for k in 0..s.live.viewer.shots.len() {
+        if s.live.viewer.shots[k] != n { continue }
+        s.live.viewer.viewers[i].open(mut s.h.tree, mut s.h.input, k)
+        return true
+    }
+    false
+}
+
+fn Scene.crop_ev(mut s: Scene, i: u64, e: LiveEv) -> bool {
+    match e {
+        .Press { hit, x, y, mods: _ } => {
+            if !s.live.viewer.crops[i].on_press(s.h.tree, hit, x, y) { return false }
+            s.h.input.capture(hit, 0.0)
+            true
+        },
+        .Hover { from: _, to } => {
+            s.live.viewer.crops[i].on_hover(s.h.tree, to)
+            false
+        },
+        .Drag(d) => {
+            s.live.viewer.crops[i].drag_to(mut s.h.tree, d.x, d.y)
+            true
+        },
+        .Cancel => {
+            s.live.viewer.crops[i].cancel()
+            true
+        },
+        .Up => {
+            s.live.viewer.crops[i].drop()
+            false
+        },
+        .Click(n) => {
+            if n != s.live.viewer.cut { return s.live.viewer.crops[i].on_click(mut s.h.tree, n) }
+            s.cut_out(i)
+            true
+        },
+        .Key(key, mods) => {
+            if for_the_browser(mods) { return false }
+            // Escape takes a drag back while the button is still down.
+            if key == ovel.input.KEY_ESCAPE && s.h.input.down {
+                s.live.viewer.crops[i].cancel()
+                return true
+            }
+            if (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.h.input.focused == s.live.viewer.cut {
+                s.cut_out(i)
+                return true
+            }
+            s.live.viewer.crops[i].on_key(mut s.h.tree, mut s.h.input, key, mods)
+        },
+        _ => false,
+    }
+}
+
+fn Scene.film_ev(mut s: Scene, i: u64, e: LiveEv) -> bool {
+    let took = match e {
+        .Press { hit, x, y: _, mods: _ } => {
+            let on = s.live.viewer.films[i].video.on_press(mut s.h.tree, hit, x)
+            if on { s.h.input.capture(hit, 0.0) }
+            on
+        },
+        .Move { x, y } => {
+            let at = ovel.input.hit_test(s.h.tree, x, y)
+            s.live.viewer.films[i].video.on_move(mut s.h.tree, at, x, y)
+            false
+        },
+        .Leave => {
+            s.live.viewer.films[i].video.on_leave(mut s.h.tree)
+            false
+        },
+        .Drag(d) => {
+            s.live.viewer.films[i].video.drag_to(mut s.h.tree, d.x)
+            true
+        },
+        .Up | .Cancel => {
+            s.live.viewer.films[i].video.drop(mut s.h.tree)
+            false
+        },
+        .Click(n) => s.live.viewer.films[i].video.on_click(mut s.h.tree, mut s.h.input, n),
+        .Key(key, mods) => !for_the_browser(mods) && s.live.viewer.films[i].video.on_key(mut s.h.tree, mut s.h.input, key),
+        _ => false,
+    }
+    s.obey(i)
+    took
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.viewer_ev(mut s: Scene, e: LiveEv) -> bool {
+    if s.live.viewer.viewers.len() > 0u64 { return s.photo_ev(0u64, e) }
+    if s.live.viewer.crops.len() > 0u64 { return s.crop_ev(0u64, e) }
+    if s.live.viewer.films.len() > 0u64 { return s.film_ev(0u64, e) }
+    false
+}
+
+/// The focus is on node `_f` now.
+fn Scene.viewer_focus(mut s: Scene, _f: u32) { s.moving = true }
+
+/// What a copy takes now.
+fn Scene.viewer_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.viewer_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.viewer.viewers.len() { if s.live.viewer.viewers[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.viewer.crops.len() { if s.live.viewer.crops[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.viewer.films.len() { if s.film_tick(i, dt) { moves = true } }
+    moves
+}
+
+fn Scene.film_tick(mut s: Scene, i: u64, dt: f32) -> bool {
+    let moves = s.live.viewer.films[i].video.tick(mut s.h.tree, dt)
+    if !s.live.viewer.films[i].video.is_playing() { return moves }
+    // While the time is dragged the film waits.
+    if s.live.viewer.films[i].video.drags == 1u8 { return true }
+    let wait = s.live.viewer.films[i].wait - dt
+    let time = std.f32.min(s.live.viewer.films[i].time + dt * s.live.viewer.films[i].speed, FILM_S)
+    s.live.viewer.films[i].time = time
+    s.live.viewer.films[i].wait = if wait <= 0.0 { FRAME_S } else { wait }
+    if wait <= 0.0 || time >= FILM_S { s.live.viewer.films[i].show(mut s.h) }
+    if time >= FILM_S { s.live.viewer.films[i].video.set_playing(mut s.h.tree, false) }
+    true
+}

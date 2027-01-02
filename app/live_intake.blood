@@ -1,0 +1,535 @@
+/// Live scenes: file-drop, code-boxes, signature. live.blood has the bridge from the page.
+namespace ovel_app
+
+/// A file on the desktop of the scene, which can be carried to the zone.
+struct DeskFile {
+    node: u32
+    icon: u32
+    label: u32
+    name: str
+    size: u64
+    /// Where it lies, where it was let go, and how much of the way back is left.
+    x: f32
+    y: f32
+    from_x: f32
+    from_y: f32
+    back: ovel.motion.Glide
+}
+
+/// A file on its way: how much of it is there, how long all of it takes, and
+/// whether it breaks off.
+@derive(Copy)
+struct Sending {
+    id: u64
+    share: f32
+    secs: f32
+    breaks: bool
+}
+
+pub struct IntakeScenes {
+    pub drops: Vec<ovel.intake.FileDrop>
+    pub desk: Vec<DeskFile>
+    pub sends: Vec<Sending>
+    /// Files that the dialog still has to hand over, which one comes next, and
+    /// the seconds until it does.
+    pub coming: u64
+    next: u64
+    wait: f32
+    pub codes: Vec<ovel.intake.CodeBoxes>
+    hide: u32
+    again: u32
+    /// Seconds until the code is checked; 0 when none is.
+    check: f32
+    pub signs: Vec<ovel.intake.Signature>
+    accept: u32
+    /// Where the accepted signature is shown, and its picture.
+    copy: u32
+    pub picture: u32
+    /// The pen of the show, where its hand is, and the show's clock at the press.
+    pen: (f32, f32)
+    hand: (f32, f32)
+    pressed: f32
+}
+
+pub fn no_intake() -> IntakeScenes {
+    IntakeScenes { drops: [], desk: [], sends: [], coming: 0u64, next: 0u64, wait: 0.0, codes: [], hide: NONE, again: NONE, check: 0.0, signs: [], accept: NONE, copy: NONE, picture: NONE, pen: (0.0, 0.0), hand: (0.0, 0.0), pressed: 0.0 }
+}
+
+pub fn intake_demos() -> Vec<Demo> {
+    [
+        demo("file-drop", "File drop", "Input", "A place to drop files, with a list of how each one goes. One that fails says why and can be tried again."),
+        demo("code-boxes", "Code boxes", "Input", "A box for each character of a one-time code. A wrong code shakes, and a right one turns green."),
+        demo("signature", "Signature", "Input", "A field to sign in with a mouse, a finger or a pen. The line gets thinner where the hand is fast, and each stroke can be taken back."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn intake_script(slug: str) -> str {
+    match slug {
+        "file-drop" => "at 32 41|down|at 170 50|wait 0.3|up|click Choose files|at 262 160|wait 0.3|click Try again|wait 0.1|away",
+        "code-boxes" => "tap 98 94|at 206 146|type 417902|wait 1.2|type 417206|wait 0.5|away",
+        "signature" => "at 60 118|down|at 100 68|at 76 58|at 82 130|at 108 88|at 110 128|at 136 98|at 200 106|up|at 82 138|down|at 196 131|up|click Undo|click Accept|away",
+        _ => "",
+    }
+}
+
+pub fn intake_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "file-drop" => .Some(d_file_drop(look)),
+        "code-boxes" => .Some(d_code_boxes(look)),
+        "signature" => .Some(d_signature(look)),
+        _ => .None,
+    }
+}
+
+// ── Files ────────────────────────────────────────────────────────────────────
+
+/// What the dialog of the scene hands over, two at a time. The first picture
+/// breaks off once.
+const CHOSEN: [(str, u64); 6] = [("Harbour at dusk.jpg", 8100000u64), ("Members.pdf", 310000u64), ("Map of the garden.jpg", 5400000u64), ("Letter to all the neighbours.pdf", 96000u64), ("Old bridge.jpg", 2700000u64), ("Budget.pdf", 180000u64)]
+
+fn d_file_drop(look: ovel.visual.Theme) -> Scene {
+    let s = blank("file-drop", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_INTAKE, "Files to send")
+    let theme = s.theme
+    s.sheet("Desktop", 8.0, 8.0, 84.0, 164.0)
+    // sample: file-drop
+    let words = ovel.intake.DropWords { failed: "The line broke off" }
+    let size: Option<u64> = .Some(20000000u64)
+    let drop = ovel.intake.file_drop(mut s.h.tree, NONE, 0u16, theme, words, ["pdf", "jpg"], 200u64, size, 100.0, 8.0, 212.0, 139.0)
+    // For each file that the window tells of: drop.add(tree, path, size).
+    // Then drop.set_share, and at the end drop.set_done or drop.set_failed.
+    // drop.on_click says when to open the dialog, and which file to try again.
+    // end
+    s.title(drop.button, "Choose files")
+    for (name, bytes, icon) in [("Minutes.pdf", 420000u64, ovel.icons.FILE), ("Orchard.jpg", 6200000u64, ovel.icons.IMAGE), ("Plan.pdf", 1300000u64, ovel.icons.FILE), ("Song.wav", 9800000u64, ovel.icons.PLAY)] {
+        let y = 32.0 + 34.0 * s.live.intake.desk.len().to_f32()
+        let node = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 14.0, y, 72.0, 30.0, theme.surface_alt, theme.text)
+        s.h.tree.set_radius(node, std.f32.min(theme.radius + 1.0, 8.0))
+        s.h.tree.set_focusable(node, true)
+        let sign = ovel.display.smooth_icon(mut s.h.tree, node, 0u16, icon, 19.0, y + 9.0, 12.0, theme.text_muted)
+        let label = ovel.widgets.label(mut s.h.tree, node, 0u16, theme, name, 36.0, y + 10.0).node_id
+        s.title(node, "${name}, to send")
+        s.live.intake.desk.push(DeskFile { node, icon: sign, label, name: name.clone(), size: bytes, x: 14.0, y, from_x: 14.0, from_y: y, back: ovel.motion.glide(0.0, 0.22) })
+    }
+    s.echo = s.muted("Carry a file to the zone, or choose some", 104.0, 157.0)
+    s.live.intake.drops.push(drop)
+    s
+}
+
+fn Scene.take_file(mut s: Scene, name: str, size: u64, breaks: bool) {
+    match s.live.intake.drops[0u64].add(mut s.h.tree, name, .Some(size)) {
+        .Yes(id) => {
+            s.live.intake.sends.push(Sending { id, share: 0.0, secs: 0.8 + size.to_f32() / 12000000.0, breaks })
+            s.name_files()
+            s.count_files()
+        },
+        _ => s.say("${name} was not taken"),
+    }
+}
+
+/// Call the rows and their buttons by their files.
+fn Scene.name_files(mut s: Scene) {
+    let names: Vec<(u32, str)> = []
+    for r in s.live.intake.drops[0u64].rows {
+        let name = s.h.tree.text_str(r.name)
+        let how = if r.state == ovel.work.DONE { "sent" } else if r.state == ovel.work.FAILED { "failed, Enter tries again" } else { "on its way" }
+        names.push((r.node, "${name}, ${how}"))
+        names.push((r.retry.cell, "Try again: ${name}"))
+        names.push((r.remove.cell, "Remove ${name}"))
+    }
+    for (node, name) in names { s.title(node, name) }
+}
+
+fn Scene.count_files(mut s: Scene) {
+    let (all, done) = (0u64, 0u64)
+    for r in s.live.intake.drops[0u64].rows {
+        if r.leaves { continue }
+        all = all + 1u64
+        if r.state == ovel.work.DONE { done = done + 1u64 }
+    }
+    s.say(if all == 0u64 { "No files yet" } else { "${done} of ${all} sent" })
+}
+
+/// Do what the part asks for. True when it took the press or the key.
+fn Scene.files_asked(mut s: Scene, a: ovel.intake.Asked) -> bool {
+    match a {
+        .Nothing => { return false },
+        .Done => {},
+        .Choose => {
+            if s.live.intake.coming == 0u64 { s.live.intake.wait = 0.15 }
+            s.live.intake.coming = 2u64
+        },
+        .Retry(id) => {
+            s.live.intake.sends.push(Sending { id, share: 0.5, secs: 1.4, breaks: false })
+            s.name_files()
+            s.count_files()
+        },
+        .Removed(id) => {
+            for i in 0..s.live.intake.sends.len() { if s.live.intake.sends[i].id == id { s.live.intake.sends[i].secs = 0.0 } }
+            s.count_files()
+        },
+    }
+    true
+}
+
+/// The file of the desktop that node `n` is, or that it lies in.
+fn Scene.desk_of(s: Scene, n: u32) -> Option<u64> {
+    for i in 0..s.live.intake.desk.len() { if ovel.cards.is_in(s.h.tree, n, s.live.intake.desk[i].node) { return .Some(i) } }
+    .None
+}
+
+/// File `i` with its icon and its name to (`x`, `y`).
+fn Scene.desk_to(mut s: Scene, i: u64, x: f32, y: f32) {
+    let (node, icon, label) = (s.live.intake.desk[i].node, s.live.intake.desk[i].icon, s.live.intake.desk[i].label)
+    let (dx, dy) = (x - s.h.tree.x[node.to_u64()], y - s.h.tree.y[node.to_u64()])
+    for n in [node, icon, label] { s.h.tree.move_to(n, s.h.tree.x[n.to_u64()] + dx, s.h.tree.y[n.to_u64()] + dy) }
+}
+
+fn Scene.over_zone(s: Scene, x: f32, y: f32) -> bool {
+    let z = s.live.intake.drops[0u64].node.to_u64()
+    let t = s.h.tree
+    x >= t.x[z] && x < t.x[z] + t.w[z] && y >= t.y[z] && y < t.y[z] + t.h[z]
+}
+
+/// The file goes back to its place from where it is.
+fn Scene.desk_back(mut s: Scene, i: u64) {
+    let k = s.live.intake.desk[i].node.to_u64()
+    s.live.intake.desk[i].from_x = s.h.tree.x[k]
+    s.live.intake.desk[i].from_y = s.h.tree.y[k]
+    s.live.intake.desk[i].back.jump(1.0)
+    s.live.intake.desk[i].back.go(0.0)
+    s.live.intake.drops[0u64].set_over(mut s.h.tree, false)
+}
+
+fn Scene.files_ev(mut s: Scene, e: LiveEv) -> bool {
+    match e {
+        .Press { hit, x: _, y: _, mods: _ } => {
+            let .Some(i) = s.desk_of(hit) else { return false }
+            s.h.input.capture(s.live.intake.desk[i].node, 2.0)
+            return true
+        },
+        .Drag(d) => {
+            let .Some(i) = s.desk_of(d.node) else { return false }
+            s.desk_to(i, s.live.intake.desk[i].x + d.x - d.x0, s.live.intake.desk[i].y + d.y - d.y0)
+            let over = s.over_zone(d.x, d.y)
+            s.live.intake.drops[0u64].set_over(mut s.h.tree, over)
+            return true
+        },
+        .Drop(d) => {
+            let .Some(i) = s.desk_of(d.node) else { return false }
+            s.desk_back(i)
+            if s.over_zone(d.x, d.y) { s.send_desk(i) }
+            return true
+        },
+        .Cancel => {
+            for i in 0..s.live.intake.desk.len() {
+                let k = s.live.intake.desk[i].node.to_u64()
+                if s.h.tree.x[k] != s.live.intake.desk[i].x || s.h.tree.y[k] != s.live.intake.desk[i].y { s.desk_back(i) }
+            }
+            return true
+        },
+        .Click(n) => {
+            let a = s.live.intake.drops[0u64].on_click(mut s.h.tree, n)
+            return s.files_asked(a)
+        },
+        .Key(key, _) => {
+            if (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.h.input.focused != NONE {
+                if s.desk_of(s.h.input.focused) is .Some(i) {
+                    s.send_desk(i)
+                    return true
+                }
+            }
+            let a = s.live.intake.drops[0u64].on_key(mut s.h.tree, mut s.h.input, key)
+            return s.files_asked(a)
+        },
+        .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { return s.live.intake.drops[0u64].on_wheel(mut s.h.tree, w) } },
+        _ => {},
+    }
+    false
+}
+
+fn Scene.send_desk(mut s: Scene, i: u64) {
+    let (name, size) = (s.live.intake.desk[i].name.clone(), s.live.intake.desk[i].size)
+    s.take_file(name, size, false)
+}
+
+fn Scene.files_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = s.live.intake.coming > 0u64
+    if moves {
+        s.live.intake.wait = s.live.intake.wait - dt
+        if s.live.intake.wait <= 0.0 {
+            let n = s.live.intake.next
+            let (name, size) = CHOSEN[n % CHOSEN.len()]
+            s.live.intake.next = n + 1u64
+            s.live.intake.coming = s.live.intake.coming - 1u64
+            s.live.intake.wait = 0.35
+            s.take_file(name, size, n == 0u64)
+        }
+    }
+    let left: Vec<Sending> = []
+    let ended = false
+    for i in 0..s.live.intake.sends.len() {
+        let f = s.live.intake.sends[i]
+        // It was removed.
+        if f.secs <= 0.0 { continue }
+        f.share = std.f32.min(f.share + dt / f.secs, 1.0)
+        let broke = f.breaks && f.share >= 0.6
+        if broke { s.live.intake.drops[0u64].set_failed(mut s.h.tree, f.id, "") } else if f.share >= 1.0 { s.live.intake.drops[0u64].set_done(mut s.h.tree, f.id) } else {
+            s.live.intake.drops[0u64].set_share(mut s.h.tree, f.id, f.share)
+            left.push(f)
+            continue
+        }
+        ended = true
+    }
+    if !left.is_empty() { moves = true }
+    s.live.intake.sends = left
+    if ended {
+        s.name_files()
+        s.count_files()
+    }
+    for i in 0..s.live.intake.desk.len() {
+        if s.live.intake.desk[i].back.rests() { continue }
+        let _ = s.live.intake.desk[i].back.step(dt)
+        let (k, x, y) = (s.live.intake.desk[i].back.at, s.live.intake.desk[i].x, s.live.intake.desk[i].y)
+        s.desk_to(i, x + k * (s.live.intake.desk[i].from_x - x), y + k * (s.live.intake.desk[i].from_y - y))
+        moves = true
+    }
+    s.live.intake.drops[0u64].tick(mut s.h.tree, dt) || moves
+}
+
+// ── A code ───────────────────────────────────────────────────────────────────
+
+const RIGHT_CODE: str = "417206"
+
+fn d_code_boxes(look: ovel.visual.Theme) -> Scene {
+    let s = blank("code-boxes", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_INTAKE, "Sign in with a code")
+    let theme = s.theme
+    s.sheet("", 64.0, 16.0, 192.0, 148.0)
+    let title = s.h.tree.add_node(NONE, ovel.core.KIND_TEXT, 0u16, 84.0, 32.0, 168.0, 14.0, 0u32, theme.text)
+    s.h.tree.set_face(title, ovel.core.FONT_TITLE)
+    s.h.tree.set_text(title, "Check your mail")
+    let _ = s.muted("We sent the code 417 206 to lena@example.com", 83.0, 52.0)
+    // sample: code-boxes
+    let kind = ovel.intake.CodeKind { count: 6u64, halves: true }
+    let code = ovel.intake.code_boxes(mut s.h.tree, NONE, 0u16, theme, kind, 84.0, 76.0)
+    // Typed and pasted text goes to code.on_text(tree, focused, text).
+    // When code.take_full() is true, check code.code(), and answer with
+    // code.set_right(tree) or code.set_wrong(tree).
+    // end
+    s.title(code.node, "Code of six digits")
+    s.echo = s.muted("Write it here, or paste all of it", 83.0, 109.0)
+    s.live.intake.again = s.quiet("Start again", 84.0, 134.0)
+    s.live.intake.hide = s.quiet("Hide", 138.0, 134.0)
+    s.live.types = true
+    s.live.intake.codes.push(code)
+    s
+}
+
+/// The code may have changed: say so, and check it when all of it is there.
+fn Scene.code_changed(mut s: Scene) {
+    s.h.tree.set_fg(s.echo, s.theme.text_muted)
+    if s.live.intake.codes[0u64].take_full() {
+        s.live.intake.check = 0.3
+        s.say("One moment")
+        return
+    }
+    if s.live.intake.codes[0u64].is_whole() { return }
+    s.live.intake.check = 0.0
+    let n = s.live.intake.codes[0u64].code().len()
+    s.say(if n == 0u64 { "Write it here, or paste all of it" } else { "${n} of 6 digits" })
+}
+
+fn Scene.code_button(mut s: Scene, n: u32) -> bool {
+    if n == s.live.intake.again {
+        s.live.intake.codes[0u64].clear(mut s.h.tree)
+        s.h.input.focus(s.live.intake.codes[0u64].node)
+        s.code_changed()
+        return true
+    }
+    if n != s.live.intake.hide { return false }
+    let hidden = !s.live.intake.codes[0u64].kind.hidden
+    s.live.intake.codes[0u64].set_hidden(mut s.h.tree, hidden)
+    s.h.tree.set_text(n, if hidden { "Show" } else { "Hide" })
+    true
+}
+
+fn Scene.code_ev(mut s: Scene, e: LiveEv) -> bool {
+    let f = s.h.input.focused
+    match e {
+        .Click(n) => { return s.live.intake.codes[0u64].on_click(mut s.h.tree, n) || s.code_button(n) },
+        .Key(key, mods) => {
+            if (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.code_button(f) { return true }
+            let took = s.live.intake.codes[0u64].on_key(mut s.h.tree, f, key, mods) == ovel.controls.KeyReply.Done
+            if took && (key == ovel.input.KEY_BACKSPACE || key == ovel.input.KEY_DELETE) { s.code_changed() }
+            return took
+        },
+        .Text(text) | .Paste(text) => {
+            if !s.live.intake.codes[0u64].on_text(mut s.h.tree, f, text) { return false }
+            s.code_changed()
+            return true
+        },
+        _ => {},
+    }
+    false
+}
+
+fn Scene.code_tick(mut s: Scene, dt: f32) -> bool {
+    let waits = s.live.intake.check > 0.0
+    if waits {
+        s.live.intake.check = s.live.intake.check - dt
+        if s.live.intake.check <= 0.0 {
+            s.live.intake.check = 0.0
+            if s.live.intake.codes[0u64].code() == RIGHT_CODE {
+                s.live.intake.codes[0u64].set_right(mut s.h.tree)
+                s.live.typing = false
+                s.say("That is right. Welcome back, Lena")
+                s.h.tree.set_fg(s.echo, s.theme.ok)
+            } else {
+                s.live.intake.codes[0u64].set_wrong(mut s.h.tree)
+                s.say("This is not the code. Try again")
+                s.h.tree.set_fg(s.echo, s.theme.danger)
+            }
+        }
+    }
+    s.live.intake.codes[0u64].tick(mut s.h.tree, dt) || waits
+}
+
+// ── A signature ──────────────────────────────────────────────────────────────
+
+fn d_signature(look: ovel.visual.Theme) -> Scene {
+    let s = blank("signature", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_INTAKE, "A delivery to sign for")
+    let theme = s.theme
+    let title = s.h.tree.add_node(NONE, ovel.core.KIND_TEXT, 0u16, 16.0, 12.0, 180.0, 14.0, 0u32, theme.text)
+    s.h.tree.set_face(title, ovel.core.FONT_TITLE)
+    s.h.tree.set_text(title, "Delivery 1207")
+    let _ = s.muted("Three boxes of seeds, left at the gate", 15.0, 30.0)
+    // sample: signature
+    let sign = ovel.intake.signature(mut s.h.tree, NONE, 0u16, theme, "Sign here", 16.0, 50.0, 288.0, 98.0)
+    // When sign.on_press(tree, node, x, y) is true, the pointer is its own:
+    // input.capture(sign.node, 0.0). Then sign.on_drag and sign.on_drop.
+    // sign.to_picture(tree, 320, 120, color) gives the ink as a picture.
+    // end
+    s.title(sign.node, "Signature. Arrows move the pen, Space puts it down")
+    s.title(sign.undo.cell, "Undo")
+    s.title(sign.wipe.cell, "Clear")
+    s.live.intake.copy = s.h.tree.add_node(NONE, ovel.core.KIND_IMAGE, 0u16, 214.0, 10.0, 90.0, 34.0, 0u32, 0xFFFFFFFFu32)
+    s.h.tree.set_visible(s.live.intake.copy, false)
+    s.echo = s.muted("Not signed yet", 15.0, 158.0)
+    let accept = s.button("Accept", 264.0, 155.0)
+    s.h.tree.move_to(accept, 304.0 - s.h.tree.w[accept.to_u64()], 155.0)
+    s.live.intake.accept = accept
+    s.live.intake.signs.push(sign)
+    s
+}
+
+fn Scene.say_strokes(mut s: Scene) {
+    let n = s.live.intake.signs[0u64].to_strokes().len()
+    s.say(if n == 0u64 { "Not signed yet" } else if n == 1u64 { "1 stroke" } else { "${n} strokes" })
+}
+
+fn Scene.accepted(mut s: Scene, n: u32) -> bool {
+    if n != s.live.intake.accept { return false }
+    if s.live.intake.signs[0u64].is_empty() {
+        s.say("Please sign first")
+        return true
+    }
+    if s.live.intake.picture != NONE { let _ = s.h.draw_list.images.remove(s.live.intake.picture) }
+    let p = s.live.intake.signs[0u64].to_picture(s.h.tree, 360u32, 136u32, s.theme.text)
+    s.live.intake.picture = s.h.draw_list.images.add(p.w, p.h, p.pixels)
+    s.h.tree.set_image(s.live.intake.copy, s.live.intake.picture)
+    s.h.tree.set_visible(s.live.intake.copy, true)
+    s.say("Signed. The picture goes on the delivery note")
+    true
+}
+
+/// The pen is in the hand of the show: only its player moves that clock.
+fn Scene.by_show(s: Scene) -> bool { s.live.ms > s.live.intake.pressed }
+
+/// The hand of the show goes from place to place in straight lines, and nobody
+/// signs so: its pen comes after it, which makes the corners round. A visitor
+/// draws with the pointer itself.
+fn Scene.sign_tick(mut s: Scene, dt: f32) -> bool {
+    if s.live.intake.signs[0u64].down && !s.live.intake.signs[0u64].by_key && s.by_show() {
+        let ((px, py), (hx, hy)) = (s.live.intake.pen, s.live.intake.hand)
+        let k = std.f32.min(dt / 0.12, 1.0)
+        s.live.intake.pen = (px + (hx - px) * k, py + (hy - py) * k)
+        let (x, y) = s.live.intake.pen
+        s.live.intake.signs[0u64].on_drag(mut s.h.tree, x, y)
+    }
+    s.live.intake.signs[0u64].tick(mut s.h.tree, dt)
+}
+
+fn Scene.sign_ev(mut s: Scene, e: LiveEv) -> bool {
+    match e {
+        .Press { hit, x, y, mods: _ } => {
+            if !s.live.intake.signs[0u64].on_press(mut s.h.tree, hit, x, y) { return false }
+            s.h.input.capture(s.live.intake.signs[0u64].node, 0.0)
+            s.live.intake.pen = (x, y)
+            s.live.intake.hand = (x, y)
+            s.live.intake.pressed = s.live.ms
+            s.say_strokes()
+        },
+        .Drag(d) => {
+            s.live.intake.hand = (d.x, d.y)
+            if !s.by_show() { s.live.intake.signs[0u64].on_drag(mut s.h.tree, d.x, d.y) }
+        },
+        .Drop(_) | .Cancel | .Up => {
+            if !s.live.intake.signs[0u64].down { return false }
+            s.live.intake.signs[0u64].on_drop(mut s.h.tree)
+            s.say_strokes()
+        },
+        .Click(n) => {
+            if s.accepted(n) { return true }
+            if !s.live.intake.signs[0u64].on_click(mut s.h.tree, n) { return false }
+            s.say_strokes()
+        },
+        .Key(key, mods) => {
+            let f = s.h.input.focused
+            if (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.accepted(f) { return true }
+            if !s.live.intake.signs[0u64].on_key(mut s.h.tree, f, key, mods) { return false }
+            s.say_strokes()
+        },
+        _ => { return false },
+    }
+    true
+}
+
+// ── The bridge ───────────────────────────────────────────────────────────────
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.intake_ev(mut s: Scene, e: LiveEv) -> bool {
+    if !s.live.intake.drops.is_empty() { return s.files_ev(e) }
+    if !s.live.intake.codes.is_empty() { return s.code_ev(e) }
+    if !s.live.intake.signs.is_empty() { return s.sign_ev(e) }
+    false
+}
+
+/// The focus is on node `f` now.
+fn Scene.intake_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.intake.codes.len() {
+        s.live.intake.codes[i].show_focus(mut s.h.tree, f)
+        let here = f == s.live.intake.codes[i].node
+        s.live.typing = here && s.live.intake.codes[i].state != ovel.work.DONE
+        // The boxes have a ring of their own; the buttons have the page's.
+        s.live.ring = !here
+        if here { for k in 0..s.ring.len() { s.ring[k].follow(mut s.h.tree, NONE) } }
+    }
+    for i in 0..s.live.intake.signs.len() { s.live.intake.signs[i].show_focus(mut s.h.tree, f) }
+}
+
+/// What a copy takes now: a code that is shown.
+fn Scene.intake_copy(s: Scene) -> str {
+    for c in s.live.intake.codes { if s.h.input.focused == c.node && !c.kind.hidden { return c.code() } }
+    ""
+}
+
+/// True while something still moves.
+fn Scene.intake_tick(mut s: Scene, dt: f32) -> bool {
+    if !s.live.intake.drops.is_empty() { return s.files_tick(dt) }
+    if !s.live.intake.codes.is_empty() { return s.code_tick(dt) }
+    if !s.live.intake.signs.is_empty() { return s.sign_tick(dt) }
+    false
+}

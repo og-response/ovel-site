@@ -1,0 +1,319 @@
+/// Live scenes: bento-grid, terminal. live.blood has the bridge from the page.
+namespace ovel_app
+
+/// Seconds between the changes of the small pictures.
+const PICTURE_S: f32 = 1.1
+const DAY_BARS: u64 = 22u64
+const SHELF_COLS: u64 = 6u64
+const SHELF_ROWS: u64 = 13u64
+/// How long the terminal's long job takes.
+const JOB_S: f32 = 1.8
+
+/// What goes on in the pictures on the cards.
+pub struct Pictures {
+    pub bars: Vec<u32>
+    pub heights: Vec<f32>
+    /// The top of the bars' box, and its height.
+    pub top: f32
+    pub high: f32
+    pub shelves: Vec<u32>
+    pub count: u32
+    pub orders: u64
+    pub people: Vec<ovel.glance.AvatarGroup>
+    pub wait: f32
+    pub beat: u64
+}
+
+fn no_pictures() -> Pictures { Pictures { bars: [], heights: [], top: 0.0, high: 0.0, shelves: [], count: NONE, orders: 214u64, people: [], wait: 0.0, beat: 0u64 } }
+
+pub struct ShowcaseScenes {
+    pub grids: Vec<ovel.bento.Bento>
+    pub terms: Vec<ovel.terminal.Terminal>
+    pub art: Pictures
+    /// Seconds the job in the terminal still takes; 0 when none runs.
+    pub job: f32
+    /// What the copy button took.
+    pub copied: str
+}
+
+pub fn no_showcase() -> ShowcaseScenes { ShowcaseScenes { grids: [], terms: [], art: no_pictures(), job: 0.0, copied: "" } }
+
+pub fn showcase_demos() -> Vec<Demo> {
+    [
+        demo("bento-grid", "Bento grid", "Display", "Cards of unlike sizes, each with a small living picture. They come in one after another, rise under the pointer or the arrow keys, and open at a press."),
+        demo("terminal", "Terminal", "Display", "Commands and their output, line by line, with a spinner for what takes long. Type a line yourself, scroll back and copy it all."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn showcase_script(slug: str) -> str {
+    match slug {
+        "bento-grid" => "wait 0.8|at 112 30|wait 0.7|at 226 36|wait 0.6|tap 292 98|wait 0.9|at 184 140|wait 0.9|away",
+        "terminal" => "tap 272 150|type pack --today|wait 0.2|key Enter|wait 3|type stock|key Enter|wait 1.2|away",
+        _ => "",
+    }
+}
+
+pub fn showcase_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "bento-grid" => .Some(d_bento_grid(look)),
+        "terminal" => .Some(d_terminal(look)),
+        _ => .None,
+    }
+}
+
+fn d_bento_grid(look: ovel.visual.Theme) -> Scene {
+    let s = blank("bento-grid", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHOWCASE, "Five cards about a depot; the arrows go between them")
+    let theme = s.theme
+    // sample: bento-grid
+    let grid = ovel.bento.bento(mut s.h.tree, NONE, 0u16, theme, 4u64, 2u64, 8.0, 7.0, 304.0, 152.0)
+    let times = grid.add(mut s.h.tree, ovel.bento.Tile { title: "Delivery times", line: "Each of the last 22 days", cols: 2u64 })
+    // Draw a picture under times.node, in times.layer and its rect.
+    s.bars_on(times)
+    let team = grid.add(mut s.h.tree, ovel.bento.Tile { title: "On shift", line: "Seven people" })
+    s.people_on(team)
+    let store = grid.add(mut s.h.tree, ovel.bento.Tile { title: "Storage", line: "62 of 78 full", rows: 2u64 })
+    s.shelves_on(store)
+    // take_opened() says which card was pressed.
+    // end
+    let orders = grid.add(mut s.h.tree, ovel.bento.Tile { title: "Orders", line: "This week" })
+    s.count_on(orders)
+    let returns = grid.add(mut s.h.tree, ovel.bento.Tile { title: "Returns", line: "3 open, 1 of them since Monday", cols: 2u64 })
+    s.returns_on(returns)
+    s.echo = s.muted("Press a card to open it", 10.0, 165.0)
+    s.live.showcase.grids.push(grid)
+    // The cards come in from the first frame on.
+    s.moving = true
+    s
+}
+
+/// The ink of what a picture shows less of.
+fn faint(theme: ovel.visual.Theme) -> u32 { ovel.render.lerp_rgba(theme.surface, theme.text, 30u32) }
+
+fn Scene.block(mut s: Scene, on: ovel.bento.Stage, x: f32, y: f32, w: f32, h: f32, r: f32, fill: u32) -> u32 {
+    let ink = s.theme.text
+    let id = s.h.tree.add_node(on.node, ovel.core.KIND_BOX, on.layer, x, y, w, h, fill, ink)
+    s.h.tree.set_radius(id, r)
+    id
+}
+
+fn Scene.bars_on(mut s: Scene, at: ovel.bento.Stage) {
+    let theme = s.theme
+    let pitch = (at.w + 2.0) / DAY_BARS.to_f32()
+    s.live.showcase.art.top = at.y
+    s.live.showcase.art.high = at.h
+    for i in 0..DAY_BARS {
+        let k = 0.3 + 0.7 * ((i * 7u64 + 3u64) % 11u64).to_f32() / 10.0
+        let bar = s.block(at, at.x + i.to_f32() * pitch, at.y + at.h * (1.0 - k), pitch - 2.0, at.h * k, 1.5, if i + 1u64 == DAY_BARS { theme.level() } else { faint(theme) })
+        s.live.showcase.art.bars.push(bar)
+        s.live.showcase.art.heights.push(k)
+    }
+}
+
+fn Scene.people_on(mut s: Scene, at: ovel.bento.Stage) {
+    let theme = s.theme
+    let g = ovel.glance.avatar_group(mut s.h.tree, at.node, at.layer, theme, ["AK", "LT", "MO", "RD", "SV", "NB", "JE"], [0x2459C4FFu32, 0x8F5300FFu32, 0x1B6B4CFFu32, 0x9C3A62FFu32, 0x5646ABFFu32, 0x2459C4FFu32, 0x8F5300FFu32], 3u64, at.x, at.y + 0.5 * (at.h - 17.0), 17.0, theme.surface)
+    s.live.showcase.art.people.push(g)
+}
+
+fn Scene.shelves_on(mut s: Scene, at: ovel.bento.Stage) {
+    let theme = s.theme
+    let pw = (at.w + 2.0) / SHELF_COLS.to_f32()
+    let ph = (at.h + 2.0) / SHELF_ROWS.to_f32()
+    for i in 0..SHELF_COLS * SHELF_ROWS {
+        // They fill from the floor up.
+        let row = SHELF_ROWS - 1u64 - i / SHELF_COLS
+        let cell = s.block(at, at.x + (i % SHELF_COLS).to_f32() * pw, at.y + row.to_f32() * ph, pw - 2.0, ph - 2.0, 1.5, if i < 62u64 { theme.level() } else { faint(theme) })
+        s.live.showcase.art.shelves.push(cell)
+    }
+}
+
+fn Scene.count_on(mut s: Scene, at: ovel.bento.Stage) {
+    let theme = s.theme
+    let id = ovel.widgets.label_in(mut s.h.tree, at.node, at.layer, theme, ovel.core.FONT_TITLE, "214", at.x - 2.0, at.y - 1.0).node_id
+    s.live.showcase.art.count = id
+    let _ = s.block(at, at.x, at.y + at.h - 3.0, at.w, 2.0, 1.0, faint(theme))
+    let _ = s.block(at, at.x, at.y + at.h - 3.0, 0.72 * at.w, 2.0, 1.0, theme.level())
+}
+
+fn Scene.returns_on(mut s: Scene, at: ovel.bento.Stage) {
+    let theme = s.theme
+    let line = ovel.widgets.text_height(s.h.tree, 1u64)
+    let pitch = at.h / 3.0
+    for (i, name, part) in [(0u64, "Lamp", 0.85f32), (1u64, "Shelf", 0.55), (2u64, "Kettle", 0.2)] {
+        let y = at.y + i.to_f32() * pitch
+        let words = ovel.widgets.label(mut s.h.tree, at.node, at.layer, theme, name, at.x - 3.0, y + 0.5 * (pitch - line)).node_id
+        s.h.tree.set_fg(words, theme.text_muted)
+        let (x, w) = (at.x + 30.0, at.w - 30.0)
+        let _ = s.block(at, x, y + 0.5 * pitch - 1.5, w, 3.0, 1.5, faint(theme))
+        let _ = s.block(at, x, y + 0.5 * pitch - 1.5, part * w, 3.0, 1.5, if i == 2u64 { theme.warn } else { theme.level() })
+    }
+}
+
+/// One small change in the pictures: a few nodes, and nothing between beats.
+fn Scene.beat(mut s: Scene) {
+    let beat = s.live.showcase.art.beat + 1u64
+    s.live.showcase.art.beat = beat
+    let n = s.live.showcase.art.bars.len()
+    let (top, high) = (s.live.showcase.art.top, s.live.showcase.art.high)
+    for i in 0..n {
+        let k = if i + 1u64 < n { s.live.showcase.art.heights[i + 1u64] } else { 0.3 + 0.7 * ((beat * 5u64 + 2u64) % 9u64).to_f32() / 8.0 }
+        s.live.showcase.art.heights[i] = k
+        let bar = s.live.showcase.art.bars[i]
+        let j = bar.to_u64()
+        let _ = s.h.tree.set_rect(bar, s.h.tree.x[j], top + high * (1.0 - k), s.h.tree.w[j], high * k)
+    }
+    if beat % 2u64 == 0u64 {
+        s.live.showcase.art.orders = s.live.showcase.art.orders + 1u64
+        let words = "${s.live.showcase.art.orders}"
+        s.write(s.live.showcase.art.count, words)
+        // The last shelf to be filled comes and goes.
+        let fill = if (beat / 2u64) % 2u64 == 1u64 { faint(s.theme) } else { s.theme.level() }
+        s.h.tree.set_bg(s.live.showcase.art.shelves[61u64], fill)
+    }
+}
+
+fn d_terminal(look: ovel.visual.Theme) -> Scene {
+    let s = blank("terminal", SCENE_W, SCENE_H, look)
+    s.with_code_font()
+    s.go_live(LIVE_SHOWCASE, "A terminal of a depot; type help and press Enter")
+    let theme = s.theme
+    // sample: terminal
+    let term = ovel.terminal.terminal(mut s.h.tree, NONE, 0u16, theme, "orders \u{2014} depot", 8.0, 8.0, 304.0, 164.0)
+    term.set_accepts(mut s.h.tree, true)
+    term.command(mut s.h.tree, "status")
+    term.print(mut s.h.tree, ovel.terminal.OK, "ready   214 orders, 9 routes")
+    term.print(mut s.h.tree, ovel.terminal.MUTED, "type help to see what it can do")
+    // take_entered() is the line typed by hand. Run it, print()
+    // its output, and set_work() while it takes long.
+    // end
+    term.finish(mut s.h.tree)
+    s.live.types = true
+    s.live.showcase.terms.push(term)
+    s
+}
+
+/// What the app of the scene does with a typed line.
+fn Scene.run_line(mut s: Scene, line: str) {
+    let t = ovel.terminal.PLAIN
+    if line == "help" {
+        s.answer(t, "pack --today   pack the day's orders\nstock          what is low\nroutes         today's rounds\nclear          empty the window")
+    } else if line == "stock" {
+        s.answer(t, "item      shelf  left")
+        s.answer(t, "lamp      A 3      12")
+        s.answer(ovel.terminal.WARN, "kettle    C 1       2   low")
+    } else if line == "routes" {
+        s.answer(t, "north     18 stops   08:30\nriver     22 stops   09:00\nold town   9 stops   11:15")
+    } else if line == "clear" {
+        s.live.showcase.terms[0u64].clear(mut s.h.tree)
+    } else if line == "pack --today" || line == "pack" {
+        s.answer(ovel.terminal.MUTED, "reading 214 orders")
+        s.answer(ovel.terminal.OK, "ok    labels   214 made\nok    routes     9 planned")
+        s.answer(ovel.terminal.ERROR, "error order 1183 has no street number")
+        s.live.showcase.terms[0u64].set_work(mut s.h.tree, "sending labels to the printer")
+        s.live.showcase.job = JOB_S
+    } else {
+        s.answer(ovel.terminal.ERROR, "no such command: ${line}")
+        s.answer(ovel.terminal.MUTED, "type help to see what there is")
+    }
+}
+
+fn Scene.answer(mut s: Scene, kind: u8, text: str) { s.live.showcase.terms[0u64].print(mut s.h.tree, kind, text) }
+
+fn Scene.term_ev(mut s: Scene, e: LiveEv) -> bool {
+    let f = s.h.input.focused
+    let took = match e {
+        .Click(n) => s.live.showcase.terms[0u64].on_click(mut s.h.tree, n),
+        .Key(key, mods) => s.live.showcase.terms[0u64].on_key(mut s.h.tree, f, key, mods),
+        .Text(text) => s.live.showcase.terms[0u64].on_text(mut s.h.tree, f, text),
+        .Paste(text) => s.live.showcase.terms[0u64].on_text(mut s.h.tree, f, text),
+        .Wheel { x, y, dx, dy, mods: _ } => s.term_wheel(x, y, dx, dy),
+        _ => false,
+    }
+    if s.live.showcase.terms[0u64].take_entered() is .Some(line) { s.run_line(line) }
+    if s.live.showcase.terms[0u64].take_interrupt() {
+        s.live.showcase.job = 0.0
+        s.live.showcase.terms[0u64].set_work(mut s.h.tree, "")
+        s.answer(ovel.terminal.WARN, "stopped")
+    }
+    if s.live.showcase.terms[0u64].take_copy() is .Some(all) { s.live.showcase.copied = all.clone() }
+    took
+}
+
+fn Scene.term_wheel(mut s: Scene, x: f32, y: f32, dx: f32, dy: f32) -> bool {
+    let .Some(w) = ovel.input.wheel(s.h.tree, x, y, dx, dy) else { return false }
+    s.live.showcase.terms[0u64].on_wheel(mut s.h.tree, w)
+}
+
+fn Scene.grid_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    match e {
+        .Hover { from: _, to } => {
+            s.live.showcase.grids[0u64].on_hover(s.h.tree, to)
+            for i in 0..s.live.showcase.art.people.len() { s.live.showcase.art.people[i].on_hover(to) }
+        },
+        .Leave => s.live.showcase.grids[0u64].on_hover(s.h.tree, NONE),
+        .Click(n) => { took = s.live.showcase.grids[0u64].on_click(mut s.h.tree, n) },
+        .Key(key, _) => { took = s.live.showcase.grids[0u64].on_key(mut s.h.tree, mut s.h.input, key) },
+        _ => {},
+    }
+    if s.live.showcase.grids[0u64].take_opened() is .Some(i) {
+        let names = ["Delivery times", "On shift", "Storage", "Orders", "Returns"]
+        s.say("Opened ${names[i]}")
+    }
+    took
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+pub fn Scene.showcase_ev(mut s: Scene, e: LiveEv) -> bool {
+    if !s.live.showcase.terms.is_empty() { return s.term_ev(e) }
+    s.grid_ev(e)
+}
+
+/// The focus is on node `f` now.
+pub fn Scene.showcase_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.showcase.grids.len() { s.live.showcase.grids[i].on_focus(f) }
+    for i in 0..s.live.showcase.terms.len() {
+        s.live.showcase.terms[i].on_focus(mut s.h.tree, f)
+        s.live.typing = f == s.live.showcase.terms[i].node
+        // Where one types, the caret tells it.
+        s.show_ring()
+    }
+}
+
+/// What a copy takes now: all of the terminal's text.
+pub fn Scene.showcase_copy(s: Scene) -> str {
+    if s.live.showcase.terms.is_empty() { "" } else if s.live.typing { s.live.showcase.terms[0u64].text() } else { s.live.showcase.copied.clone() }
+}
+
+/// True while something still moves.
+pub fn Scene.showcase_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.showcase.grids.len() {
+        let _ = s.live.showcase.grids[i].tick(mut s.h.tree, dt)
+        s.live.showcase.art.wait = s.live.showcase.art.wait + dt
+        if s.live.showcase.art.wait >= PICTURE_S {
+            s.live.showcase.art.wait = 0.0
+            s.beat()
+        }
+        // The pictures live on.
+        moves = true
+    }
+    for i in 0..s.live.showcase.art.people.len() { let _ = s.live.showcase.art.people[i].tick(mut s.h.tree, dt) }
+    for i in 0..s.live.showcase.terms.len() {
+        // The job runs once what was printed before it is out.
+        if s.live.showcase.job > 0.0 {
+            moves = true
+            if s.live.showcase.terms[i].is_idle() {
+                s.live.showcase.job = s.live.showcase.job - dt
+                if s.live.showcase.job <= 0.0 {
+                    s.live.showcase.terms[i].set_work(mut s.h.tree, "")
+                    s.answer(ovel.terminal.OK, "ok    214 labels printed in 1.8 s")
+                }
+            }
+        }
+        if s.live.showcase.terms[i].tick(mut s.h.tree, dt) { moves = true }
+    }
+    moves
+}
