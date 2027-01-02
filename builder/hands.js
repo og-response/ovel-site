@@ -33,9 +33,91 @@
       if (!text) return;
       e.clipboardData.setData("text/plain", text);
       e.preventDefault();
-      if (type === "cut") say(el, "cut");
+      // A part may keep more of it than the text, as the formula of a cell.
+      if (el.matches(".whole")) say(el, type === "cut" ? "press 2 x" : "press 2 c");
+      else if (type === "cut") say(el, "cut");
     });
   }
+
+  // A scene that takes the pointer and the keys as a window does: one element
+  // over the canvas. A part that took a key keeps the browser from it.
+  const whole = (e) => e.target.closest?.(".hit.whole");
+  const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+  const share = (px, all) => Math.round(px / all * 1e4);
+  const place = (el, e) => {
+    const r = el.getBoundingClientRect();
+    return `${share(e.clientX - r.left, r.width)} ${share(e.clientY - r.top, r.height)}`;
+  };
+  const tell = (el, line) => {
+    const stage = el.closest(".stage"), was = stage.dataset.rolled;
+    say(el, line);
+    return stage.dataset.rolled !== was;
+  };
+  let held = null;
+  addEventListener("pointerdown", (e) => {
+    const el = whole(e);
+    if (!el || e.button !== 0 || held) return;
+    e.preventDefault();
+    held = el;
+    el.setPointerCapture(e.pointerId);
+    tell(el, `down ${place(el, e)} ${mods(e)} ${Math.round(e.timeStamp)}`);
+    el.focus({ preventScroll: true });
+  });
+  addEventListener("mousedown", (e) => { if (whole(e)) e.preventDefault(); });
+  addEventListener("pointermove", (e) => {
+    const el = held || whole(e);
+    if (el) tell(el, `at ${place(el, e)}`);
+  });
+  addEventListener("pointerup", (e) => {
+    if (!held) return;
+    tell(held, `up ${place(held, e)}`);
+    held = null;
+  });
+  addEventListener("pointercancel", () => { if (held) tell(held, "lost"); held = null; });
+  addEventListener("pointerout", (e) => {
+    const el = whole(e);
+    if (el && !held && !el.contains(e.relatedTarget)) tell(el, "lost");
+  });
+  addEventListener("wheel", (e) => {
+    const el = whole(e);
+    if (!el || e.ctrlKey) return;
+    const r = el.getBoundingClientRect(), line = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? r.height : 1;
+    const fresh = e.timeStamp - turned > PAUSE;
+    turned = e.timeStamp;
+    const took = tell(el, `wheel ${place(el, e)} ${share(e.deltaX * line, r.width)} ${share(e.deltaY * line, r.height)} ${mods(e)}`);
+    if (fresh) turns = took;
+    if (took || turns) e.preventDefault();
+  }, { passive: false });
+  let turned = -PAUSE, turns = false;
+  addEventListener("keydown", (e) => {
+    const el = e.isTrusted && !e.isComposing && whole(e);
+    if (!el) return;
+    const m = mods(e), key = m & 14 ? e.key.toLowerCase().replace(/^.{2,}$/, e.key) : e.key;
+    // The clipboard has events of its own.
+    if ((m & 10) && "cvx".includes(key)) return;
+    if (tell(el, `press ${m} ${key}`)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener("beforeinput", (e) => {
+    const el = whole(e);
+    if (!el || e.isComposing) return;
+    e.preventDefault();
+    if (e.inputType === "deleteContentBackward") tell(el, "press 0 Backspace");
+    else if (e.inputType === "insertLineBreak") tell(el, "press 0 Enter");
+    // Letter by letter, as from keys: a word may come in one piece.
+    else for (const c of e.data || "") tell(el, `text ${c}`);
+  });
+  addEventListener("compositionend", (e) => {
+    const el = whole(e);
+    if (!el) return;
+    if (e.data) tell(el, `text ${e.data}`);
+    el.value = "";
+  });
+  addEventListener("paste", (e) => {
+    const el = whole(e), text = e.clipboardData.getData("text/plain");
+    if (!el || !text) return;
+    e.preventDefault();
+    tell(el, `paste ${text}`);
+  });
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const near = (list, seen) => {

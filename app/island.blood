@@ -90,6 +90,8 @@ pub enum Msg {
     Chord(u32, u8)
     /// The second press of two.
     Twice
+    /// What hands.js tells a scene of live.blood.
+    Told(str)
     /// The wheel over a node, in units.
     Wheel(u32, f32, f32)
     Text(u32, str)
@@ -140,6 +142,7 @@ pub fn key_code(name: str) -> u32 {
     if name == "Backspace" { return ovel.input.KEY_BACKSPACE }
     if name == "Delete" { return ovel.input.KEY_DELETE }
     if name == "Tab" { return ovel.input.KEY_TAB }
+    if name == "F2" { return ovel.input.KEY_F1 + 1u32 }
     if name == "PageUp" { return ovel.input.KEY_PAGE_UP }
     if name == "PageDown" { return ovel.input.KEY_PAGE_DOWN }
     let b: [u8] = name
@@ -303,7 +306,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 let code = key_code(k)
                 v.on_shortcut("code ${k} ${m}", k, o, { move _e => Msg.Chord(code, m) })
             }
-        } else if s.inside {
+        } else if s.inside && !s.scene.is_live() {
             for k in KEYS {
                 v.on_shortcut("key ${k}", k, web.ShortcutOptions {}, { move e => Msg.Key(e.key.clone()) })
             }
@@ -387,6 +390,22 @@ fn draw_target(mut v: web.View<Msg>, t: Target, w: u32, h: u32, focused: u32, un
                 v.on(web.KEY_DOWN, web.Listen { stop: true }, |e: web.KeyEv| -> Option<Msg> { hand_key(e, node, unit) })
                 draw_lines(mut v, t, unit, left)
             }
+        }
+        return
+    }
+    if t.kind == T_WHOLE {
+        // hands.js sends what it hears as a key with a space in its name.
+        let types = !t.value.is_empty()
+        v.el(if types { "textarea" } else { "div" }, key: key, class: "hit whole", role: if types { "" } else { "application" }, label: t.label, tab: web.TabStop.Yes) { v =>
+            v.attr("style", style)
+            v.attr("data-copy", t.copy)
+            if types {
+                v.attr("spellcheck", "false")
+                v.attr("autocomplete", "off")
+                v.attr("inputmode", if t.value == "typing" { "text" } else { "none" })
+            }
+            v.on(web.KEY_DOWN, web.Listen {}, |e: web.KeyEv| -> Option<Msg> { if e.key == "lost" || (e.key.len() > 1u64 && e.key.contains(" ")) { .Some(Msg.Told(e.key.clone())) } else { .None } })
+            v.on(web.FOCUS_IN, web.Listen {}, |_e: web.FocusEv| -> Option<Msg> { .Some(Msg.Focus(node)) })
         }
         return
     }
@@ -536,7 +555,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.inside = true
             s.at = n
             // The ring is for the keyboard: what the pointer presses needs none.
-            s.scene.quiet = s.scene.h.input.hovered == n
+            if !s.scene.is_live() { s.scene.quiet = s.scene.h.input.hovered == n }
             s.scene.focus(n)
             true
         },
@@ -612,6 +631,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             by_key = true
             s.scene.quiet = false
             s.scene.key(key_code(name), ovel.input.MOD_SHIFT)
+        },
+        .Told(line) => {
+            let took = s.scene.told(line)
+            if took { s.rolled = s.rolled + 1u32 }
+            took
         },
         .Chord(code, mods) => s.scene.key(code, mods),
         .Twice => s.scene.twice(),

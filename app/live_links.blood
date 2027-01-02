@@ -1,0 +1,180 @@
+/// Live scenes: animated-beam, globe. live.blood has the bridge from the page.
+namespace ovel_app
+
+const BEAM_NAMES: [str; 6] = ["Shop", "Bookings", "Mail", "Ledger", "Reports", "Backup"]
+const PARCELS: [str; 5] = ["Lisbon", "New York", "Nairobi", "Delhi", "Sao Paulo"]
+
+pub struct LinksScenes {
+    pub beams: Vec<ovel.beam.Beam>
+    /// The wires that the app has paused, by the tile that is not the middle one.
+    pub paused: Vec<bool>
+    pub globes: Vec<ovel.globe.Globe>
+    /// The buttons that turn the globe to a city.
+    pub cities: Vec<u32>
+}
+
+pub fn no_links() -> LinksScenes { LinksScenes { beams: [], paused: [], globes: [], cities: [] } }
+
+pub fn links_demos() -> Vec<Demo> {
+    [
+        demo("animated-beam", "Animated beam", "Motion", "Tiles joined by fine curves, with light that travels from what gives to what takes. Rest on a tile to light its lines."),
+        demo("globe", "Globe", "Data", "A globe of dots with your places on it and arcs of light between them. Drag it or use the arrows to turn it."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn links_script(slug: str) -> str {
+    match slug {
+        "animated-beam" => "wait 0.4|at 160 86|wait 1.0|click Shop|wait 0.9|click Shop|wait 0.5|at 160 86|wait 0.6",
+        "globe" => "wait 0.5|at 250 100|down|at 215 96|at 180 92|up|wait 0.7|click To New York|wait 1.4|away|wait 0.4",
+        _ => "",
+    }
+}
+
+pub fn links_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "animated-beam" => .Some(d_beam(look)),
+        "globe" => .Some(d_globe(look)),
+        _ => .None,
+    }
+}
+
+fn d_beam(look: ovel.visual.Theme) -> Scene {
+    let s = blank("animated-beam", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_LINKS, "Six services and what flows between them")
+    let theme = s.theme
+    let _ = s.heading("Connections", 12.0, 9.0)
+    // sample: animated-beam
+    let stops = [
+        ovel.beam.Stop { x: 60.0, y: 16.0, icon: ovel.icons.HOME, name: "Shop" },
+        ovel.beam.Stop { x: 44.0, y: 64.0, icon: ovel.icons.CALENDAR, name: "Bookings" },
+        ovel.beam.Stop { x: 60.0, y: 112.0, icon: ovel.icons.MAIL, name: "Mail" },
+        ovel.beam.Stop { x: 160.0, y: 64.0, r: 20.0, icon: ovel.icons.BOLT, name: "Ledger" },
+        ovel.beam.Stop { x: 268.0, y: 36.0, icon: ovel.icons.FILE, name: "Reports" },
+        ovel.beam.Stop { x: 268.0, y: 96.0, icon: ovel.icons.FOLDER, name: "Backup" },
+    ]
+    let wires = [
+        ovel.beam.Wire { from: 0u64, to: 3u64, flow: .Forward }, ovel.beam.Wire { from: 1u64, to: 3u64, flow: .Forward },
+        ovel.beam.Wire { from: 2u64, to: 3u64, flow: .Both }, ovel.beam.Wire { from: 3u64, to: 4u64, flow: .Forward },
+        ovel.beam.Wire { from: 3u64, to: 5u64, flow: .Forward },
+    ]
+    let b = ovel.beam.beam(mut s.h.tree, NONE, 0u16, theme, stops, wires, 0.0, 22.0, 320.0, 136.0, theme.bg)
+    // end
+    for i in 0..BEAM_NAMES.len() { s.title(b.node_of(i), BEAM_NAMES[i]) }
+    s.live.links.beams.push(b)
+    for _ in 0..5u64 { s.live.links.paused.push(false) }
+    s.echo_at("Press a service to pause it.", 165.0)
+    s
+}
+
+fn d_globe(look: ovel.visual.Theme) -> Scene {
+    let s = blank("globe", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_LINKS, "Parcels on their way from Lisbon to four cities")
+    let theme = s.theme
+    let _ = s.heading("On the way", 12.0, 14.0)
+    let _ = s.muted("44 parcels from Lisbon", 12.0, 27.0)
+    // sample: globe
+    let places = [
+        ovel.globe.Place { name: "Lisbon", lat: 38.7, lon: -9.1 }, ovel.globe.Place { name: "New York", lat: 40.7, lon: -74.0 },
+        ovel.globe.Place { name: "Nairobi", lat: -1.3, lon: 36.8 }, ovel.globe.Place { name: "Delhi", lat: 28.6, lon: 77.2 },
+        ovel.globe.Place { name: "Sao Paulo", lat: -23.5, lon: -46.6 },
+    ]
+    let hops = [
+        ovel.globe.Hop { from: 0u64, to: 1u64 }, ovel.globe.Hop { from: 0u64, to: 2u64 },
+        ovel.globe.Hop { from: 0u64, to: 3u64 }, ovel.globe.Hop { from: 0u64, to: 4u64 },
+    ]
+    let g = ovel.globe.globe(mut s.h.tree, NONE, 0u16, theme, places, hops, 124.0, 2.0, 190.0, 176.0, theme.bg)
+    // end
+    s.title(g.focus_node(), "Globe")
+    s.live.links.globes.push(g)
+    for (i, parcels) in [(1u64, "18"), (2u64, "6"), (3u64, "11"), (4u64, "9")] {
+        let y = 45.0 + (i - 1u64).to_f32() * 21.0
+        let row = s.quiet("To ${PARCELS[i]}", 12.0, y)
+        let _ = s.h.tree.set_rect(row, 12.0, y, 76.0, 16.0)
+        let count = s.muted(parcels, 95.0, y + 0.5 * (16.0 - ovel.widgets.text_height(s.h.tree, 1u64)))
+        s.h.tree.set_fg(count, theme.text_muted)
+        s.live.links.cities.push(row)
+    }
+    s.echo_at("Drag the globe.", 160.0)
+    s
+}
+
+/// Stop what goes over the wire of tile `i`, or start it again.
+fn Scene.beam_pause(mut s: Scene, i: u64) {
+    if i == 3u64 {
+        s.say("Everything goes through the ledger.")
+        return
+    }
+    let wire = if i < 3u64 { i } else { i - 1u64 }
+    let paused = !s.live.links.paused[wire]
+    s.live.links.paused[wire] = paused
+    let flow = if paused { ovel.beam.Flow.Still } else if wire == 2u64 { ovel.beam.Flow.Both } else { ovel.beam.Flow.Forward }
+    s.live.links.beams[0u64].set_flow(wire, flow)
+    s.say("${BEAM_NAMES[i]} ${if paused { "is paused." } else { "is connected again." }}")
+}
+
+fn Scene.city_chosen(mut s: Scene, i: u64) { s.say("Showing ${PARCELS[i]}.") }
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.links_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    for i in 0..s.live.links.beams.len() {
+        match e {
+            .Hover { from: _, to } => s.live.links.beams[i].on_hover(s.h.tree, to),
+            .Leave => s.live.links.beams[i].on_hover(s.h.tree, NONE),
+            .Click(n) => { took = s.live.links.beams[i].on_click(s.h.tree, n) },
+            .Key(key, _) => { took = s.live.links.beams[i].on_key(mut s.h.tree, mut s.h.input, key) },
+            _ => {},
+        }
+        if s.live.links.beams[i].take_picked() is .Some(tile) { s.beam_pause(tile) }
+    }
+    for i in 0..s.live.links.globes.len() {
+        match e {
+            .Press { hit, x: _, y: _, mods: _ } => { took = s.live.links.globes[i].on_press(s.h.tree, mut s.h.input, hit) },
+            .Drag(d) => { took = s.live.links.globes[i].on_drag(mut s.h.tree, d) },
+            .Drop(_) => { took = s.live.links.globes[i].on_drop() },
+            .Cancel => s.live.links.globes[i].cancel(),
+            .Click(n) => {
+                took = s.live.links.globes[i].on_click(mut s.h.tree, n)
+                for k in 0..s.live.links.cities.len() {
+                    if ovel.cards.is_in(s.h.tree, n, s.live.links.cities[k]) {
+                        s.live.links.globes[i].show(mut s.h.tree, k + 1u64)
+                        s.city_chosen(k + 1u64)
+                        took = true
+                    }
+                }
+            },
+            .Key(key, _) => {
+                took = s.live.links.globes[i].on_key(mut s.h.tree, s.h.input, key)
+                let enter = key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE
+                for k in 0..s.live.links.cities.len() {
+                    if enter && s.h.input.focused == s.live.links.cities[k] {
+                        s.live.links.globes[i].show(mut s.h.tree, k + 1u64)
+                        s.city_chosen(k + 1u64)
+                        took = true
+                    }
+                }
+            },
+            _ => {},
+        }
+        if s.live.links.globes[i].take_picked() is .Some(city) { s.city_chosen(city) }
+    }
+    took
+}
+
+/// The focus is on node `f` now.
+fn Scene.links_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.links.beams.len() { s.live.links.beams[i].on_focus(mut s.h.tree, f) }
+    s.moving = true
+}
+
+/// What a copy takes now.
+fn Scene.links_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.links_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.links.beams.len() { if s.live.links.beams[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.links.globes.len() { if s.live.links.globes[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

@@ -4,6 +4,8 @@ namespace ovel_app
 
 /// The script of the scene called `name`; empty when it has none.
 pub fn script(name: str) -> Vec<str> {
+    let live = live_script(name)
+    if !live.is_empty() { return live.split("|") }
     let steps = match name {
         "button" => "click Save|wait 0.7|to trash|wait 0.4|click Save|wait 0.6|away",
         "switch" => "click New comment|wait 0.4|click Weekly report|wait 0.5|click Build finished|wait 0.6|away",

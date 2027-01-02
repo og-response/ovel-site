@@ -1,0 +1,187 @@
+/// Live scenes: notification-stream, notification-center. live.blood has the bridge from the page.
+namespace ovel_app
+
+const NOTICE_BLUE: u32 = 0x4C8DFFFFu32
+const NOTICE_AMBER: u32 = 0xE0A13CFFu32
+const NOTICE_GREEN: u32 = 0x3DA86BFFu32
+const NOTICE_PINK: u32 = 0xE8829FFFu32
+
+pub struct NoticesScenes {
+    pub streams: Vec<ovel.notices.NotificationStream>
+    pub centers: Vec<ovel.notices.NotificationCenter>
+    /// The button that makes something happen, and what happened how often.
+    more: u32
+    pub sent: u64
+}
+
+pub fn no_notices() -> NoticesScenes { NoticesScenes { streams: [], centers: [], more: NONE, sent: 0u64 } }
+
+pub fn notices_demos() -> Vec<Demo> {
+    [
+        demo("notification-stream", "Notification stream", "Overlays", "Cards that arrive one by one and push the older ones down, smaller and fainter. Rest the pointer on one and all of them wait."),
+        demo("notification-center", "Notification center", "Overlays", "A bell that counts what is new, and a panel by day. Answer on the card, pull one aside to remove it, and undo."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn notices_script(slug: str) -> str {
+    match slug {
+        "notification-stream" => "click Something happens|wait 0.7|click Something happens|wait 0.8|at 226 62|wait 0.3|tap 296 58|wait 0.6|away",
+        "notification-center" => "click Accept|wait 0.3|at 196 78|down|at 230 78|at 280 78|up|wait 0.6|click Undo|wait 0.5|click Mark all read|wait 0.4|away",
+        _ => "",
+    }
+}
+
+pub fn notices_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "notification-stream" => .Some(d_notification_stream(look)),
+        "notification-center" => .Some(d_notification_center(look)),
+        _ => .None,
+    }
+}
+
+/// What happens next in the bakery of the first scene.
+fn happening(i: u64) -> ovel.notices.Notice {
+    match i % 4u64 {
+        0u64 => ovel.notices.Notice { title: "Lea left a note", body: "Can the rye go out earlier?", when: "now", icon: ovel.icons.USER, tint: NOTICE_PINK },
+        1u64 => ovel.notices.Notice { title: "Oven two is ready", body: "It holds 230 degrees.", when: "now", icon: ovel.icons.BOLT },
+        2u64 => ovel.notices.Notice { title: "Flour is running low", body: "Two sacks are left.", when: "now", icon: ovel.icons.WARNING, tint: NOTICE_AMBER },
+        _ => ovel.notices.Notice { title: "A new order", body: "Twelve loaves for Friday.", when: "now", icon: ovel.icons.MAIL, tint: NOTICE_BLUE },
+    }
+}
+
+fn d_notification_stream(look: ovel.visual.Theme) -> Scene {
+    let s = blank("notification-stream", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_NOTICES, "Notices that arrive one by one")
+    s.live.ring = false
+    let _ = s.heading("Bakery desk", 12.0, 14.0)
+    let _ = s.muted("What happens in the house", 12.0, 30.0)
+    let _ = s.muted("arrives on the right.", 12.0, 41.0)
+    s.live.notices.more = s.button("Something happens", 12.0, 62.0)
+    s.echo = s.muted("Click a card to open it", 12.0, 157.0)
+    let theme = s.theme
+    // sample: notification-stream
+    let stream = ovel.notices.notification_stream(mut s.h.tree, NONE, 0u16, theme, 140.0, 10.0, 170.0, 162.0)
+    // Cards leave after 7 seconds; 0 keeps them until newer ones push them out.
+    stream.set_stay(0.0)
+    let _ = stream.push(ovel.notices.Notice { title: "Backup finished", body: "All 42 files are safe.", when: "9:02", icon: ovel.icons.CHECK, tint: NOTICE_GREEN })
+    let _ = stream.push(ovel.notices.Notice { title: "Delivery is on its way", body: "The van left the mill.", when: "9:14", icon: ovel.icons.ARROW_UP, tint: NOTICE_BLUE })
+    let _ = stream.push(ovel.notices.Notice { title: "Table for the market", body: "Saturday, row B, place 7.", when: "9:31", icon: ovel.icons.CALENDAR })
+    // Each frame: stream.tick(tree, dt). stream.take_opened() says what was opened.
+    // end
+    stream.finish(mut s.h.tree)
+    s.live.notices.streams.push(stream)
+    s
+}
+
+fn d_notification_center(look: ovel.visual.Theme) -> Scene {
+    let s = blank("notification-center", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_NOTICES, "A bell with a panel of notices")
+    s.live.ring = false
+    let _ = s.heading("Bakery desk", 10.0, 9.0)
+    s.sheet("Orders today", 8.0, 32.0, 134.0, 118.0)
+    for (i, who, what) in [(0u64, "Cafe at the bridge", "40"), (1u64, "School kitchen", "25"), (2u64, "Market stall", "60"), (3u64, "Corner shop", "18")] {
+        let y = 55.0 + i.to_f32() * 22.0
+        let _ = s.label(who, 16.0, y)
+        let _ = s.muted("${what} loaves", 16.0, y + 10.0)
+    }
+    s.echo = s.muted("Open the bell", 12.0, 160.0)
+    let theme = s.theme
+    // sample: notification-center
+    let bell = ovel.notices.notification_center(mut s.h.tree, NONE, 0u16, theme, 292.0, 5.0, 162.0, 146.0)
+    for (title, body, when, day, icon, tint, action, other, unread) in [
+        ("Invoice paid", "Number 204 came in.", "18:40", "Yesterday", ovel.icons.CHECK, NOTICE_GREEN, "", "", false),
+        ("Weekly report", "It is ready to read.", "17:05", "Yesterday", ovel.icons.FILE, 0u32, "", "", false),
+        ("Ida invites you", "To plan the spring fair.", "8:05", "Today", ovel.icons.USER, NOTICE_PINK, "Accept", "Decline", true),
+        ("Flour is running low", "Two sacks are left.", "9:40", "Today", ovel.icons.WARNING, NOTICE_AMBER, "", "", true),
+    ] { let _ = bell.add(mut s.h.tree, ovel.notices.Item { notice: ovel.notices.Notice { title: title.clone(), body: body.clone(), when: when.clone(), icon, tint }, day: day.clone(), action: action.clone(), other: other.clone(), unread }) }
+    // bell.take_told() says what the user did.
+    // end
+    bell.set_open(mut s.h.tree, true)
+    bell.finish(mut s.h.tree)
+    s.title(bell.bell_node(), "bell")
+    s.live.notices.centers.push(bell)
+    s
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.notices_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    for i in 0..s.live.notices.streams.len() {
+        match e {
+            .Hover { from: _, to } => s.live.notices.streams[i].on_hover(mut s.h.tree, to),
+            .Leave => s.live.notices.streams[i].on_hover(mut s.h.tree, NONE),
+            .Click(n) => {
+                if n == s.live.notices.more {
+                    let next = happening(s.live.notices.sent)
+                    let _ = s.live.notices.streams[i].push(next)
+                    s.live.notices.sent = s.live.notices.sent + 1u64
+                    took = true
+                } else {
+                    took = s.live.notices.streams[i].on_click(mut s.h.tree, n)
+                }
+            },
+            .Key(key, _) => {
+                if s.h.input.focused == s.live.notices.more && s.live.notices.more != NONE && (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) {
+                    let next = happening(s.live.notices.sent)
+                    let _ = s.live.notices.streams[i].push(next)
+                    s.live.notices.sent = s.live.notices.sent + 1u64
+                    took = true
+                } else {
+                    took = s.live.notices.streams[i].on_key(mut s.h.tree, mut s.h.input, key)
+                }
+            },
+            _ => {},
+        }
+        if s.live.notices.streams[i].take_opened() is .Some(_) { s.say("Opened the card") }
+    }
+    for i in 0..s.live.notices.centers.len() {
+        match e {
+            .Press { hit, x: _, y: _, mods: _ } => { took = s.live.notices.centers[i].on_press(s.h.tree, mut s.h.input, hit) },
+            .Hover { from: _, to } => s.live.notices.centers[i].on_hover(mut s.h.tree, to),
+            .Leave => s.live.notices.centers[i].on_hover(mut s.h.tree, NONE),
+            .Drag(d) => { took = s.live.notices.centers[i].on_drag(mut s.h.tree, d) },
+            .Drop(d) => { took = s.live.notices.centers[i].on_drop(mut s.h.tree, d) },
+            .Cancel => s.live.notices.centers[i].cancel(mut s.h.tree),
+            .Click(n) => { took = s.live.notices.centers[i].on_click(mut s.h.tree, n) },
+            .Key(key, mods) => { took = s.live.notices.centers[i].on_key(mut s.h.tree, mut s.h.input, key, mods) },
+            .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.notices.centers[i].on_wheel(mut s.h.tree, w) } },
+            _ => {},
+        }
+        s.notices_told(i)
+    }
+    took
+}
+
+/// Say what the user did in the panel.
+fn Scene.notices_told(mut s: Scene, i: u64) {
+    while s.live.notices.centers[i].take_told() is .Some(told) {
+        match told {
+            .Opened(_) => s.say("Opened a notice"),
+            .Acted { id: _, button } => s.say(if button == 0u64 { "You said yes" } else { "You said no" }),
+            .Dismissed(_) => s.say("Removed one"),
+            .Restored(_) => s.say("Brought it back"),
+            .AllRead => s.say("All is read"),
+            .Shut => s.say("Open the bell"),
+        }
+    }
+}
+
+/// The focus is on node `f` now. The parts mark the focus of the keys, and not$
+/// for the one that a click leaves behind.
+fn Scene.notices_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.notices.streams.len() { s.live.notices.streams[i].on_focus(mut s.h.tree, if s.live.by_pointer { NONE } else { f }) }
+    for i in 0..s.live.notices.centers.len() { s.live.notices.centers[i].on_focus(mut s.h.tree, if s.live.by_pointer { NONE } else { f }) }
+    s.moving = true
+}
+
+/// What a copy takes now.
+fn Scene.notices_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.notices_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.notices.streams.len() { if s.live.notices.streams[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.notices.centers.len() { if s.live.notices.centers[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

@@ -1,0 +1,124 @@
+/// Live scenes: kanban, gantt. live.blood has the bridge from the page.
+namespace ovel_app
+
+const BLUE: u32 = 0x4C8DFFFFu32
+const AMBER: u32 = 0xE0A13CFFu32
+const GREEN: u32 = 0x56BE95FFu32
+const PINK: u32 = 0xE8829FFFu32
+
+pub struct BoardScenes {
+    pub boards: Vec<ovel.board.Board>
+    pub plans: Vec<ovel.board.Gantt>
+}
+
+pub fn no_board() -> BoardScenes { BoardScenes { boards: [], plans: [] } }
+
+pub fn board_demos() -> Vec<Demo> {
+    [
+        demo("kanban", "Kanban board", "Data", "Columns of cards to carry from one to the other. The cards glide apart where one will land, and the keys carry them too."),
+        demo("gantt", "Gantt chart", "Data", "Tasks as bars over days, with links between them. Drag a bar to other days, or its end to more of them."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn board_script(slug: str) -> str {
+    match slug {
+        "kanban" => "at 56 66|down|at 110 70|at 160 62|wait 0.5|up|wait 0.7|at 162 60|down|at 220 56|at 264 50|wait 0.4|up|wait 0.9|away",
+        "gantt" => "at 250 108|down|at 284 108|wait 0.5|up|wait 0.5|at 232 75|down|at 210 75|wait 0.4|up|wait 0.9|away",
+        _ => "",
+    }
+}
+
+pub fn board_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "kanban" => .Some(d_kanban(look)),
+        "gantt" => .Some(d_gantt(look)),
+        _ => .None,
+    }
+}
+
+fn d_kanban(look: ovel.visual.Theme) -> Scene {
+    let s = blank("kanban", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_BOARD, "A board with three columns of cards")
+    let theme = s.theme
+    // sample: kanban
+    let b = ovel.board.board(mut s.h.tree, NONE, 0u16, theme, ["To do", "Doing", "Done"], 8.0, 8.0, 304.0, 164.0)
+    let _ = b.add(mut s.h.tree, 0u64, 9u64, ovel.board.Note { title: "Write the welcome letter", tag: "Text", color: BLUE, face: "AK", face_color: AMBER })
+    // On a press: b.on_press(tree, input, node), then on_drag and on_drop.
+    // b.take_move() says which card went where.
+    // end
+    for (column, title, tag, color, face, face_color) in [
+        (0u64, "Ask for three offers", "Event", GREEN, "LT", PINK), (0u64, "Order paper", "", 0u32, "", 0u32), (0u64, "Choose a room", "Event", GREEN, "", 0u32),
+        (1u64, "Draw the map of the site", "Design", PINK, "LT", PINK), (1u64, "Test the new form", "Research", BLUE, "AK", AMBER),
+        (2u64, "Pick two fonts", "Design", PINK, "MO", GREEN),
+    ] { let _ = b.add(mut s.h.tree, column, 9u64, ovel.board.Note { title: title.clone(), tag: tag.clone(), color, face: face.clone(), face_color }) }
+    b.finish(mut s.h.tree)
+    s.live.board.boards.push(b)
+    s
+}
+
+fn d_gantt(look: ovel.visual.Theme) -> Scene {
+    let s = blank("gantt", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_BOARD, "A plan of seven tasks over the days of a month")
+    let theme = s.theme
+    // sample: gantt
+    let names = ["Plan", "Research", "Sketches", "Build the pages", "Write the words", "Test", "Open"]
+    let tasks = [
+        ovel.board.Task { from: 2i32, to: 5i32, done: 1.0 },
+        ovel.board.Task { from: 6i32, to: 12i32, done: 0.7 },
+        ovel.board.Task { from: 9i32, to: 13i32, done: 0.5, color: AMBER },
+        ovel.board.Task { from: 14i32, to: 17i32, done: 0.25 },
+        ovel.board.Task { from: 12i32, to: 17i32, done: 0.25, color: GREEN },
+        ovel.board.Task { from: 18i32, to: 19i32 },
+        ovel.board.Task { from: 20i32, to: 20i32, color: PINK },
+    ]
+    let links = [(0u64, 1u64), (1u64, 3u64), (2u64, 3u64), (3u64, 5u64), (5u64, 6u64)]
+    // From 22 February 2027 on, 400 days, and today is the thirteenth of them.
+    let plan = ovel.board.gantt(mut s.h.tree, NONE, 0u16, theme, (2027u32, 2u32, 22u32), 400u64, 12i32, names, tasks, links, 8.0, 8.0, 304.0, 164.0, 72.0, 21.0)
+    // end
+    s.live.board.plans.push(plan)
+    s
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.board_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    for i in 0..s.live.board.boards.len() {
+        match e {
+            .Press { hit, x: _, y: _, mods: _ } => { took = s.live.board.boards[i].on_press(mut s.h.tree, mut s.h.input, hit) },
+            .Drag(d) => { took = s.live.board.boards[i].on_drag(mut s.h.tree, d) },
+            .Drop(d) => { took = s.live.board.boards[i].on_drop(mut s.h.tree, mut s.h.input, d) },
+            .Cancel => s.live.board.boards[i].cancel(mut s.h.tree),
+            .Key(key, _) => { took = s.live.board.boards[i].on_key(mut s.h.tree, mut s.h.input, key) },
+            .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.board.boards[i].on_wheel(mut s.h.tree, w) } },
+            _ => {},
+        }
+    }
+    for i in 0..s.live.board.plans.len() {
+        match e {
+            .Press { hit, x: _, y: _, mods: _ } => { took = s.live.board.plans[i].on_press(mut s.h.tree, mut s.h.input, hit) },
+            .Hover { from: _, to } => s.live.board.plans[i].on_hover(mut s.h.tree, to),
+            .Drag(d) => { took = s.live.board.plans[i].on_drag(mut s.h.tree, d) },
+            .Drop(d) => { took = s.live.board.plans[i].on_drop(mut s.h.tree, d) },
+            .Cancel => s.live.board.plans[i].cancel(mut s.h.tree),
+            .Key(key, mods) => { took = s.live.board.plans[i].on_key(mut s.h.tree, mut s.h.input, key, mods) },
+            .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.board.plans[i].on_wheel(mut s.h.tree, w) } },
+            _ => {},
+        }
+    }
+    took
+}
+
+/// The focus is on node `_f` now.
+fn Scene.board_focus(mut s: Scene, _f: u32) { s.moving = true }
+
+/// What a copy takes now.
+fn Scene.board_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.board_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.board.boards.len() { if s.live.board.boards[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.board.plans.len() { if s.live.board.plans[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

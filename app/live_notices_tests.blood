@@ -1,0 +1,56 @@
+/// The scenes of live_notices.blood, told of the pointer and the keys as the
+/// page tells them.
+namespace ovel_app
+
+/// A place in units as the page gives it, in ten-thousandths of the canvas.
+fn notices_at(x: f32, y: f32) -> str { "${(x / 320.0 * 10000.0).round().to_u32()} ${(y / 180.0 * 10000.0).round().to_u32()}" }
+
+fn notices_wait(mut s: Scene) { for _ in 0..80u64 { let _ = s.tick(0.02) } }
+
+fn notices_tap(mut s: Scene, x: f32, y: f32) {
+    assert s.told("down ${notices_at(x, y)} 0 0")
+    assert s.told("up ${notices_at(x, y)}")
+    notices_wait(mut s)
+}
+
+/// Tab goes through the scene and leaves it.
+fn notices_leaves(mut s: Scene, most: u64) -> bool {
+    s.live_enter(false)
+    for _ in 0..most { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "notification-stream: the button brings a card, which waits under the pointer and is closed" {
+    let s = make("notification-stream")
+    assert s.live.notices.streams[0u64].count() == 3u64
+    notices_tap(mut s, 40.0, 69.0)
+    assert s.live.notices.streams[0u64].count() == 4u64 && s.live.notices.streams[0u64].id_at(0u64) == 3u64
+    let _ = s.told("at ${notices_at(226.0, 62.0)}")
+    assert s.live.notices.streams[0u64].is_paused()
+    notices_tap(mut s, 296.0, 58.0)
+    assert s.live.notices.streams[0u64].count() == 3u64
+    notices_tap(mut s, 200.0, 27.0)
+    assert s.h.tree.text_str(s.echo) == "Opened the card"
+    // A click leaves no hold behind once the pointer has gone.
+    let _ = s.told("at ${notices_at(60.0, 120.0)}")
+    assert !s.live.notices.streams[0u64].is_paused()
+    assert notices_leaves(mut s, 12u64)
+}
+
+test "notification-center: answer, pull a row aside, undo, and Escape goes to the bell" {
+    let s = make("notification-center")
+    assert s.live.notices.centers[0u64].is_open() && s.live.notices.centers[0u64].unread() == 2u64
+    notices_tap(mut s, 197.0, 128.0)
+    assert s.h.tree.text_str(s.echo) == "You said yes" && s.live.notices.centers[0u64].unread() == 1u64
+    assert s.told("down ${notices_at(196.0, 78.0)} 0 0")
+    let _ = s.told("at ${notices_at(240.0, 78.0)}")
+    let _ = s.told("at ${notices_at(285.0, 78.0)}")
+    assert s.told("up ${notices_at(285.0, 78.0)}")
+    notices_wait(mut s)
+    assert s.live.notices.centers[0u64].count() == 3u64 && s.h.tree.text_str(s.echo) == "Removed one"
+    assert s.told("press 2 z") && s.live.notices.centers[0u64].count() == 4u64
+    assert s.told("press 0 Escape") && !s.live.notices.centers[0u64].is_open()
+    assert s.h.input.focused == s.live.notices.centers[0u64].bell_node()
+    assert s.told("press 0 Enter") && s.live.notices.centers[0u64].is_open()
+    assert notices_leaves(mut s, 16u64)
+}

@@ -1,0 +1,639 @@
+/// Live scenes: week-schedule, heatmap, event-feed. live.blood has the bridge from the page.
+namespace ovel_app
+
+const WEEK_DAYS: [str; 5] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+const DAY_NAMES: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const NO_ITEM: u64 = ovel.agenda.NONE
+/// Bytes a name typed into an event may have.
+const LONG_TITLE: u64 = 60u64
+
+pub struct AgendaScenes {
+    pub weeks: Vec<ovel.agenda.WeekSchedule>
+    /// The event that gets its name now, or NO_ITEM.
+    naming: u64
+    /// A map for each year, the buttons that choose one, and the figures
+    /// under them: the words of the total, the longest run and the chosen day.
+    pub maps: Vec<ovel.agenda.Heatmap>
+    years: Vec<ovel.pickers.Segmented>
+    shown: u64
+    figures: Vec<u32>
+    pub feeds: Vec<FeedView>
+    touch: Vec<ovel.motion.Touch>
+}
+
+/// A feed in a view that scrolls, and the buttons over it.
+pub struct FeedView {
+    pub feed: ovel.agenda.EventFeed
+    view: u32
+    layer: u16
+    thumb: u32
+    scroll: ovel.motion.Glide
+    scrolled: f32
+    held: bool
+    buttons: Vec<u32>
+    /// How often each was pressed, and all of them.
+    done: Vec<u32>
+    times: u32
+}
+
+pub fn no_agenda() -> AgendaScenes { AgendaScenes { weeks: [], naming: NO_ITEM, maps: [], years: [], shown: 0u64, figures: [], feeds: [], touch: [] } }
+
+pub fn agenda_demos() -> Vec<Demo> {
+    [
+        demo("week-schedule", "Week schedule", "Data", "The days of a week with their hours. Carry an event to another day, stretch it at its lower edge, or drag over free hours for a new one."),
+        demo("heatmap", "Heatmap", "Data", "A year at a glance: a square for each day, the fuller the more there was. Point at one and it tells its date."),
+        demo("event-feed", "Event feed", "Data", "What happened, the newest first. A new entry glides in at the top, and one with more to say opens."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn agenda_script(slug: str) -> str {
+    match slug {
+        "week-schedule" => "at 50 85|down|at 130 89|at 222 98|wait 0.3|up|wait 0.4|at 222 118.5|down|at 223 139.5|wait 0.3|up|wait 0.6|at 260 67|wait 0.7|away",
+        "heatmap" => "at 92 84|at 224 84|wait 0.7|click 2025|wait 0.5|tap 196 81|wait 0.7|away",
+        "event-feed" => "click Publish|wait 0.5|tap 214 87|wait 0.9|click Back up|wait 0.4|away",
+        _ => "",
+    }
+}
+
+pub fn agenda_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "week-schedule" => .Some(d_week_schedule(look)),
+        "heatmap" => .Some(d_heatmap(look)),
+        "event-feed" => .Some(d_event_feed(look)),
+        _ => .None,
+    }
+}
+
+// ── A week ───────────────────────────────────────────────────────────────────
+
+/// Colors for events that are seen on a light ground and on a dark one.
+fn event_hues(theme: ovel.visual.Theme) -> [u32; 4] {
+    if theme.is_dark() { [0x5C9DFFFFu32, 0x5FCB58FFu32, 0xFF9F2EFFu32, 0xD97BE8FFu32] } else { [0x2467F0FFu32, 0x2F9E44FFu32, 0xD96400FFu32, 0xA63FC2FFu32] }
+}
+
+fn d_week_schedule(look: ovel.visual.Theme) -> Scene {
+    let s = blank("week-schedule", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_AGENDA, "A week of a weaving room, with its events")
+    s.live.types = true
+    let theme = s.theme
+    let hues = event_hues(theme)
+    let (blue, green, orange, pink) = (hues[0], hues[1], hues[2], hues[3])
+    // sample: week-schedule
+    let events = [
+        ovel.agenda.Event { title: "Stand-up", day: 0u64, from: 510u32, to: 540u32 },
+        ovel.agenda.Event { title: "Plan the autumn cloth", day: 0u64, from: 570u32, to: 660u32, color: blue },
+        ovel.agenda.Event { title: "Dye test", day: 2u64, from: 525u32, to: 645u32, color: green },
+    ]
+    // The hours from 8 on are seen first.
+    let week = ovel.agenda.week_schedule(mut s.h.tree, NONE, 0u16, theme, ["Mon 11", "Tue 12", "Wed 13", "Thu 14", "Fri 15"], events, 8u32, 8.0, 8.0, 304.0, 146.0)
+    week.set_now(mut s.h.tree, 1u64, 657.0)
+    // week.take_change() says what the user did: Add, Move, Open or Remove.
+    // end
+    for (title, day, from, to, color) in [
+        ("Review", 1u64, 540u32, 615u32, orange), ("Call the mill", 1u64, 675u32, 735u32, pink), ("Lunch with Ida", 2u64, 705u32, 780u32, orange),
+        ("Stand-up", 3u64, 510u32, 540u32, 0u32), ("Notes", 4u64, 540u32, 660u32, blue), ("Demo", 4u64, 540u32, 600u32, pink), ("Tests", 4u64, 585u32, 645u32, green), ("Sweep the loft", 4u64, 690u32, 765u32, 0u32),
+        ("Order yarn", 0u64, 705u32, 750u32, orange), ("Weigh the wool", 1u64, 840u32, 930u32, green), ("Write to Bergen", 3u64, 870u32, 945u32, pink),
+    ] { let _ = week.add(mut s.h.tree, ovel.agenda.Event { title: title.clone(), day, from, to, color }) }
+    week.choose(mut s.h.tree, 1u64)
+    for _ in 0..40u64 { let _ = week.tick(mut s.h.tree, 0.05) }
+    s.live.agenda.weeks.push(week)
+    s.echo = s.muted("Drag an event, its lower edge, or over free hours.", 10.0, 161.0)
+    s.name_events()
+    s
+}
+
+fn day_clock(m: u32) -> str {
+    let r = m % 60u32
+    if r < 10u32 { "${m / 60u32}:0${r}" } else { "${m / 60u32}:${r}" }
+}
+
+fn span_words(day: u64, from: u32, to: u32) -> str { "${WEEK_DAYS[day]}, ${day_clock(from)} – ${day_clock(to)}" }
+
+/// An event in words: its name, its day and its times.
+fn Scene.event_words(s: Scene, id: u64) -> str {
+    let e = s.live.agenda.weeks[0u64].slots[id].event
+    let name = if e.title.is_empty() { "New event" } else { e.title.clone() }
+    "${name}: ${span_words(e.day, e.from, e.to)}"
+}
+
+/// The names of the events and of the free place, as they are now.
+fn Scene.name_events(mut s: Scene) {
+    for id in 0..s.live.agenda.weeks[0u64].slots.len() {
+        let n = s.live.agenda.weeks[0u64].node_of(id)
+        if n == NONE { continue }
+        let words = s.event_words(id)
+        s.title(n, words)
+    }
+    let (spot, at) = (s.live.agenda.weeks[0u64].spot, s.live.agenda.weeks[0u64].at)
+    s.title(spot, "Free hours, ${span_words(at.day, at.from, at.to)}. Enter makes an event")
+}
+
+/// Do what the week asks for, as the app around it.
+fn Scene.follow_week(mut s: Scene) {
+    while s.live.agenda.weeks[0u64].take_change() is .Some(c) {
+        match c {
+            .Add { day, from, to } => {
+                let id = s.live.agenda.weeks[0u64].add(mut s.h.tree, ovel.agenda.Event { title: "", day, from, to, color: s.theme.level() })
+                s.start_naming(id)
+            },
+            .Move { id, day: _, from: _, to: _ } | .Open { id } => {
+                let words = s.event_words(id)
+                s.say(words)
+            },
+            .Remove { id } => s.remove_event(id),
+        }
+    }
+    s.name_events()
+}
+
+fn Scene.start_naming(mut s: Scene, id: u64) {
+    s.live.agenda.naming = id
+    s.live.typing = true
+    let n = s.live.agenda.weeks[0u64].node_of(id)
+    s.h.input.focus(n)
+    s.say("Type a name, then press Enter.")
+}
+
+/// The new event has its name now.
+fn Scene.end_naming(mut s: Scene) {
+    let id = s.live.agenda.naming
+    if id == NO_ITEM { return }
+    s.live.agenda.naming = NO_ITEM
+    s.live.typing = false
+    if s.live.agenda.weeks[0u64].slots[id].event.title.is_empty() { s.rename(id, "New event") }
+    let words = s.event_words(id)
+    s.say(words)
+}
+
+fn Scene.rename(mut s: Scene, id: u64, title: str) {
+    let e = s.live.agenda.weeks[0u64].slots[id].event
+    let (day, from, to, color) = (e.day, e.from, e.to, e.color)
+    s.live.agenda.weeks[0u64].set(mut s.h.tree, id, ovel.agenda.Event { title: title.clone(), day, from, to, color })
+    s.name_events()
+}
+
+fn Scene.remove_event(mut s: Scene, id: u64) {
+    let words = s.event_words(id)
+    let had = s.h.input.focused == s.live.agenda.weeks[0u64].node_of(id)
+    s.live.agenda.weeks[0u64].remove(mut s.h.tree, id)
+    let next = s.live.agenda.weeks[0u64].chosen
+    if had { s.h.input.focus(if next == NO_ITEM { s.live.agenda.weeks[0u64].spot } else { s.live.agenda.weeks[0u64].node_of(next) }) }
+    s.say("Removed ${words}")
+}
+
+/// A key while an event gets its name. Letters come as text.
+fn Scene.naming_key(mut s: Scene, key: u32) -> bool {
+    let id = s.live.agenda.naming
+    if key == ovel.input.KEY_ENTER || key == ovel.input.KEY_TAB {
+        s.end_naming()
+        return key == ovel.input.KEY_ENTER
+    }
+    if key == ovel.input.KEY_ESCAPE {
+        s.live.agenda.naming = NO_ITEM
+        s.live.typing = false
+        s.remove_event(id)
+        s.say("No new event")
+        s.name_events()
+        return true
+    }
+    if key != ovel.input.KEY_BACKSPACE { return false }
+    let title = s.live.agenda.weeks[0u64].slots[id].event.title.clone()
+    let b: [u8] = title
+    let end = b.len()
+    while end > 0u64 {
+        end = end - 1u64
+        if ovel.text.starts_char(b[end]) { break }
+    }
+    s.rename(id, title[0u64..end])
+    true
+}
+
+fn Scene.week_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    match e {
+        .Press { hit, x, y, mods: _ } => {
+            s.end_naming()
+            took = s.live.agenda.weeks[0u64].on_press(mut s.h.tree, hit, x, y)
+            if took { s.h.input.capture(hit, ovel.input.DRAG_START) }
+        },
+        .Hover { from: _, to } => s.live.agenda.weeks[0u64].on_hover(mut s.h.tree, to),
+        .Leave => s.live.agenda.weeks[0u64].on_hover(mut s.h.tree, NONE),
+        .Drag(d) => { took = s.live.agenda.weeks[0u64].drag_to(mut s.h.tree, d.x, d.y) },
+        .Drop(_) => { took = s.live.agenda.weeks[0u64].drop(mut s.h.tree) },
+        .Cancel => { took = s.live.agenda.weeks[0u64].cancel(mut s.h.tree) },
+        .Click(n) => {
+            took = s.live.agenda.weeks[0u64].on_click(mut s.h.tree, n)
+            // On free hours the keys go on from there, and a second click asks
+            // for an event.
+            if n == s.live.agenda.weeks[0u64].room {
+                let spot = s.live.agenda.weeks[0u64].spot
+                s.h.input.focus(spot)
+                if s.h.input.clicks == 2u32 { let _ = s.live.agenda.weeks[0u64].on_key(mut s.h.tree, mut s.h.input, ovel.input.KEY_ENTER, 0u8) }
+            }
+        },
+        .Key(key, mods) => {
+            if s.live.agenda.naming != NO_ITEM { return s.naming_key(key) }
+            took = s.live.agenda.weeks[0u64].on_key(mut s.h.tree, mut s.h.input, key, mods)
+        },
+        .Text(words) | .Paste(words) => {
+            let id = s.live.agenda.naming
+            if id == NO_ITEM { return false }
+            let title = "${s.live.agenda.weeks[0u64].slots[id].event.title}${words}"
+            if title.len() <= LONG_TITLE { s.rename(id, title) }
+            return true
+        },
+        .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.agenda.weeks[0u64].on_wheel(mut s.h.tree, w) } },
+        _ => {},
+    }
+    s.follow_week()
+    took
+}
+
+// ── A year ───────────────────────────────────────────────────────────────────
+
+/// Metres woven on each day of a year: more in one season, which is another
+/// one in 2025, and little at the end of a week.
+fn woven(year: u32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let first = ovel.pickers.weekday(year, 1u32, 1u32).to_u64()
+    let seed = year.to_u64() * 7919u64
+    for i in 0..365u64 {
+        seed = (seed * 1103515245u64 + 12345u64) % 2147483648u64
+        let luck = (seed / 65536u64 % 100u64).to_f32() / 100.0
+        let busy = 0.55 + 0.45 * std.f32.cos((i.to_f32() + (if year == 2025u32 { 120.0 } else { 0.0 })) / 365.0 * 6.2832)
+        let free = (first + i) % 7u64 > 4u64
+        let m = luck * busy * (if free { 4.0 } else { 18.0 }) - 1.0
+        out.push(if m > 0.0 { m.ceil() } else { 0.0 })
+    }
+    // The last day is the one that is chosen at first.
+    out[364u64] = 7.0
+    out
+}
+
+fn d_heatmap(look: ovel.visual.Theme) -> Scene {
+    let s = blank("heatmap", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_AGENDA, "The metres woven on each day of a year")
+    let theme = s.theme
+    s.sheet("", 8.0, 8.0, 304.0, 164.0)
+    let _ = s.big("A year at the loom", 20.0, 17.0)
+    let _ = s.muted("Metres woven, day by day", 20.0, 33.0)
+    let years = ovel.pickers.segmented(mut s.h.tree, NONE, 0u16, theme, ["2025", "2026"], 236.0, 18.0, 1u64)
+    let wide = s.h.tree.w[years.track.to_u64()]
+    years.animate()
+    let shift = 300.0 - wide - s.h.tree.x[years.track.to_u64()]
+    for n in [years.track, years.pill, years.segs[0u64], years.segs[1u64]] {
+        let k = n.to_u64()
+        let (x, y) = (s.h.tree.x[k] + shift, s.h.tree.y[k])
+        s.h.tree.move_to(n, x, y)
+    }
+    let values = woven(2026u32)
+    // sample: heatmap
+    // A value for each day from 1 January 2026 on, in a box 280 units wide.
+    let year = ovel.agenda.heatmap(mut s.h.tree, NONE, 0u16, theme, values, "metres", 2026u32, 1u32, 1u32, 20.0, 54.0, 280.0)
+    // Where the pointer is: year.on_move(tree, x, y). Other values for the
+    // same days: year.set_values(tree, values), and they change week by week.
+    // end
+    let before = ovel.agenda.heatmap(mut s.h.tree, NONE, 0u16, theme, woven(2025u32), "metres", 2025u32, 1u32, 1u32, 20.0, 54.0, 280.0)
+    s.h.tree.set_visible(before.node, false)
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 20.0, 124.0, 280.0, 0.5, theme.border, theme.text)
+    for (x, words) in [(20.0f32, "in the whole year"), (116.0f32, "the longest run"), (206.0f32, "")] {
+        let n = s.big("0", x, 133.0)
+        s.live.agenda.figures.push(n)
+        let m = s.muted(words, x, 149.0)
+        s.live.agenda.figures.push(m)
+    }
+    let touch = ovel.motion.touch(theme)
+    years.add_touch(s.h.tree, mut touch)
+    s.live.agenda.touch.push(touch)
+    s.live.agenda.maps.push(before)
+    s.live.agenda.maps.push(year)
+    s.live.agenda.years.push(years)
+    s.live.agenda.shown = 1u64
+    s.tell_year()
+    s
+}
+
+/// The year's sum and its longest row of days with any, and the chosen day.
+fn Scene.tell_year(mut s: Scene) {
+    let i = s.live.agenda.shown
+    let (sum, run, best) = (0.0f32, 0u64, 0u64)
+    for v in s.live.agenda.maps[i].values {
+        sum = sum + v
+        run = if v > 0.0 { run + 1u64 } else { 0u64 }
+        best = std.num.max(best, run)
+    }
+    let all = sum.to_u32()
+    let rest = all % 1000u32
+    let zeros = if rest < 10u32 { "00" } else if rest < 100u32 { "0" } else { "" }
+    let at = s.live.agenda.maps[i].chosen
+    let spot = s.live.agenda.maps[i].spot
+    let metres = s.live.agenda.maps[i].values[at].to_u32()
+    let day = s.day_words()
+    let ids = s.live.agenda.figures.clone()
+    s.write(ids[0u64], "${all / 1000u32},${zeros}${rest} m")
+    s.write(ids[2u64], "${best} days")
+    s.write(ids[4u64], if metres == 0u32 { "None" } else { "${metres} m" })
+    s.write(ids[5u64], day)
+    s.title(spot, "${day}: ${metres} metres")
+}
+
+/// The chosen day, as "Thursday, 1 January".
+fn Scene.day_words(s: Scene) -> str {
+    let i = s.live.agenda.shown
+    let (y, m, d) = s.live.agenda.maps[i].date(s.live.agenda.maps[i].chosen)
+    "${DAY_NAMES[ovel.pickers.weekday(y, m, d).to_u64()]}, ${d} ${ovel.pickers.month_name(m)}"
+}
+
+/// Show the year that is chosen; its squares come in week by week.
+fn Scene.show_year(mut s: Scene) {
+    let i = s.live.agenda.years[0u64].selected
+    let was = s.live.agenda.shown
+    if i == was { return }
+    let _ = s.live.agenda.maps[was].on_move(mut s.h.tree, -1.0, -1.0)
+    s.h.tree.set_visible(s.live.agenda.maps[was].node, false)
+    s.h.tree.set_visible(s.live.agenda.maps[i].node, true)
+    s.live.agenda.maps[i].replay(mut s.h.tree)
+    s.live.agenda.shown = i
+    s.tell_year()
+}
+
+fn Scene.year_ev(mut s: Scene, e: LiveEv) -> bool {
+    let i = s.live.agenda.shown
+    let took = false
+    match e {
+        .Press { hit, x, y, mods: _ } => {
+            s.live.agenda.touch[0u64].on_press(s.h.tree, hit)
+            // A finger points only when it presses.
+            let _ = s.live.agenda.maps[i].on_move(mut s.h.tree, x, y)
+        },
+        .Up | .Cancel => s.live.agenda.touch[0u64].on_release(),
+        .Hover { from: _, to } => s.live.agenda.touch[0u64].on_hover(s.h.tree, to),
+        .Move { x, y } => { took = s.live.agenda.maps[i].on_move(mut s.h.tree, x, y) },
+        .Leave => {
+            s.live.agenda.touch[0u64].on_hover(s.h.tree, NONE)
+            let _ = s.live.agenda.maps[i].on_move(mut s.h.tree, -1.0, -1.0)
+        },
+        .Click(n) => {
+            took = s.live.agenda.years[0u64].on_click(mut s.h.tree, n)
+            if took { s.show_year() } else if s.live.agenda.maps[i].on_click(mut s.h.tree, n) {
+                took = true
+                let spot = s.live.agenda.maps[i].spot
+                s.h.input.focus(spot)
+                s.tell_year()
+            }
+        },
+        .Key(key, mods) => {
+            if mods != 0u8 { return false }
+            took = s.live.agenda.years[0u64].on_key(mut s.h.tree, mut s.h.input, key)
+            if !took && (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) {
+                let f = s.h.input.focused
+                took = s.live.agenda.years[0u64].on_click(mut s.h.tree, f)
+            }
+            if took { s.show_year() } else if s.live.agenda.maps[i].on_key(mut s.h.tree, s.h.input.focused, key) {
+                took = true
+                s.tell_year()
+            }
+        },
+        _ => {},
+    }
+    took
+}
+
+// ── What happened ────────────────────────────────────────────────────────────
+
+const FEED_X: f32 = 20.0
+const FEED_TOP: f32 = 36.0
+const FEED_H: f32 = 135.0
+
+fn d_event_feed(look: ovel.visual.Theme) -> Scene {
+    let s = blank("event-feed", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_AGENDA, "What happened in a workspace")
+    let theme = s.theme
+    s.sheet("", 8.0, 8.0, 304.0, 164.0)
+    let _ = s.big("Activity", FEED_X, 15.0)
+    let buttons = [s.quiet("Invite", 0.0, 14.0), s.quiet("Back up", 0.0, 14.0), s.button("Publish", 0.0, 14.0)]
+    let right: f32 = 302.0
+    for k in 0..3u64 {
+        let n = buttons[2u64 - k]
+        right = right - s.h.tree.w[n.to_u64()]
+        s.h.tree.move_to(n, right, 14.0)
+        right = right - 4.0
+    }
+    let _ = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 8.0, FEED_TOP - 0.5, 304.0, 0.5, theme.border, theme.text)
+    let view = s.h.tree.add_node(NONE, ovel.core.KIND_SCROLL, 0u16, 9.0, FEED_TOP, 302.0, FEED_H, 0u32, theme.text)
+    let inner = s.h.tree.add_scroll_layer(view)
+    // sample: event-feed
+    let past = [
+        ovel.agenda.Entry { title: "Maple joined the workspace", note: "Invited by Fern", more: "Maple can read all projects, and write in Harbour and Lantern. Change this under Members.", time: "9:12", day: "Today", icon: ovel.icons.USER, color: theme.level() },
+        ovel.agenda.Entry { title: "Import finished", note: "212 rows of the spring catalogue", time: "8:40", day: "Today", color: theme.ok },
+        ovel.agenda.Entry { title: "Disk almost full", note: "12 GB left on Lantern", more: "Old backups take 84 GB of it. The next clean-up is on Sunday night.", time: "22:05", day: "Yesterday", icon: ovel.icons.WARNING, color: theme.warn },
+        ovel.agenda.Entry { title: "Password changed", time: "17:31", day: "Yesterday" },
+    ]
+    // The newest first. It keeps 12 and lets the oldest go.
+    let feed = ovel.agenda.event_feed(mut s.h.tree, view, inner, theme, past, 12u64, 20.0, 41.0, 278.0)
+    // Later: feed.add(tree, entry) puts a new one at the top.
+    // end
+    let thumb = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 306.0, FEED_TOP + 3.0, 2.0, 10.0, ovel.display.with_alpha(theme.text, 70u32), theme.text)
+    s.h.tree.set_radius(thumb, 100.0)
+    let touch = ovel.motion.touch(theme)
+    for n in buttons { touch.add(s.h.tree, n) }
+    s.live.agenda.touch.push(touch)
+    s.live.agenda.feeds.push(FeedView { feed, view, layer: inner, thumb, scroll: ovel.motion.glide(0.0, 0.24), scrolled: 0.0, held: false, buttons: [buttons[0u64], buttons[1u64], buttons[2u64]], done: [0u32, 0u32, 0u32], times: 0u32 })
+    s.live.agenda.feeds[0u64].place(mut s.h.tree)
+    s.name_entries()
+    s
+}
+
+/// How far the feed can scroll: its last entry has some room under it.
+fn FeedView.most(f: FeedView, t: ovel.core.Tree) -> f32 { std.f32.max(f.feed.height(t) + 12.0 - FEED_H, 0.0) }
+
+fn FeedView.kept(f: FeedView, t: ovel.core.Tree, y: f32) -> f32 { std.f32.min(std.f32.max(y, 0.0), f.most(t)) }
+
+/// Put the feed and the thumb where the scroll is.
+fn FeedView.place(mut f: FeedView, mut t: ovel.core.Tree) {
+    let most = f.most(t)
+    let y = f.kept(t, f.scroll.at)
+    if y != f.scrolled { t.scroll_layer(f.layer, 0.0, y - f.scrolled) }
+    f.scrolled = y
+    t.set_visible(f.thumb, most > 0.0)
+    if most == 0.0 { return }
+    let high = f.thumb_high(t)
+    let _ = t.set_rect(f.thumb, 306.0, FEED_TOP + 3.0 + (FEED_H - 8.0 - high) * y / most, 2.0, high)
+}
+
+fn FeedView.thumb_high(f: FeedView, t: ovel.core.Tree) -> f32 { std.f32.max((FEED_H - 8.0) * FEED_H / (FEED_H + f.most(t)), 10.0) }
+
+/// Scroll as far as it takes to see entry `i`, open or shut.
+fn FeedView.reveal(mut f: FeedView, t: ovel.core.Tree, i: u64) {
+    if i >= f.feed.rows.len() { return }
+    let top = f.feed.rows[i].y.goal - FEED_TOP
+    let high = f.feed.rows[i].high + (if f.feed.is_open(i) { f.feed.rows[i].extra } else { 0.0 })
+    let to = f.scroll.goal
+    if top + high + 6.0 > to + FEED_H { to = top + high + 6.0 - FEED_H }
+    if top - 14.0 < to { to = top - 14.0 }
+    f.scroll.go(f.kept(t, to))
+}
+
+/// Button `k` was pressed: what it does is told at the top of the feed.
+fn Scene.happen(mut s: Scene, k: u64) {
+    let theme = s.theme
+    let n = s.live.agenda.feeds[0u64].done[k]
+    s.live.agenda.feeds[0u64].done[k] = n + 1u32
+    let at = 581u32 + s.live.agenda.feeds[0u64].times * 2u32
+    s.live.agenda.feeds[0u64].times = s.live.agenda.feeds[0u64].times + 1u32
+    let who = ["Rowan", "Hazel", "Linden", "Aspen"][(n % 4u32).to_u64()]
+    let (title, note, more, icon, color) = if k == 2u64 {
+        ("Build ${214u32 + n} is live", "All 74 checks passed", "Three pages changed: Prices, Opening hours and the one for the press.", ovel.icons.CHECK, theme.ok)
+    } else if k == 1u64 {
+        ("Backup finished", "${4u32 + n} folders, 1.${2u32 + n % 7u32} GB", "", ovel.icons.FOLDER, 0u32)
+    } else {
+        ("${who} was invited", "The letter is on its way", "", ovel.icons.MAIL, theme.level())
+    }
+    s.live.agenda.feeds[0u64].feed.add(mut s.h.tree, ovel.agenda.Entry { title, note: note.clone(), more: more.clone(), time: day_clock(at % 1440u32), day: "Today", icon, color })
+    s.live.agenda.feeds[0u64].scroll.go(0.0)
+    s.name_entries()
+}
+
+/// Name each entry by its title, and by whether it can open.
+fn Scene.name_entries(mut s: Scene) {
+    for i in 0..s.live.agenda.feeds[0u64].feed.count() {
+        let row = s.live.agenda.feeds[0u64].feed.rows[i]
+        let (n, more, open) = (row.node, row.has_more, s.live.agenda.feeds[0u64].feed.is_open(i))
+        let title = "${s.h.tree.text_str(row.title)}, ${s.h.tree.text_str(row.time)}"
+        s.title(n, if !more { title } else if open { "${title}, open" } else { "${title}, shut" })
+    }
+}
+
+fn Scene.feed_button(s: Scene, n: u32) -> u64 {
+    for k in 0..s.live.agenda.feeds[0u64].buttons.len() { if s.live.agenda.feeds[0u64].buttons[k] == n { return k } }
+    NO_ITEM
+}
+
+fn Scene.feed_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    match e {
+        .Press { hit, x: _, y: _, mods: _ } => {
+            s.live.agenda.touch[0u64].on_press(s.h.tree, hit)
+            s.live.agenda.feeds[0u64].held = hit == s.live.agenda.feeds[0u64].thumb
+            if s.live.agenda.feeds[0u64].held { s.h.input.capture(hit, 0.0) }
+        },
+        .Drag(d) => {
+            if !s.live.agenda.feeds[0u64].held { return false }
+            let free = FEED_H - 8.0 - s.live.agenda.feeds[0u64].thumb_high(s.h.tree)
+            let most = s.live.agenda.feeds[0u64].most(s.h.tree)
+            let to = s.live.agenda.feeds[0u64].scrolled + d.dy * most / std.f32.max(free, 1.0)
+            let kept = s.live.agenda.feeds[0u64].kept(s.h.tree, to)
+            s.live.agenda.feeds[0u64].scroll.jump(kept)
+            s.live.agenda.feeds[0u64].place(mut s.h.tree)
+            took = true
+        },
+        .Up | .Cancel => {
+            s.live.agenda.touch[0u64].on_release()
+            s.live.agenda.feeds[0u64].held = false
+        },
+        .Hover { from: _, to } => {
+            s.live.agenda.touch[0u64].on_hover(s.h.tree, to)
+            s.live.agenda.feeds[0u64].feed.on_hover(mut s.h.tree, to)
+        },
+        .Leave => {
+            s.live.agenda.touch[0u64].on_hover(s.h.tree, NONE)
+            s.live.agenda.feeds[0u64].feed.on_hover(mut s.h.tree, NONE)
+        },
+        .Click(n) => {
+            let k = s.feed_button(n)
+            if k != NO_ITEM {
+                s.happen(k)
+                return true
+            }
+            took = s.live.agenda.feeds[0u64].feed.on_click(mut s.h.tree, n)
+            if took {
+                let i = s.live.agenda.feeds[0u64].feed.entry_at(s.h.tree, n)
+                s.live.agenda.feeds[0u64].reveal(s.h.tree, i)
+                s.name_entries()
+            }
+        },
+        .Key(key, mods) => {
+            if mods != 0u8 { return false }
+            let k = s.feed_button(s.h.input.focused)
+            if k != NO_ITEM && (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) {
+                s.happen(k)
+                return true
+            }
+            took = s.live.agenda.feeds[0u64].feed.on_key(mut s.h.tree, mut s.h.input, key)
+            if took {
+                let i = s.live.agenda.feeds[0u64].feed.chosen
+                s.live.agenda.feeds[0u64].reveal(s.h.tree, i)
+                s.name_entries()
+            }
+        },
+        .Wheel { x, y, dx, dy, mods: _ } => {
+            if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) {
+                if w.layer != s.live.agenda.feeds[0u64].layer { return false }
+                let was = s.live.agenda.feeds[0u64].scrolled
+                let to = s.live.agenda.feeds[0u64].kept(s.h.tree, was + w.dy)
+                s.live.agenda.feeds[0u64].scroll.jump(to)
+                s.live.agenda.feeds[0u64].place(mut s.h.tree)
+                took = to != was
+            }
+        },
+        _ => {},
+    }
+    took
+}
+
+// ── The bridge ───────────────────────────────────────────────────────────────
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.agenda_ev(mut s: Scene, e: LiveEv) -> bool {
+    if s.live.agenda.weeks.len() > 0u64 { return s.week_ev(e) }
+    if s.live.agenda.maps.len() > 0u64 { return s.year_ev(e) }
+    if s.live.agenda.feeds.len() > 0u64 { return s.feed_ev(e) }
+    false
+}
+
+/// The focus is on node `f` now.
+fn Scene.agenda_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.agenda.weeks.len() {
+        let id = s.live.agenda.naming
+        if id != NO_ITEM && f != s.live.agenda.weeks[i].node_of(id) { s.end_naming() }
+        s.live.agenda.weeks[i].on_focus(mut s.h.tree, f)
+    }
+    for i in 0..s.live.agenda.feeds.len() {
+        let at = s.live.agenda.feeds[i].feed.entry_at(s.h.tree, f)
+        if at != NO_ITEM && !s.h.input.down { s.live.agenda.feeds[i].reveal(s.h.tree, at) }
+    }
+    s.moving = true
+}
+
+/// What a copy takes now: the event, the day or the entry with the focus.
+fn Scene.agenda_copy(s: Scene) -> str {
+    let f = s.h.input.focused
+    for w in s.live.agenda.weeks {
+        let id = w.event_at(s.h.tree, f)
+        if id != NO_ITEM { return s.event_words(id) }
+    }
+    for i in 0..s.live.agenda.maps.len() { if f != NONE && f == s.live.agenda.maps[i].spot { return "${s.day_words()}: ${s.live.agenda.maps[i].values[s.live.agenda.maps[i].chosen].to_u32()} metres" } }
+    for v in s.live.agenda.feeds {
+        let i = v.feed.entry_at(s.h.tree, f)
+        if i != NO_ITEM { return "${s.h.tree.text_str(v.feed.rows[i].title)}. ${s.h.tree.text_str(v.feed.rows[i].note)}" }
+    }
+    ""
+}
+
+/// True while something still moves.
+fn Scene.agenda_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.agenda.weeks.len() { if s.live.agenda.weeks[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.agenda.maps.len() { if s.live.agenda.maps[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.agenda.years.len() { if s.live.agenda.years[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.agenda.touch.len() { if s.live.agenda.touch[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.agenda.feeds.len() {
+        if s.live.agenda.feeds[i].feed.tick(mut s.h.tree, dt) { moves = true }
+        if s.live.agenda.feeds[i].scroll.step(dt) { moves = true }
+        s.live.agenda.feeds[i].place(mut s.h.tree)
+    }
+    // The ring goes along with what has the focus.
+    if moves && !s.quiet && s.live.ring { for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, s.h.input.focused) } }
+    moves
+}

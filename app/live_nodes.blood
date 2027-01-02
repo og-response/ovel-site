@@ -1,0 +1,471 @@
+/// Live scenes: node-editor, tour. live.blood has the bridge from the page.
+namespace ovel_app
+
+/// What the app knows of a card in the editor.
+struct Chore {
+    name: str
+    /// How long it works, in seconds, and how many rows it counts on the way; 0 for none.
+    long: f32
+    rows: u64
+    done: str
+    /// How long it worked in this run: negative before it began, and as long as `long` at the end.
+    at: f32
+}
+
+pub struct NodesScenes {
+    plans: Vec<ovel.nodes.NodeEditor>
+    /// By the number of the card.
+    chores: Vec<Chore>
+    running: bool
+    added: u64
+    run: u32
+    add: u32
+    touch: Vec<ovel.motion.Touch>
+    tours: Vec<ovel.tour.Tour>
+    again: u32
+    checks: Vec<ovel.controls.Checkbox>
+    /// The room for one more job, and the words there until it comes.
+    spare: u32
+    side: Vec<ovel.sidebar.Sidebar>
+    rain: Vec<ovel.glance.PickBars>
+    fell: u32
+    left: u32
+    under: u32
+}
+
+pub fn no_nodes() -> NodesScenes {
+    NodesScenes { plans: [], chores: [], running: false, added: 0u64, run: NONE, add: NONE, touch: [], tours: [], again: NONE, checks: [], spare: NONE, side: [], rain: [], fell: NONE, left: NONE, under: NONE }
+}
+
+pub fn nodes_demos() -> Vec<Demo> {
+    [
+        demo("node-editor", "Node editor", "Data", "Steps as cards, with lines that hand the work on. Draw a line from one to the next: a wrong one is refused and says why, and a light runs along the lines while the work does."),
+        demo("tour", "Tour", "Overlay", "It shows someone new around an app. All of it dims but for one place, a card tells what that is for, and the light glides on to the next."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn nodes_script(slug: str) -> str {
+    match slug {
+        "node-editor" => "at 101 130|down|at 219 98.5|wait 0.5|up|wait 0.3|at 101 130|down|at 219 107|up|wait 0.2|click Run|wait 1.6",
+        "tour" => "click Next|wait 0.4|click Next|wait 0.3|click Next|wait 0.4|click Done|wait 0.3|to Show me again",
+        _ => "",
+    }
+}
+
+pub fn nodes_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "node-editor" => .Some(d_node_editor(look)),
+        "tour" => .Some(d_tour(look)),
+        _ => .None,
+    }
+}
+
+// ── The plan of cards ────────────────────────────────────────────────────────
+
+const ROWS: u64 = 0u64
+const WORDS: u64 = 1u64
+
+fn plug(name: str, kind: u64) -> ovel.nodes.Plug { ovel.nodes.Plug { name: name.clone(), kind } }
+
+fn chore(name: str, long: f32, rows: u64, done: str) -> Chore { Chore { name: name.clone(), long, rows, done: done.clone(), at: -1.0 } }
+
+fn d_node_editor(look: ovel.visual.Theme) -> Scene {
+    let s = blank("node-editor", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_NODES, "A plan of four steps as cards with lines between them")
+    let theme = s.theme
+    let _ = s.heading("Letters to late payers", 8.0, 8.0)
+    let add = s.quiet("${icon_text(ovel.icons.PLUS)} Step", 0.0, 5.0)
+    let run = s.button("Run", 0.0, 5.0)
+    let t = s.h.tree.w[run.to_u64()]
+    s.h.tree.move_to(run, 312.0 - t, 5.0)
+    s.h.tree.move_to(add, 308.0 - t - s.h.tree.w[add.to_u64()], 5.0)
+    // sample: node-editor
+    // Two kinds of thing go along the lines: rows and words.
+    let plan = ovel.nodes.node_editor(mut s.h.tree, NONE, 0u16, theme, [theme.warn, theme.ok], 8.0, 25.0, 304.0, 138.0)
+    let orders = plan.add(mut s.h.tree, ovel.icons.UPLOAD, 0u32, "Read orders", [], [plug("orders", ROWS)], 0.0, 0.0)
+    let late = plan.add(mut s.h.tree, ovel.icons.FILTER, 0u32, "Find the late", [plug("orders", ROWS)], [plug("late", ROWS), plug("on time", ROWS)], 113.0, 0.0)
+    let _ = plan.link(mut s.h.tree, orders, 0u64, late, 0u64)
+    plan.set_state(mut s.h.tree, orders, ovel.nodes.DONE, "1 204 orders")
+    // The hand draws the other lines: on_press, on_drag and on_drop take the
+    // pointer, and next_change() tells what was linked, cut or refused.
+    // end
+    let letter = plan.add(mut s.h.tree, ovel.icons.FILE, 0u32, "Letter", [], [plug("text", WORDS)], 0.0, 58.0)
+    let send = plan.add(mut s.h.tree, ovel.icons.MAIL, 0u32, "Write to them", [plug("people", ROWS), plug("text", WORDS)], [plug("sent", ROWS)], 226.0, 22.0)
+    let _ = plan.link(mut s.h.tree, late, 0u64, send, 0u64)
+    plan.set_state(mut s.h.tree, late, ovel.nodes.DONE, "37 late")
+    plan.set_state(mut s.h.tree, letter, ovel.nodes.DONE, "1 page")
+    plan.set_state(mut s.h.tree, send, ovel.nodes.WAITING, "Needs a text")
+    plan.fit(mut s.h.tree, false)
+    s.live.nodes.chores = [chore("Read orders", 0.3, 0u64, "1 204 orders"), chore("Find the late", 0.6, 0u64, "37 late"), chore("Letter", 0.2, 0u64, "1 page"), chore("Write to them", 1.3, 37u64, "37 sent")]
+    s.title(plan.view, "Plan")
+    s.title(add, "Add a step")
+    let touch = ovel.motion.touch(theme)
+    for id in [add, run] { touch.add(s.h.tree, id) }
+    for id in plan.bar_marks { s.h.tree.set_focusable(id, false) }
+    s.live.nodes.add = add
+    s.live.nodes.run = run
+    s.live.nodes.touch.push(touch)
+    s.live.nodes.plans.push(plan)
+    s.echo = s.muted("Write to them still needs a text", 8.0, 167.0)
+    s
+}
+
+/// A step more, in the middle of what is seen.
+fn Scene.add_step(mut s: Scene) {
+    let more = [chore("Wait a day", 0.6, 0u64, "Waited"), chore("Count them", 0.5, 0u64, "Counted"), chore("Keep a copy", 0.4, 0u64, "Kept")]
+    let c = more[s.live.nodes.added % 3u64].clone()
+    let icon = [ovel.icons.CLOCK, ovel.icons.FILTER, ovel.icons.COPY][s.live.nodes.added % 3u64]
+    let (x, y) = s.live.nodes.plans[0u64].on_plane(s.h.tree, 130.0, 92.0)
+    let id = s.live.nodes.plans[0u64].add(mut s.h.tree, icon, 0u32, c.name, [plug("in", ROWS)], [plug("out", ROWS)], x, y)
+    if id == NONE {
+        s.say("The plan is full")
+        return
+    }
+    s.live.nodes.added = s.live.nodes.added + 1u64
+    s.say("${c.name}: draw a line to it and one from it")
+    s.live.nodes.plans[0u64].choose_only(mut s.h.tree, id)
+    if id.to_u64() < s.live.nodes.chores.len() { s.live.nodes.chores[id.to_u64()] = c } else { s.live.nodes.chores.push(c) }
+}
+
+/// Every step works anew.
+fn Scene.run_plan(mut s: Scene) {
+    for i in 0..s.live.nodes.chores.len() {
+        s.live.nodes.chores[i].at = -1.0
+        s.live.nodes.plans[0u64].set_state(mut s.h.tree, i.to_u32(), ovel.nodes.WAITING, "")
+    }
+    s.live.nodes.running = true
+    s.say("The plan runs")
+}
+
+/// The name of the input of `card` that has no line, or none.
+fn Scene.lacks(s: Scene, card: u32) -> str {
+    let c = card.to_u64()
+    for k in 0..s.live.nodes.plans[0u64].cards[c].ins.len() {
+        if s.live.nodes.plans[0u64].source(card, k) is .None { return s.h.tree.text_str(s.live.nodes.plans[0u64].cards[c].ins[k].name) }
+    }
+    ""
+}
+
+/// A step begins once all that it takes is done, and then works for its time.
+fn Scene.run_on(mut s: Scene, dt: f32) {
+    if !s.live.nodes.running { return }
+    let busy = false
+    for i in 0..s.live.nodes.chores.len() {
+        let id = i.to_u32()
+        if !s.live.nodes.plans[0u64].has(id) { continue }
+        let c = s.live.nodes.chores[i].clone()
+        if c.at >= c.long { continue }
+        if c.at < 0.0 {
+            let ready = s.lacks(id).is_empty()
+            for k in 0..s.live.nodes.plans[0u64].cards[i].ins.len() {
+                if s.live.nodes.plans[0u64].source(id, k) is .Some(from) { ready = ready && s.live.nodes.plans[0u64].state(from.0) == ovel.nodes.DONE }
+            }
+            if !ready { continue }
+            s.live.nodes.chores[i].at = 0.0
+            s.live.nodes.plans[0u64].set_state(mut s.h.tree, id, ovel.nodes.RUNNING, "")
+            busy = true
+            continue
+        }
+        busy = true
+        let at = c.at + dt
+        if at >= c.long {
+            s.live.nodes.chores[i].at = c.long
+            s.live.nodes.plans[0u64].set_state(mut s.h.tree, id, ovel.nodes.DONE, c.done)
+            if c.rows > 0u64 { s.say("${c.rows} letters are on their way") }
+            continue
+        }
+        s.live.nodes.chores[i].at = at
+        if c.rows > 0u64 { s.live.nodes.plans[0u64].set_state(mut s.h.tree, id, ovel.nodes.RUNNING, "${(c.rows.to_f32() * at / c.long).to_u64()} of ${c.rows}") }
+    }
+    if busy { return }
+    // Nothing works and nothing can begin: what is left lacks something.
+    s.live.nodes.running = false
+    let stuck = ""
+    for i in 0..s.live.nodes.chores.len() {
+        let id = i.to_u32()
+        if !s.live.nodes.plans[0u64].has(id) || s.live.nodes.chores[i].at >= 0.0 { continue }
+        let need = s.lacks(id)
+        s.live.nodes.plans[0u64].set_state(mut s.h.tree, id, if need.is_empty() { ovel.nodes.WAITING } else { ovel.nodes.FAILED }, if need.is_empty() { "" } else { "No ${need}" })
+        if stuck.is_empty() && !need.is_empty() { stuck = "${s.live.nodes.chores[i].name} could not run: no line goes to ${need}" }
+    }
+    if !stuck.is_empty() { s.say(stuck) }
+}
+
+/// Say what the visitor did to the plan.
+fn Scene.tell_plan(mut s: Scene) {
+    while s.live.nodes.plans[0u64].next_change() is .Some(c) {
+        match c {
+            .Linked { from, output: _, to, input: _ } => {
+                let need = s.lacks(to)
+                let (a, b) = (s.live.nodes.chores[from.to_u64()].name.clone(), s.live.nodes.chores[to.to_u64()].name.clone())
+                if !s.live.nodes.running { s.live.nodes.plans[0u64].set_state(mut s.h.tree, to, ovel.nodes.WAITING, if need.is_empty() { "Ready" } else { "Needs ${need}" }) }
+                s.say("${a} is linked to ${b}")
+            },
+            .Unlinked { from: _, output: _, to, input: _ } => {
+                if !s.live.nodes.plans[0u64].has(to) { continue }
+                let need = s.lacks(to)
+                s.live.nodes.plans[0u64].set_state(mut s.h.tree, to, ovel.nodes.WAITING, if need.is_empty() { "Ready" } else { "Needs ${need}" })
+                s.say("${s.live.nodes.chores[to.to_u64()].name} lost a line")
+            },
+            .Refused { from: _, output: _, to, input, why } => {
+                let p = s.live.nodes.plans[0u64].cards[to.to_u64()].ins[input]
+                let name = s.h.tree.text_str(p.name)
+                s.say(if why == .Circle { "That line would close a circle" } else if p.kind == ROWS { "The input ${name} takes rows, not words" } else { "The input ${name} takes words, not rows" })
+            },
+            .Removed { card } => { s.say("${s.live.nodes.chores[card.to_u64()].name} is gone") },
+            _ => {},
+        }
+    }
+}
+
+fn Scene.plan_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    let (add, run, view) = (s.live.nodes.add, s.live.nodes.run, s.live.nodes.plans[0u64].view)
+    match e {
+        .Press { hit, x, y, mods } => {
+            s.live.nodes.touch[0u64].on_press(s.h.tree, hit)
+            if s.live.nodes.plans[0u64].on_press(mut s.h.tree, hit, x, y, mods) is .Some(hold) {
+                s.h.input.capture(hold.0, hold.1)
+                took = true
+            }
+        },
+        .Hover { from: _, to } => s.live.nodes.touch[0u64].on_hover(s.h.tree, to),
+        .Move { x, y } => s.live.nodes.plans[0u64].on_move(mut s.h.tree, ovel.input.hit_test(s.h.tree, x, y), x, y),
+        .Leave => {
+            s.live.nodes.touch[0u64].on_hover(s.h.tree, NONE)
+            s.live.nodes.plans[0u64].on_move(mut s.h.tree, NONE, 0.0, 0.0)
+        },
+        .Drag(d) => { took = s.live.nodes.plans[0u64].on_drag(mut s.h.tree, d) },
+        .Drop(d) => { took = s.live.nodes.plans[0u64].on_drop(mut s.h.tree, d) },
+        .Cancel => s.live.nodes.plans[0u64].cancel(mut s.h.tree),
+        .Up => s.live.nodes.touch[0u64].on_release(),
+        .Click(n) => {
+            took = true
+            if n == add { s.add_step() } else if n == run { s.run_plan() } else { took = s.live.nodes.plans[0u64].on_click(mut s.h.tree, n) }
+        },
+        .Key(key, mods) => {
+            let f = s.h.input.focused
+            // With Ctrl these zoom the page.
+            let zooms = (mods & ovel.input.MOD_CTRL) != 0u8 && (key == 43u32 || key == 45u32 || key == 48u32 || key == 61u32)
+            if (f == add || f == run) && (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) {
+                if f == add { s.add_step() } else { s.run_plan() }
+                took = true
+            } else if !zooms { took = s.live.nodes.plans[0u64].on_key(mut s.h.tree, f, key, mods) }
+        },
+        // The page scrolls past a plan that nobody works in.
+        .Wheel { x, y, dx, dy, mods } => { if s.h.input.focused == view { took = s.live.nodes.plans[0u64].on_wheel(mut s.h.tree, x, y, dx, dy, mods) } },
+        _ => {},
+    }
+    s.tell_plan()
+    took
+}
+
+// ── The tour ─────────────────────────────────────────────────────────────────
+
+const WEEK_LETTERS: [str; 7] = ["M", "T", "W", "T", "F", "S", "S"]
+const RAIN_MM: [f32; 7] = [2.0, 0.0, 5.0, 12.0, 7.0, 1.0, 3.0]
+
+fn d_tour(look: ovel.visual.Theme) -> Scene {
+    let s = blank("tour", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_NODES, "A garden app with a tour through its four places")
+    let theme = s.theme
+    let items = [
+        ovel.sidebar.Item { icon: ovel.icons.HOME, title: "Today" },
+        ovel.sidebar.Item { icon: ovel.icons.FOLDER, title: "Beds", badge: "3" },
+        ovel.sidebar.Item { icon: ovel.icons.STAR, title: "Seeds" },
+        ovel.sidebar.Item { icon: ovel.icons.CALENDAR, title: "Year" },
+    ]
+    let side = ovel.sidebar.sidebar(mut s.h.tree, NONE, 0u16, theme, items, 8.0, 8.0, 80.0, 164.0, 0u64)
+    for i in 0..items.len() { s.title(side.rows[i].id, items[i].title) }
+    let _ = s.big("Today", 96.0, 7.0)
+    s.live.nodes.under = s.muted("Thursday, 14 May", 96.0, 22.0)
+    let add = s.button("${icon_text(ovel.icons.PLUS)} Job", 0.0, 10.0)
+    s.h.tree.move_to(add, 312.0 - s.h.tree.w[add.to_u64()], 10.0)
+    s.title(add, "Add a job")
+    // The jobs, the rain and the beds.
+    let (jobs, rain, beds) = (s.place_sheet("Jobs", 96.0, 38.0, 118.0, 62.0), s.place_sheet("Rain", 222.0, 38.0, 90.0, 62.0), s.place_sheet("Beds", 96.0, 108.0, 216.0, 64.0))
+    for (i, words, on) in [(0u64, "Thin the carrots", true), (1u64, "Tie up the peas", false), (2u64, "Water the beans", false)] { s.live.nodes.checks.push(ovel.controls.checkbox(mut s.h.tree, NONE, 0u16, theme, words, 104.0, 56.0 + 14.0 * i.to_f32(), on)) }
+    s.live.nodes.left = s.muted("1 of 2 done", 168.0, 43.0)
+    s.live.nodes.spare = s.muted("Room for one more", 104.0, 84.0)
+    s.show_spare(false)
+    s.live.nodes.fell = s.muted("12 mm", 282.0, 43.0)
+    s.live.nodes.rain.push(ovel.glance.pick_bars(mut s.h.tree, NONE, 0u16, theme, WEEK_LETTERS, RAIN_MM, 3u64, 229.0, 56.0, 76.0, 40.0))
+    for (i, name, what, full) in [(0u64, "North", "Carrots, leeks", 0.8f32), (1u64, "Middle", "Peas and beans", 0.5), (2u64, "By the wall", "Tomatoes", 0.25)] {
+        let x = 104.0 + 68.0 * i.to_f32()
+        let _ = s.label(name, x, 128.0)
+        let _ = s.muted(what, x, 139.0)
+        let _ = ovel.controls.progress_bar(mut s.h.tree, NONE, 0u16, theme, x, 156.0, 58.0, full)
+    }
+    let again = s.quiet("Show me around", 14.0, 150.0)
+    s.h.input.focus(again)
+    // sample: tour
+    let stops: Vec<ovel.tour.Stop> = [
+        ovel.tour.Stop { target: jobs, title: "What to do today", text: "Tick a job when it is done. What is left comes back tomorrow." },
+        ovel.tour.Stop { target: rain, title: "Rain of the week", text: "Press a day to see how much fell. After 10 mm nobody has to water." },
+        ovel.tour.Stop { target: beds, title: "Your beds", text: "Each bar says how much of a bed is planted." },
+        ovel.tour.Stop { target: add, title: "Jobs of your own", text: "Add what the garden does not know of yet." },
+    ]
+    // Made last, so that it lies over the app.
+    let tour = ovel.tour.tour(mut s.h.tree, NONE, 0u16, theme, stops, ovel.tour.words(), 0.0, 0.0, 320.0, 180.0)
+    tour.start(mut s.h.tree, mut s.h.input)
+    // While tour.on is true it gets each key and click first: on_key, on_click.
+    // end
+    let touch = ovel.motion.touch(theme)
+    for id in [add, again, tour.back, tour.next, tour.skip] { touch.add(s.h.tree, id) }
+    s.live.nodes.touch.push(touch)
+    s.live.nodes.side.push(side)
+    s.live.nodes.add = add
+    s.live.nodes.again = again
+    s.live.nodes.tours.push(tour)
+    s.fence(true)
+    s.quiet = true
+    s
+}
+
+/// A sheet with a title, as one node that the tour can light.
+fn Scene.place_sheet(mut s: Scene, title: str, x: f32, y: f32, w: f32, h: f32) -> u32 {
+    let theme = s.theme
+    let id = ovel.widgets.sheet(mut s.h.tree, NONE, 0u16, theme, x, y, w, h, 7.0, theme.surface).node_id
+    let _ = s.heading(title, x + 8.0, y + 5.0)
+    id
+}
+
+/// The third job is there, or the words in its place.
+fn Scene.show_spare(mut s: Scene, on: bool) {
+    let c = s.live.nodes.checks[2u64]
+    s.h.tree.set_visible(c.box_id, on)
+    s.h.tree.set_visible(c.label, on)
+    s.h.tree.set_visible(s.live.nodes.spare, !on)
+}
+
+/// Tab stays in the tour while it is on: nothing behind it takes the focus.
+fn Scene.fence(mut s: Scene, on: bool) {
+    s.h.tree.set_focusable(s.live.nodes.add, !on)
+    s.h.tree.set_focusable(s.live.nodes.again, !on)
+    for c in s.live.nodes.checks { s.h.tree.set_focusable(c.box_id, !on) }
+    // Of the places, and of the days, Tab stops at the chosen one.
+    s.h.tree.set_focusable(s.live.nodes.side[0u64].rows[s.live.nodes.side[0u64].chosen].id, !on)
+    s.h.tree.set_focusable(s.live.nodes.rain[0u64].bars[s.live.nodes.rain[0u64].chosen].cell, !on)
+}
+
+fn Scene.tour_ev(mut s: Scene, e: LiveEv) -> bool {
+    match e {
+        .Press { hit, x: _, y: _, mods: _ } => s.live.nodes.touch[0u64].on_press(s.h.tree, hit),
+        .Hover { from: _, to } => {
+            s.live.nodes.touch[0u64].on_hover(s.h.tree, to)
+            s.live.nodes.side[0u64].on_move(mut s.h.tree, to)
+        },
+        .Leave => {
+            s.live.nodes.touch[0u64].on_hover(s.h.tree, NONE)
+            s.live.nodes.side[0u64].on_move(mut s.h.tree, NONE)
+        },
+        .Up | .Cancel => s.live.nodes.touch[0u64].on_release(),
+        _ => {},
+    }
+    let took = false
+    if s.live.nodes.tours[0u64].on {
+        s.fence(false)
+        match e {
+            .Click(n) => { took = s.live.nodes.tours[0u64].on_click(mut s.h.tree, mut s.h.input, n) },
+            .Key(key, mods) => {
+                // At its first and its last button Tab goes on to the page.
+                let f = s.h.input.focused
+                let first = if s.h.tree.can_focus(s.live.nodes.tours[0u64].skip) { s.live.nodes.tours[0u64].skip } else { s.live.nodes.tours[0u64].back }
+                let leaves = key == ovel.input.KEY_TAB && f == (if (mods & ovel.input.MOD_SHIFT) != 0u8 { first } else { s.live.nodes.tours[0u64].next })
+                if !leaves { took = s.live.nodes.tours[0u64].on_key(mut s.h.tree, mut s.h.input, key, mods) }
+            },
+            _ => {},
+        }
+        s.fence(s.live.nodes.tours[0u64].on)
+    } else {
+        match e {
+            .Click(n) => { took = s.garden(n) },
+            .Key(key, _) => {
+                let f = s.h.input.focused
+                if key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE { took = f != NONE && s.garden(f) }
+                else if s.live.nodes.side[0u64].on_key(mut s.h.tree, mut s.h.input, key) {
+                    s.turn_to_page()
+                    took = true
+                } else if s.live.nodes.rain[0u64].on_key(mut s.h.tree, mut s.h.input, key) {
+                    s.say_rain()
+                    took = true
+                }
+            },
+            _ => {},
+        }
+    }
+    if s.live.nodes.tours[0u64].take_end() is .Some(seen) {
+        s.write(s.live.nodes.under, if seen { "That was all of it" } else { "The tour waits at the left" })
+        s.h.tree.set_text(s.live.nodes.again, "Show me again")
+    }
+    took
+}
+
+/// A press in the app itself.
+fn Scene.garden(mut s: Scene, n: u32) -> bool {
+    if n == s.live.nodes.again {
+        s.h.input.focus(n)
+        s.live.nodes.tours[0u64].start(mut s.h.tree, mut s.h.input)
+        s.fence(true)
+        return true
+    }
+    if n == s.live.nodes.add {
+        if s.live.nodes.added == 0u64 { s.show_spare(true) } else { s.write(s.live.nodes.under, "Three jobs are enough") }
+        s.live.nodes.added = 1u64
+        s.count_jobs()
+        return true
+    }
+    for i in 0..s.live.nodes.checks.len() {
+        if s.live.nodes.checks[i].on_click(mut s.h.tree, n) {
+            s.count_jobs()
+            return true
+        }
+    }
+    if s.live.nodes.side[0u64].on_click(mut s.h.tree, n) {
+        s.turn_to_page()
+        return true
+    }
+    if s.live.nodes.rain[0u64].on_click(mut s.h.tree, n) {
+        s.say_rain()
+        return true
+    }
+    false
+}
+
+fn Scene.count_jobs(mut s: Scene) {
+    let (all, done) = (2u64 + s.live.nodes.added, 0u64)
+    for i in 0..all { if s.live.nodes.checks[i].checked { done = done + 1u64 } }
+    s.write(s.live.nodes.left, "$done of $all done")
+}
+
+fn Scene.say_rain(mut s: Scene) { s.write(s.live.nodes.fell, "${RAIN_MM[s.live.nodes.rain[0u64].chosen].to_u64()} mm") }
+
+fn Scene.turn_to_page(mut s: Scene) {
+    s.write(s.live.nodes.under, if s.live.nodes.side[0u64].chosen == 0u64 { "Thursday, 14 May" } else { "Only Today is in this example" })
+}
+
+// ── Both ─────────────────────────────────────────────────────────────────────
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.nodes_ev(mut s: Scene, e: LiveEv) -> bool {
+    if s.live.nodes.plans.len() > 0u64 { s.plan_ev(e) } else { s.tour_ev(e) }
+}
+
+/// The focus is on another node now: the page's ring shows that.
+fn Scene.nodes_focus(mut s: Scene, _f: u32) { s.moving = true }
+
+/// There is no text to copy here.
+fn Scene.nodes_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+fn Scene.nodes_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = s.live.nodes.running
+    s.run_on(dt)
+    for i in 0..s.live.nodes.touch.len() { if s.live.nodes.touch[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.nodes.plans.len() { if s.live.nodes.plans[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.nodes.side.len() { if s.live.nodes.side[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.nodes.rain.len() { if s.live.nodes.rain[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.nodes.tours.len() { if s.live.nodes.tours[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

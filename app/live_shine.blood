@@ -1,0 +1,218 @@
+/// Live scenes: border-beam, spotlight-card, magnetic-button. live.blood has the bridge from the page.
+namespace ovel_app
+
+pub struct ShineScenes {
+    pub beams: Vec<ovel.shine.Beam>
+    /// The button that puts the light of the first beam out, or NONE.
+    pub pause: u32
+    pub building: bool
+    /// The pill that is asked with, or NONE.
+    pub ask: u32
+    pub spots: Vec<ovel.shine.Spotlight>
+    pub names: Vec<str>
+    pub magnets: Vec<ovel.shine.MagneticButton>
+}
+
+pub fn no_shine() -> ShineScenes { ShineScenes { beams: [], pause: NONE, building: true, ask: NONE, spots: [], names: [], magnets: [] } }
+
+pub fn shine_demos() -> Vec<Demo> {
+    [
+        demo("border-beam", "Border beam", "Motion", "A light that runs round the edge of one card or button, so the eye finds it first. It goes out when the work is done."),
+        demo("spotlight-card", "Spotlight cards", "Display", "A soft light follows the pointer over a set of cards and their edges catch it. With the keys it goes to the card in focus."),
+        demo("magnetic-button", "Magnetic button", "Input", "A button that leans to a pointer that comes near and springs back when it leaves. Pressed and used with keys like any button."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn shine_script(slug: str) -> str {
+    match slug {
+        "border-beam" => "at 160 130|wait 1.4|click Pause|wait 1.0|click Resume|wait 0.4|at 252 92|down|up|wait 1.0|away",
+        "spotlight-card" => "at 30 40|at 108 72|wait 0.3|at 210 74|wait 0.3|at 250 114|wait 0.3|at 176 66|down|up|wait 0.9|away",
+        "magnetic-button" => "at 40 140|at 100 88|wait 0.5|at 132 114|wait 0.4|at 126 111|down|up|wait 0.7|at 224 101|wait 0.5|at 244 130|wait 0.6|away",
+        _ => "",
+    }
+}
+
+pub fn shine_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "border-beam" => .Some(d_border_beam(look)),
+        "spotlight-card" => .Some(d_spotlight_card(look)),
+        "magnetic-button" => .Some(d_magnetic_button(look)),
+        _ => .None,
+    }
+}
+
+fn Scene.words(mut s: Scene, parent: u32, font: u64, text: str, x: f32, y: f32, ink: u32) -> u32 {
+    let theme = s.theme
+    let id = ovel.widgets.label_in(mut s.h.tree, parent, 0u16, theme, font, text, x, y).node_id
+    s.h.tree.set_fg(id, ink)
+    id
+}
+
+fn d_border_beam(look: ovel.visual.Theme) -> Scene {
+    let s = blank("border-beam", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHINE, "A build with a light round its card, and a button with one of its own")
+    let theme = s.theme
+    // sample: border-beam
+    let card = ovel.shine.beam_card(mut s.h.tree, mut s.h.draw_list.images, NONE, 0u16, theme, 14.0, 14.0, 174.0, 152.0)
+    // A beam goes round any rounded box: its corners, and what it is filled with.
+    let pill = ovel.widgets.sheet(mut s.h.tree, NONE, 0u16, theme, 204.0, 76.0, 102.0, 30.0, 15.0, theme.surface).node_id
+    let ask = ovel.shine.beam(mut s.h.tree, mut s.h.draw_list.images, pill, 0u16, theme, 204.0, 76.0, 102.0, 30.0, 15.0, theme.surface)
+    // Each frame: card.tick(tree, dt). card.set(false) puts its light out.
+    // end
+    let _ = s.words(card.node, ovel.core.FONT_STRONG, "Publishing your site", 26.0, 26.0, theme.text)
+    for (i, step, done) in [(0u64, "Pages built", true), (1u64, "Pictures made smaller", true), (2u64, "Links checked", true), (3u64, "Sending to the server", false)] {
+        let y = 46.0 + i.to_f32() * 21.0
+        let _ = ovel.display.icon(mut s.h.tree, card.node, 0u16, if done { ovel.icons.CHECK } else { ovel.icons.UPLOAD }, 26.0, y, if done { theme.ok } else { theme.text })
+        let _ = s.words(card.node, ovel.core.FONT_UI, step, 42.0, y, if done { theme.text_muted } else { theme.text })
+    }
+    s.live.shine.pause = s.quiet("Pause", 26.0, 140.0)
+    s.h.tree.set_focusable(pill, true)
+    let asks = "Ask anything"
+    let _ = s.words(pill, ovel.core.FONT_STRONG, asks, 255.0 - 0.5 * ovel.widgets.face_width(s.h.tree, ovel.core.FONT_STRONG, asks) - s.h.tree.fonts[s.h.tree.face(ovel.core.FONT_STRONG)].pad, 84.0, theme.text)
+    s.title(pill, "Ask anything")
+    s.echo_at("", 150.0)
+    s.h.tree.move_to(s.echo, 204.0, 116.0)
+    s.live.shine.ask = pill
+    s.live.shine.beams.push(card)
+    s.live.shine.beams.push(ask)
+    s
+}
+
+fn d_spotlight_card(look: ovel.visual.Theme) -> Scene {
+    let s = blank("spotlight-card", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHINE, "Six places of a workspace as cards")
+    s.live.ring = false
+    let theme = s.theme
+    // sample: spotlight-card
+    let cards = ovel.shine.spotlight(mut s.h.tree, NONE, 0u16, theme, 3u64, 6u64, 12.0, 12.0, 296.0, 142.0, 8.0)
+    // Put what a card holds under cards.card(i), at cards.rect(i).
+    // On a move: cards.on_move(tree, x, y). Each frame: cards.tick(tree, images, dt).
+    // cards.take_pick() says which one was opened.
+    // end
+    for (i, icon, name, line) in [
+        (0u64, ovel.icons.PENCIL, "Drafts", "12 waiting"), (1u64, ovel.icons.CHECK, "Reviews", "3 for you"), (2u64, ovel.icons.CALENDAR, "Calendar", "Next at 14:00"),
+        (3u64, ovel.icons.FOLDER, "Files", "4.2 GB used"), (4u64, ovel.icons.USER, "People", "18 active"), (5u64, ovel.icons.CLOCK, "Reports", "Due Friday"),
+    ] {
+        let (x, y, _, _) = cards.rect(i)
+        let card = cards.card(i)
+        let tile = s.h.tree.add_node(card, ovel.core.KIND_BOX, 0u16, x + 9.0, y + 9.0, 20.0, 20.0, theme.surface_alt, theme.text)
+        s.h.tree.set_radius(tile, 6.0)
+        s.h.tree.set_sheen(tile, theme.sheen)
+        let _ = ovel.display.icon(mut s.h.tree, card, 0u16, icon, x + 14.0, y + 13.0, theme.text)
+        let _ = s.words(card, ovel.core.FONT_STRONG, name, x + 9.0, y + 34.0, theme.text)
+        let _ = s.words(card, ovel.core.FONT_UI, line, x + 9.0, y + 48.0, theme.text_muted)
+        s.title(card, name.clone())
+        s.live.shine.names.push(name.clone())
+    }
+    s.echo_at("Arrows move between cards, Enter opens one", 161.0)
+    s.live.shine.spots.push(cards)
+    s
+}
+
+fn d_magnetic_button(look: ovel.visual.Theme) -> Scene {
+    let s = blank("magnetic-button", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHINE, "An invitation to start, with two buttons that lean to the pointer")
+    let theme = s.theme
+    let title = "Your next project starts here"
+    let line = "Free for three people. No card needed."
+    let _ = s.words(NONE, ovel.core.FONT_TITLE, title, 160.0 - 0.5 * ovel.widgets.face_width(s.h.tree, ovel.core.FONT_TITLE, title), 42.0, theme.text)
+    let _ = s.words(NONE, ovel.core.FONT_UI, line, 160.0 - 0.5 * ovel.widgets.face_width(s.h.tree, ovel.core.FONT_UI, line), 66.0, theme.text_muted)
+    // sample: magnetic-button
+    let start = ovel.shine.magnetic_button(mut s.h.tree, NONE, 0u16, theme, "Get started", 78.0, 94.0, true)
+    let tour = ovel.shine.magnetic_button(mut s.h.tree, NONE, 0u16, theme, "Take the tour", 166.0, 94.0, false)
+    // On a move: start.on_move(tree, x, y). On a press: on_press, then on_release.
+    // Each frame: start.tick(tree, dt). start.take_press() tells of a press.
+    // end
+    s.title(start.node, "Get started")
+    s.title(tour.node, "Take the tour")
+    s.echo_at("", 140.0)
+    s.h.tree.move_to(s.echo, 78.0, 140.0)
+    s.live.shine.magnets.push(start)
+    s.live.shine.magnets.push(tour)
+    s
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+pub fn Scene.shine_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    match e {
+        .Move { x, y } => {
+            for i in 0..s.live.shine.spots.len() { s.live.shine.spots[i].on_move(s.h.tree, x, y) }
+            for i in 0..s.live.shine.magnets.len() { s.live.shine.magnets[i].on_move(s.h.tree, x, y) }
+        },
+        .Drag(d) => {
+            for i in 0..s.live.shine.spots.len() { s.live.shine.spots[i].on_move(s.h.tree, d.x, d.y) }
+            for i in 0..s.live.shine.magnets.len() { s.live.shine.magnets[i].on_move(s.h.tree, d.x, d.y) }
+        },
+        .Leave => {
+            for i in 0..s.live.shine.spots.len() { s.live.shine.spots[i].on_leave() }
+            for i in 0..s.live.shine.magnets.len() { s.live.shine.magnets[i].on_leave() }
+        },
+        .Press { hit, x: _, y: _, mods: _ } => {
+            for i in 0..s.live.shine.magnets.len() { if s.live.shine.magnets[i].on_press(s.h.tree, hit) { took = true } }
+        },
+        .Up => {
+            let (x, y) = (s.hold_x, s.hold_y)
+            for i in 0..s.live.shine.magnets.len() { s.live.shine.magnets[i].on_release(s.h.tree, x, y) }
+        },
+        .Cancel => { for i in 0..s.live.shine.magnets.len() { s.live.shine.magnets[i].cancel() } },
+        .Click(n) => {
+            for i in 0..s.live.shine.spots.len() { if s.live.shine.spots[i].on_click(mut s.h.tree, mut s.h.input, n) { took = true } }
+            if s.shine_press(n) { took = true }
+        },
+        .Key(key, _) => {
+            let f = s.h.input.focused
+            for i in 0..s.live.shine.spots.len() { if s.live.shine.spots[i].on_key(mut s.h.tree, mut s.h.input, key) { took = true } }
+            for i in 0..s.live.shine.magnets.len() { if s.live.shine.magnets[i].on_key(f, key) { took = true } }
+            if (key == ovel.input.KEY_ENTER || key == ovel.input.KEY_SPACE) && s.shine_press(f) { took = true }
+        },
+        _ => {},
+    }
+    s.shine_told()
+    took
+}
+
+/// The two plain buttons of the beam scene.
+fn Scene.shine_press(mut s: Scene, n: u32) -> bool {
+    if n == NONE { return false }
+    if ovel.cards.is_in(s.h.tree, n, s.live.shine.pause) {
+        s.live.shine.building = !s.live.shine.building
+        s.live.shine.beams[0].set(s.live.shine.building)
+        s.write(s.live.shine.pause, if s.live.shine.building { "Pause" } else { "Resume" })
+        return true
+    }
+    if ovel.cards.is_in(s.h.tree, n, s.live.shine.ask) {
+        s.say("Go on, ask.")
+        return true
+    }
+    false
+}
+
+/// Say what was opened or pressed.
+fn Scene.shine_told(mut s: Scene) {
+    for i in 0..s.live.shine.spots.len() {
+        if s.live.shine.spots[i].take_pick() is .Some(k) { s.say("Opened ${s.live.shine.names[k]}") }
+    }
+    for i in 0..s.live.shine.magnets.len() {
+        if s.live.shine.magnets[i].take_press() { s.say(if i == 0u64 { "Setting up your project" } else { "The tour starts" }) }
+    }
+}
+
+/// The focus is on node `f` now.
+pub fn Scene.shine_focus(mut s: Scene, f: u32) {
+    for i in 0..s.live.shine.spots.len() { s.live.shine.spots[i].on_focus(mut s.h.tree, f) }
+    s.moving = true
+}
+
+/// What a copy takes now.
+pub fn Scene.shine_copy(_s: Scene) -> str { "" }
+
+/// True while something still moves.
+pub fn Scene.shine_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.shine.beams.len() { if s.live.shine.beams[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.shine.spots.len() { if s.live.shine.spots[i].tick(mut s.h.tree, mut s.h.draw_list.images, dt) { moves = true } }
+    for i in 0..s.live.shine.magnets.len() { if s.live.shine.magnets[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

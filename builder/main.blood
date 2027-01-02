@@ -73,6 +73,7 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.I
     let fast = site.add_asset("ovel-fast.mp4", "film/web/ovel-fast.mp4")?
     let fast_poster = site.add_asset("ovel-fast.jpg", "film/web/fast.jpg")?
     let src = "${std.text.from_utf8_lossy(std.sys.Fs.read("app/demos.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/alive.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/helper.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/trip.blood")?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/room.blood")?)}"
+    for part in ["agenda", "board", "viewer", "nodes", "intake", "market", "sheet", "rich"] { src = "${src}\n${std.text.from_utf8_lossy(std.sys.Fs.read("app/live_${part}.blood")?)}" }
     // Ovel's own docs, at the rev the packages pin, give the guide and compare
     // pages, so the site and the repository cannot disagree.
     let how = std.text.from_utf8_lossy(std.sys.Fs.read(".ovel/docs/guide.md")?)

@@ -1,0 +1,184 @@
+/// Live scenes: sheet, price-table. live.blood has the bridge from the page.
+namespace ovel_app
+
+pub struct SheetScenes {
+    pub sheets: Vec<ovel.grid.Sheet>
+    /// Escape was pressed in the sheet: Tab then goes on to the page.
+    leaves: bool
+    pub prices: Vec<ovel.grid.PriceTable>
+    touch: Vec<ovel.motion.Touch>
+    /// The plan that the visitor has.
+    pub has: u64
+}
+
+pub fn no_sheet() -> SheetScenes { SheetScenes { sheets: [], leaves: false, prices: [], touch: [], has: 0u64 } }
+
+pub fn sheet_demos() -> Vec<Demo> {
+    [
+        demo("sheet", "Spreadsheet", "Data", "Cells to write numbers, words and formulas in. Change one and the sums that need it follow, and ten thousand rows scroll as lightly as ten."),
+        demo("price-table", "Price table", "Display", "Plans side by side, with what each has and has not. A switch rolls the prices from a month to a year, and one plan may stand out."),
+    ]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn sheet_script(slug: str) -> str {
+    match slug {
+        "sheet" => "tap 112 64|at 128 88|type 12|key Enter|wait 0.5|tap 210 142|at 246 156|type =D8*0.2|wait 0.2|key Enter|wait 0.6|away",
+        "price-table" => "click Yearly|wait 1|click Choose Studio|wait 0.4|away",
+        _ => "",
+    }
+}
+
+pub fn sheet_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "sheet" => .Some(d_sheet(look)),
+        "price-table" => .Some(d_price_table(look)),
+        _ => .None,
+    }
+}
+
+const ORDER: str = "Item\tCount\tPrice\tTotal\tMaker\nDesk lamp\t12\t24.50\t=B2*C2\tLumo\nOak shelf\t4\t89.90\t=B3*C3\tHolt\nWool blanket\t9\t45\t=B4*C4\tFjell\nTea set\t15\t31.25\t=B5*C5\tKiln\nWall clock\t7\t28\t=B6*C6\tLumo\n\nSum\t=SUM(B2:B6)\t\t=SUM(D2:D6)\nTax, 20%\nTo pay\t\t\t=D8+D9"
+
+fn d_sheet(look: ovel.visual.Theme) -> Scene {
+    let s = blank("sheet", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHEET, "A spreadsheet with an order. Escape and then Tab leave it")
+    s.live.types = true
+    s.live.ring = false
+    let theme = s.theme
+    // sample: sheet
+    let spec = ovel.grid.SheetSpec { rows: 10000u64, cols: 100u64, frozen_rows: 1u64, frozen_cols: 1u64, col_w: 46.0 }
+    let sheet = ovel.grid.sheet(mut s.h.tree, NONE, 0u16, theme, spec, 8.0, 8.0, 304.0, 164.0)
+    // Tabs part the cells, and a formula begins with "=".
+    sheet.load(mut s.h.tree, 0u64, 0u64, "Item\tCount\tPrice\tTotal\nDesk lamp\t12\t24.50\t=B2*C2")
+    sheet.set_width(mut s.h.tree, 0u64, 68.0)
+    // sheet.take_changed() says once which cells the user changed.
+    // end
+    sheet.load(mut s.h.tree, 0u64, 0u64, ORDER)
+    s.live.sheet.sheets.push(sheet)
+    s
+}
+
+fn plan(name: str, note: str, month: str, year: str, has: u64) -> ovel.grid.Plan {
+    let lines: Vec<ovel.grid.PlanLine> = []
+    for text in ["Shared boards", "Version history", "Own domain", "Priority help"] { lines.push(ovel.grid.PlanLine { text: text.clone(), has: lines.len() < has }) }
+    ovel.grid.Plan { name: name.clone(), note: note.clone(), month: month.clone(), year: year.clone(), lines, button: "Choose" }
+}
+
+fn d_price_table(look: ovel.visual.Theme) -> Scene {
+    let s = blank("price-table", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_SHEET, "Three plans and what they cost")
+    let theme = s.theme
+    let solo = plan("Solo", "For one person", "$$0", "$$0", 1u64)
+    let company = plan("Company", "For many teams", "$$46", "$$460", 4u64)
+    // sample: price-table
+    let studio = ovel.grid.Plan {
+        name: "Studio", note: "For a small team", month: "$$18", year: "$$180", button: "Choose"
+        lines: [
+            ovel.grid.PlanLine { text: "Shared boards", has: true }
+            ovel.grid.PlanLine { text: "Version history", has: true }
+            ovel.grid.PlanLine { text: "Own domain", has: true }
+            ovel.grid.PlanLine { text: "Priority help", has: false }
+        ]
+    }
+    // Plan 1 stands out: the one in the middle.
+    let prices = ovel.grid.price_table(mut s.h.tree, NONE, 0u16, theme, ovel.grid.PriceWords.english(), [solo, studio, company], 1u64, 10.0, 8.0, 300.0, 164.0)
+    // prices.on_click(tree, node) gives .Plan(1) when that one is chosen.
+    // end
+    let touch = ovel.motion.touch(theme)
+    prices.add_touch(s.h.tree, mut touch)
+    s.live.sheet.touch.push(touch)
+    s.live.sheet.prices.push(prices)
+    s.take_plan(0u64)
+    s
+}
+
+/// Plan `i` is the visitor's now, and its button says so.
+fn Scene.take_plan(mut s: Scene, i: u64) {
+    s.live.sheet.has = i
+    for k in 0..s.live.sheet.prices[0u64].plans.len() {
+        let id = s.live.sheet.prices[0u64].plans[k].button
+        s.h.tree.set_text(id, if k == i { "${icon_text(ovel.icons.CHECK)} Your plan" } else { "Choose" })
+        s.title(id, if k == i { "Your plan" } else { "Choose ${["Solo", "Studio", "Company"][k]}" })
+    }
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.sheet_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    for i in 0..s.live.sheet.sheets.len() {
+        let leaves = s.live.sheet.leaves
+        match e {
+            .Press { hit: _, x: _, y: _, mods: _ } => { took = s.live.sheet.sheets[i].on_press(mut s.h.tree, mut s.h.input) },
+            .Move { x, y } => { let _ = s.live.sheet.sheets[i].on_hover(mut s.h.tree, x, y) },
+            .Leave => { let _ = s.live.sheet.sheets[i].on_hover(mut s.h.tree, -1.0, -1.0) },
+            .Drag(d) => {
+                s.live.sheet.sheets[i].on_drag(mut s.h.tree, d.x, d.y)
+                took = true
+            },
+            .Cancel | .Up => s.live.sheet.sheets[i].on_release(mut s.h.tree),
+            .Key(key, mods) => {
+                // Tab goes from cell to cell, so there is another way out.
+                if leaves && key == ovel.input.KEY_TAB { return false }
+                let rests = !s.live.sheet.sheets[i].writing
+                s.live.sheet.leaves = rests && key == ovel.input.KEY_ESCAPE
+                took = !(s.live.sheet.sheets[i].on_key(mut s.h.tree, mut s.h.input, key, mods) is .Ignored)
+            },
+            .Text(text) => { took = s.live.sheet.sheets[i].on_text(mut s.h.tree, mut s.h.input, text) },
+            .Paste(text) => { took = s.live.sheet.sheets[i].paste(mut s.h.tree, mut s.h.input, text) },
+            .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.sheet.sheets[i].on_wheel(mut s.h.tree, w) } },
+            _ => {},
+        }
+        s.live.typing = s.live.sheet.sheets[i].writing
+    }
+    for i in 0..s.live.sheet.prices.len() {
+        let asked: ovel.grid.Asked = .Nothing
+        match e {
+            .Press { hit, x: _, y: _, mods: _ } => {
+                s.live.sheet.touch[i].on_press(s.h.tree, hit)
+                took = hit != NONE
+            },
+            .Hover { from: _, to } => s.live.sheet.touch[i].on_hover(s.h.tree, to),
+            .Leave => s.live.sheet.touch[i].on_hover(s.h.tree, NONE),
+            .Cancel | .Up => s.live.sheet.touch[i].on_release(),
+            .Click(n) => { asked = s.live.sheet.prices[i].on_click(mut s.h.tree, n) },
+            .Key(key, _) => {
+                let was = s.h.input.focused
+                asked = s.live.sheet.prices[i].on_key(mut s.h.tree, mut s.h.input, key)
+                took = was != s.h.input.focused
+            },
+            _ => {},
+        }
+        if asked is .Plan(k) { s.take_plan(k) }
+        took = took || asked != .Nothing
+    }
+    took
+}
+
+/// The focus is on another node now.
+fn Scene.sheet_focus(mut s: Scene, _f: u32) {
+    for i in 0..s.live.sheet.sheets.len() {
+        s.live.sheet.sheets[i].show_focus(mut s.h.tree, mut s.h.input)
+        s.live.typing = s.live.sheet.sheets[i].writing
+    }
+}
+
+/// What a copy takes now: the chosen letters of a cell that is written in,
+/// or the chosen cells, as far as they hold something.
+fn Scene.sheet_copy(s: Scene) -> str {
+    for i in 0..s.live.sheet.sheets.len() {
+        if s.live.sheet.sheets[i].writing { return s.live.sheet.sheets[i].field.ed.selected() }
+        return s.live.sheet.sheets[i].chosen_text()
+    }
+    ""
+}
+
+/// True while something still moves.
+fn Scene.sheet_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.sheet.sheets.len() { if s.live.sheet.sheets[i].tick(mut s.h.tree, dt) { moves = true } }
+    for i in 0..s.live.sheet.prices.len() {
+        if s.live.sheet.prices[i].tick(mut s.h.tree, dt) { moves = true }
+        if s.live.sheet.touch[i].tick(mut s.h.tree, dt) { moves = true }
+    }
+    moves
+}

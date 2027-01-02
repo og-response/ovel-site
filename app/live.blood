@@ -1,0 +1,375 @@
+/// Scenes that take the page's pointer and keys as a window gives them: one
+/// element lies over the whole canvas, builder/hands.js tells where on it the
+/// pointer is, and Ovel's own hit test and input state say what that means. So
+/// the parts in them are wired as an app would do it. Each live_*.blood has a
+/// few scenes with their parts.
+namespace ovel_app
+
+/// The one element over such a scene; no node has this number.
+pub const WHOLE: u32 = 4294967294u32
+
+pub const LIVE_AGENDA: u8 = 1u8
+pub const LIVE_BOARD: u8 = 2u8
+pub const LIVE_VIEWER: u8 = 3u8
+pub const LIVE_NODES: u8 = 4u8
+pub const LIVE_INTAKE: u8 = 5u8
+pub const LIVE_MARKET: u8 = 6u8
+pub const LIVE_SHEET: u8 = 7u8
+pub const LIVE_RICH: u8 = 8u8
+pub const LIVE_SHINE: u8 = 9u8
+pub const LIVE_SHOWCASE: u8 = 10u8
+pub const LIVE_LINKS: u8 = 11u8
+pub const LIVE_NOTICES: u8 = 12u8
+pub const LIVE_RANGE: u8 = 13u8
+pub const LIVE_PLOTS: u8 = 14u8
+
+pub enum LiveEv {
+    /// A button went down over node `hit` (or NONE); the focus is moved and
+    /// `s.h.input` has the clicks. Call `s.h.input.capture` for a drag.
+    Press { hit: u32, x: f32, y: f32, mods: u8 }
+    /// The pointer went to another node, or to NONE.
+    Hover { from: u32, to: u32 }
+    /// The pointer moved with no button down; it is at (x, y).
+    Move { x: f32, y: f32 }
+    /// It left the canvas.
+    Leave
+    /// The first move of a drag comes as a `Drag` too.
+    Drag(ovel.input.Drag)
+    Drop(ovel.input.Drag)
+    /// Nobody let go: put back what was dragged.
+    Cancel
+    /// The button came up, after `Drop` and `Click` also.
+    Up
+    /// It came up over the node it went down on, without a drag.
+    Click(u32)
+    Key(u32, u8)
+    /// Typed text, and pasted text.
+    Text(str)
+    Paste(str)
+    Wheel { x: f32, y: f32, dx: f32, dy: f32, mods: u8 }
+}
+
+pub struct Live {
+    /// Whose scene it is, a `LIVE_`; 0 for the other scenes.
+    pub kind: u8
+    /// What a screen reader calls it.
+    pub label: str
+    /// Letters can be typed in it, and now is a time for that: a phone then
+    /// shows its keyboard.
+    pub types: bool
+    pub typing: bool
+    /// The page's focus ring follows the focus. Off for parts with their own.
+    pub ring: bool
+    /// A steady clock, for double clicks.
+    ms: f32
+    by_pointer: bool
+    pub agenda: AgendaScenes
+    pub board: BoardScenes
+    pub viewer: ViewerScenes
+    pub nodes: NodesScenes
+    pub intake: IntakeScenes
+    pub market: MarketScenes
+    pub sheet: SheetScenes
+    pub rich: RichScenes
+    pub shine: ShineScenes
+    pub showcase: ShowcaseScenes
+    pub links: LinksScenes
+    pub notices: NoticesScenes
+    pub range: RangeScenes
+    pub plots: PlotsScenes
+}
+
+pub fn no_live() -> Live {
+    Live { kind: 0u8, label: "", types: false, typing: false, ring: true, ms: 0.0, by_pointer: false, agenda: no_agenda(), board: no_board(), viewer: no_viewer(), nodes: no_nodes(), intake: no_intake(), market: no_market(), sheet: no_sheet(), rich: no_rich(), shine: no_shine(), showcase: no_showcase(), links: no_links(), notices: no_notices(), range: no_range(), plots: no_plots() }
+}
+
+/// Make `s` such a scene of the parts of `kind`.
+pub fn Scene.go_live(mut s: Scene, kind: u8, label: str) {
+    s.live.kind = kind
+    s.live.label = label.clone()
+}
+
+pub fn Scene.is_live(s: Scene) -> bool { s.live.kind != 0u8 }
+
+pub fn live_demos() -> Vec<Demo> {
+    let all: Vec<Demo> = []
+    for d in agenda_demos() { all.push(d.clone()) }
+    for d in board_demos() { all.push(d.clone()) }
+    for d in viewer_demos() { all.push(d.clone()) }
+    for d in nodes_demos() { all.push(d.clone()) }
+    for d in intake_demos() { all.push(d.clone()) }
+    for d in market_demos() { all.push(d.clone()) }
+    for d in sheet_demos() { all.push(d.clone()) }
+    for d in rich_demos() { all.push(d.clone()) }
+    for d in shine_demos() { all.push(d.clone()) }
+    for d in showcase_demos() { all.push(d.clone()) }
+    for d in links_demos() { all.push(d.clone()) }
+    for d in notices_demos() { all.push(d.clone()) }
+    for d in range_demos() { all.push(d.clone()) }
+    for d in plots_demos() { all.push(d.clone()) }
+    all
+}
+
+fn live_script(slug: str) -> str {
+    for steps in [agenda_script(slug), board_script(slug), viewer_script(slug), nodes_script(slug), intake_script(slug), market_script(slug), sheet_script(slug), rich_script(slug), shine_script(slug), showcase_script(slug), links_script(slug), notices_script(slug), range_script(slug), plots_script(slug)] { if !steps.is_empty() { return steps.clone() } }
+    ""
+}
+
+fn live_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    if agenda_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if board_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if viewer_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if nodes_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if intake_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if market_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if sheet_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if rich_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if shine_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if showcase_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if links_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if notices_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if range_scene(slug, look) is .Some(s) { return .Some(move s) }
+    if plots_scene(slug, look) is .Some(s) { return .Some(move s) }
+    .None
+}
+
+fn Scene.live_ev(mut s: Scene, e: LiveEv) -> bool {
+    s.moving = true
+    match s.live.kind {
+        1u8 => s.agenda_ev(e),
+        2u8 => s.board_ev(e),
+        3u8 => s.viewer_ev(e),
+        4u8 => s.nodes_ev(e),
+        5u8 => s.intake_ev(e),
+        6u8 => s.market_ev(e),
+        7u8 => s.sheet_ev(e),
+        8u8 => s.rich_ev(e),
+        9u8 => s.shine_ev(e),
+        10u8 => s.showcase_ev(e),
+        11u8 => s.links_ev(e),
+        12u8 => s.notices_ev(e),
+        13u8 => s.range_ev(e),
+        14u8 => s.plots_ev(e),
+        _ => false,
+    }
+}
+
+fn Scene.live_focus(mut s: Scene) {
+    let f = s.h.input.focused
+    s.show_ring()
+    match s.live.kind {
+        1u8 => s.agenda_focus(f),
+        2u8 => s.board_focus(f),
+        3u8 => s.viewer_focus(f),
+        4u8 => s.nodes_focus(f),
+        5u8 => s.intake_focus(f),
+        6u8 => s.market_focus(f),
+        7u8 => s.sheet_focus(f),
+        8u8 => s.rich_focus(f),
+        9u8 => s.shine_focus(f),
+        10u8 => s.showcase_focus(f),
+        11u8 => s.links_focus(f),
+        12u8 => s.notices_focus(f),
+        13u8 => s.range_focus(f),
+        14u8 => s.plots_focus(f),
+        _ => {},
+    }
+}
+
+/// What a copy takes.
+fn Scene.live_copy(s: Scene) -> str {
+    match s.live.kind {
+        1u8 => s.agenda_copy(),
+        2u8 => s.board_copy(),
+        3u8 => s.viewer_copy(),
+        4u8 => s.nodes_copy(),
+        5u8 => s.intake_copy(),
+        6u8 => s.market_copy(),
+        7u8 => s.sheet_copy(),
+        8u8 => s.rich_copy(),
+        9u8 => s.shine_copy(),
+        10u8 => s.showcase_copy(),
+        11u8 => s.links_copy(),
+        12u8 => s.notices_copy(),
+        13u8 => s.range_copy(),
+        14u8 => s.plots_copy(),
+        _ => "",
+    }
+}
+
+fn Scene.live_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = match s.live.kind {
+        1u8 => s.agenda_tick(dt),
+        2u8 => s.board_tick(dt),
+        3u8 => s.viewer_tick(dt),
+        4u8 => s.nodes_tick(dt),
+        5u8 => s.intake_tick(dt),
+        6u8 => s.market_tick(dt),
+        7u8 => s.sheet_tick(dt),
+        8u8 => s.rich_tick(dt),
+        9u8 => s.shine_tick(dt),
+        10u8 => s.showcase_tick(dt),
+        11u8 => s.links_tick(dt),
+        12u8 => s.notices_tick(dt),
+        13u8 => s.range_tick(dt),
+        14u8 => s.plots_tick(dt),
+        _ => false,
+    }
+    // The ring goes along with a part that glides.
+    s.show_ring()
+    moves
+}
+
+fn Scene.show_ring(mut s: Scene) {
+    // Where one types the caret tells it.
+    let at = if s.live.ring && !s.live.typing && !s.quiet { s.h.input.focused } else { NONE }
+    for i in 0..s.ring.len() { s.ring[i].follow(mut s.h.tree, at) }
+}
+
+// ── The pointer ──────────────────────────────────────────────────────────────
+
+pub fn Scene.live_move(mut s: Scene, x: f32, y: f32) -> bool {
+    s.hold_x = x
+    s.hold_y = y
+    match s.h.input.pointer_move(s.h.tree, x, y) {
+        .Hover { from, to } => { let _ = s.live_ev(.Hover { from, to }) },
+        .DragStart(d) | .Drag(d) => {
+            let _ = s.live_ev(.Drag(d))
+            return true
+        },
+        .Nothing => {},
+    }
+    if !s.h.input.down { let _ = s.live_ev(.Move { x, y }) }
+    true
+}
+
+pub fn Scene.live_down(mut s: Scene, x: f32, y: f32, mods: u8, ms: u32) {
+    let _ = s.live_move(x, y)
+    s.quiet = true
+    s.live.by_pointer = true
+    if s.h.input.pointer_down(s.h.tree, x, y, .Left, mods, ms) is .Some(hit) { let _ = s.live_ev(.Press { hit, x, y, mods }) }
+    s.live_focus()
+}
+
+pub fn Scene.live_up(mut s: Scene, x: f32, y: f32) {
+    match s.h.input.pointer_up(s.h.tree, x, y, .Left) {
+        .Click(n) => { let _ = s.live_ev(.Click(n)) },
+        .Drop(d) => { let _ = s.live_ev(.Drop(d)) },
+        .Nothing => {},
+    }
+    let _ = s.live_ev(.Up)
+    let _ = s.live_move(x, y)
+    s.live_focus()
+}
+
+/// The system or the page took the pointer away.
+pub fn Scene.live_lost(mut s: Scene) {
+    if s.h.input.down {
+        let _ = s.h.input.pointer_lost(s.h.tree)
+        let _ = s.live_ev(.Cancel)
+    }
+    let _ = s.h.input.pointer_leave()
+    let _ = s.live_ev(.Leave)
+    s.live_focus()
+}
+
+pub fn Scene.live_wheel(mut s: Scene, x: f32, y: f32, dx: f32, dy: f32, mods: u8) -> bool {
+    s.live_ev(.Wheel { x, y, dx, dy, mods })
+}
+
+// ── The keys ─────────────────────────────────────────────────────────────────
+
+pub fn Scene.live_key(mut s: Scene, key: u32, mods: u8) -> bool {
+    s.quiet = false
+    s.live.by_pointer = false
+    let took = s.live_ev(.Key(key, mods))
+    // Tab goes round inside, and at either end on to the rest of the page.
+    if !took && key == ovel.input.KEY_TAB {
+        let back = (mods & ovel.input.MOD_SHIFT) != 0u8
+        let (was, next) = (s.h.input.focused, s.h.input)
+        let to = next.tab_focus(s.h.tree, back)
+        if to != NONE && (was == NONE || (to > was) != back) && to != was {
+            s.h.input.focus(to)
+            took = true
+        }
+    }
+    s.live_focus()
+    took
+}
+
+pub fn Scene.live_text(mut s: Scene, text: str) -> bool {
+    let took = s.live_ev(.Text(text.clone()))
+    s.live_focus()
+    took
+}
+
+/// The element got the page's focus, or lost it.
+fn Scene.live_enter(mut s: Scene, on: bool) {
+    if !on { s.h.input.focus(NONE) } else if s.h.input.focused == NONE && !s.live.by_pointer { let _ = s.h.input.tab_focus(s.h.tree, false) }
+    s.live_focus()
+}
+
+/// What builder/hands.js tells, in words: "at X Y", "down X Y MODS MS",
+/// "up X Y", "lost", "press MODS KEY", "text T", "paste T", "wheel X Y DX DY
+/// MODS". Places are in ten-thousandths of the canvas. True when a part took it.
+pub fn Scene.told(mut s: Scene, line: str) -> bool {
+    let cut = line.find(" ") ?? line.len()
+    let verb = line[0u64..cut].clone()
+    let rest = if cut < line.len() { line[cut + 1u64..line.len()].clone() } else { "" }
+    if verb == "text" { return s.live_text(rest) }
+    if verb == "paste" {
+        let took = s.live_ev(.Paste(rest))
+        s.live_focus()
+        return took
+    }
+    if verb == "lost" {
+        s.live_lost()
+        return true
+    }
+    if verb == "press" {
+        let gap = rest.find(" ") ?? 0u64
+        let code = key_code(rest[gap + 1u64..rest.len()])
+        return code != 0u32 && s.live_key(code, parse_u32(rest).to_u8())
+    }
+    let v: Vec<f32> = []
+    for w in rest.split(" ") { v.push(number(w)) }
+    if v.len() < 2u64 { return false }
+    let (w, h) = (s.width().to_f32() / 10000.0, s.height().to_f32() / 10000.0)
+    let (x, y) = (v[0u64] * w, v[1u64] * h)
+    if verb == "at" { return s.live_move(x, y) }
+    if verb == "up" {
+        s.live_up(x, y)
+        return true
+    }
+    if verb == "down" && v.len() == 4u64 {
+        s.live_down(x, y, v[2u64].to_u8(), v[3u64].to_u32())
+        return true
+    }
+    if verb == "wheel" && v.len() == 5u64 { return s.live_wheel(x, y, v[2u64] * w, v[3u64] * h, v[4u64].to_u8()) }
+    false
+}
+
+/// The place on the canvas of the node that is called `name`, or whose name
+/// begins so: its left, top, width and height.
+pub fn Scene.live_find(s: Scene, name: str) -> Option<(f32, f32, f32, f32)> {
+    let t = s.h.tree
+    for whole in [true, false] {
+        for i in 0..t.len() {
+            let id = i.to_u32()
+            if !t.shown(id) || t.w[i] <= 0.0 { continue }
+            let called = if t.has_text(id) { readable(t.text_str(id)) } else { "" }
+            for k in 0..s.titled.len() { if s.titled[k] == id { called = s.titles[k].clone() } }
+            if called.is_empty() || (if whole { called != name } else { !called.starts_with(name) }) { continue }
+            let l = t.layer_ids[i].to_u64()
+            let (mx, my) = if l < t.layers.len() { (t.layers[l].scroll_x, t.layers[l].scroll_y) } else { (0.0f32, 0.0f32) }
+            return .Some((t.x[i] - mx, t.y[i] - my, t.w[i], t.h[i]))
+        }
+    }
+    .None
+}
+
+fn Scene.live_target(s: Scene) -> Target {
+    let f = s.h.input.focused
+    let label = if f == NONE { s.live.label.clone() } else { "${s.live.label}: ${label_of(s, f)}" }
+    Target { node: WHOLE, kind: T_WHOLE, x: 0.0, y: 0.0, w: s.width().to_f32(), h: s.height().to_f32(), label, value: if s.live.typing { "typing" } else if s.live.types { "types" } else { "" }, tab: true, copy: s.live_copy(), most: 0u32 }
+}

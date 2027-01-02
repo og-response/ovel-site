@@ -1,0 +1,200 @@
+/// Live scenes: date-range. live.blood has the bridge from the page.
+namespace ovel_app
+
+const RG_BARS: u64 = 30u64
+const RG_FOOT: f32 = 154.0
+const RG_TALL: f32 = 74.0
+
+/// The picker, and the numbers of the page that follow the span.
+pub struct RangeView {
+    pub picker: ovel.daterange.DateRange
+    pub total: ovel.motion.RollingNumber
+    pub mean: u32
+    pub from: u32
+    pub to: u32
+    pub bars: Vec<u32>
+    pub heights: Vec<ovel.motion.Glide>
+    pub count: u64
+}
+
+pub struct RangeScenes { pub views: Vec<RangeView> }
+
+pub fn no_range() -> RangeScenes { RangeScenes { views: [] } }
+
+pub fn range_demos() -> Vec<Demo> {
+    [demo("date-range", "Date range", "Input", "Two months side by side: press the first day and the last, and the span between them fills as you go. Ready spans stand at the side.")]
+}
+
+pub fn range_script(slug: str) -> str {
+    match slug {
+        "date-range" => "at 60 27|down|up|at 40 58|down|up|wait 0.7|at 60 27|down|up|at 91 95|down|up|at 236 83|down|up|wait 0.7|at 60 27|down|up|wait 0.2|away",
+        _ => "",
+    }
+}
+
+pub fn range_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "date-range" => .Some(d_date_range(look)),
+        _ => .None,
+    }
+}
+
+/// Made-up visitors of a day: the same for the same day, fewer at weekends.
+fn visitors(day: i32) -> u64 {
+    let mix = (day.to_u64() * 7919u64 + 13u64) % 331u64
+    let base: u64 = if day % 7i32 >= 5i32 { 180u64 } else { 420u64 }
+    base + mix + (day.to_u64() % 97u64) * 2u64
+}
+
+fn thousands(n: u64) -> str {
+    if n < 1000u64 { return "${n}" }
+    let rest = n % 1000u64
+    let pad = if rest < 10u64 { "00" } else if rest < 100u64 { "0" } else { "" }
+    "${thousands(n / 1000u64)},${pad}${rest}"
+}
+
+fn d_date_range(look: ovel.visual.Theme) -> Scene {
+    let s = blank("date-range", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_RANGE, "Visitors over a span of days that can be chosen")
+    let theme = s.theme
+    let _ = s.muted("Visitors in the span", 10.0, 44.0)
+    let total = ovel.motion.rolling_figures(mut s.h.tree, NONE, 0u16, theme.text, ovel.motion.Figures { face: ovel.core.FONT_TITLE, size: 1.7 }, "0", 10.0, 54.0, 9u64)
+    let _ = s.muted("A day, on average", 160.0, 44.0)
+    let mean = s.h.tree.add_node(NONE, ovel.core.KIND_TEXT, 0u16, 160.0, 54.0, 90.0, 22.0, 0u32, theme.text)
+    s.h.tree.set_face(mean, ovel.core.FONT_TITLE)
+    s.h.tree.set_text_size(mean, 1.7)
+    let bars: Vec<u32> = []
+    let heights: Vec<ovel.motion.Glide> = []
+    for _ in 0..RG_BARS {
+        let bar = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 10.0, RG_FOOT - 1.0, 8.0, 1.0, theme.level(), theme.text)
+        s.h.tree.set_radius(bar, 2.0)
+        s.h.tree.set_sheen(bar, theme.sheen)
+        bars.push(bar)
+        heights.push(ovel.motion.glide(1.0, 0.5))
+    }
+    let line = s.h.tree.add_node(NONE, ovel.core.KIND_BOX, 0u16, 10.0, RG_FOOT + 1.0, 300.0, 0.5, ovel.display.with_alpha(theme.text_muted, 70u32), theme.text)
+    s.h.tree.set_paint_only(line, true)
+    let from = s.muted("00 Mmm 0000", 10.0, RG_FOOT + 4.0)
+    let to = s.muted("00 Mmm 0000", 262.0, RG_FOOT + 4.0)
+    let _ = s.heading("Traffic", 10.0, 7.0)
+    // sample: date-range
+    let r = ovel.daterange.date_range(mut s.h.tree, NONE, 0u16, theme, 10.0, 20.0, 160.0, (2027u32, 3u32, 18u32))
+    // Nothing after today can be chosen.
+    r.bar_after(mut s.h.tree, (2027u32, 3u32, 18u32))
+    r.set_range(mut s.h.tree, (2027u32, 2u32, 17u32), (2027u32, 3u32, 18u32))
+    // Give it on_click(tree, node), on_hover(tree, node), on_key(tree, input, key)
+    // and tick(tree, dt). take_chosen() is true once after a span was chosen,
+    // and range() is that span.
+    // end
+    s.live.range.views.push(RangeView { picker: r, total, mean, from, to, bars, heights, count: 0u64 })
+    s.range_follow()
+    // The page opens at rest.
+    s.live.range.views[0u64].picker.finish(mut s.h.tree)
+    for i in 0..RG_BARS {
+        let g = s.live.range.views[0u64].heights[i]
+        g.jump(g.goal)
+        s.live.range.views[0u64].heights[i] = g
+        s.put_bar(i)
+    }
+    s.live.range.views[0u64].total.finish(mut s.h.tree)
+    s
+}
+
+/// The numbers, the bars and the dates of the chosen span.
+fn Scene.range_follow(mut s: Scene) {
+    let .Some((first, last)) = s.live.range.views[0u64].picker.range() else { return }
+    let (a, b) = (ovel.daterange.day_number(first), ovel.daterange.day_number(last))
+    let days = (b - a + 1i32).to_u64()
+    let sum: u64 = 0u64
+    for n in a..(b + 1i32) { sum = sum + visitors(n) }
+    let up = sum > s.live.range.views[0u64].count
+    s.live.range.views[0u64].count = sum
+    s.live.range.views[0u64].total.set(mut s.h.tree, thousands(sum), up)
+    let (mean, from, to) = (s.live.range.views[0u64].mean, s.live.range.views[0u64].from, s.live.range.views[0u64].to)
+    s.h.tree.set_text(mean, thousands(sum / days))
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let (_, m0, d0) = first
+    let (_, m1, d1) = last
+    s.h.tree.set_text(from, "${d0} ${months[(m0 - 1u32).to_u64()]}")
+    s.h.tree.set_text(to, "${d1} ${months[(m1 - 1u32).to_u64()]}")
+    // A long span shares its days among the bars.
+    let n = std.num.min(days, RG_BARS)
+    let tops: Vec<u64> = []
+    let most: u64 = 1u64
+    for i in 0..n {
+        let (lo, hi) = (i * days / n, (i + 1u64) * days / n)
+        let part: u64 = 0u64
+        for k in lo..hi { part = part + visitors(a + k.to_i32()) }
+        let v = part / (hi - lo)
+        most = std.num.max(most, v)
+        tops.push(v)
+    }
+    for i in 0..RG_BARS {
+        let bar = s.live.range.views[0u64].bars[i]
+        let shown = i < n
+        s.h.tree.set_visible(bar, shown)
+        if !shown { continue }
+        let pitch = 300.0 / n.to_f32()
+        let w = std.f32.min(pitch - 2.0, 26.0)
+        let y = s.h.tree.y[bar.to_u64()]
+        let _ = s.h.tree.set_rect(bar, 10.0 + i.to_f32() * pitch + 0.5 * (pitch - w), y, w, s.h.tree.h[bar.to_u64()])
+        let g = s.live.range.views[0u64].heights[i]
+        g.go(RG_TALL * tops[i].to_f32() / most.to_f32())
+        s.live.range.views[0u64].heights[i] = g
+    }
+}
+
+fn Scene.put_bar(mut s: Scene, i: u64) {
+    let bar = s.live.range.views[0u64].bars[i]
+    let h = std.f32.max(s.live.range.views[0u64].heights[i].at, 1.0)
+    let k = bar.to_u64()
+    let _ = s.h.tree.set_rect(bar, s.h.tree.x[k], RG_FOOT - h, s.h.tree.w[k], h)
+}
+
+/// `n` is the field, the panel or something in them.
+fn Scene.in_range(s: Scene, n: u32) -> bool {
+    let (node, panel) = (s.live.range.views[0u64].picker.node, s.live.range.views[0u64].picker.panel)
+    n != NONE && (ovel.cards.is_in(s.h.tree, n, node) || ovel.cards.is_in(s.h.tree, n, panel))
+}
+
+fn Scene.range_ev(mut s: Scene, e: LiveEv) -> bool {
+    if s.live.range.views.is_empty() { return false }
+    let took = false
+    match e {
+        // A press beside the field and the panel closes it.
+        .Press { hit, x: _, y: _, mods: _ } => { if !s.in_range(hit) { s.live.range.views[0u64].picker.set_open(mut s.h.tree, false) } },
+        .Click(n) => { took = s.live.range.views[0u64].picker.on_click(mut s.h.tree, n) },
+        .Hover { from: _, to } => s.live.range.views[0u64].picker.on_hover(mut s.h.tree, to),
+        .Leave => s.live.range.views[0u64].picker.on_hover(mut s.h.tree, NONE),
+        .Key(key, _) => { took = s.live.range.views[0u64].picker.on_key(mut s.h.tree, mut s.h.input, key) },
+        _ => {},
+    }
+    if s.live.range.views[0u64].picker.take_chosen() { s.range_follow() }
+    took
+}
+
+/// Tab that goes on past the panel closes it.
+fn Scene.range_focus(mut s: Scene, f: u32) {
+    if s.live.range.views.is_empty() || f == NONE { return }
+    if !s.in_range(f) { s.live.range.views[0u64].picker.set_open(mut s.h.tree, false) }
+    s.moving = true
+}
+
+fn Scene.range_copy(s: Scene) -> str {
+    if s.live.range.views.is_empty() { return "" }
+    s.live.range.views[0u64].picker.iso()
+}
+
+fn Scene.range_tick(mut s: Scene, dt: f32) -> bool {
+    if s.live.range.views.is_empty() { return false }
+    let moves = s.live.range.views[0u64].picker.tick(mut s.h.tree, dt)
+    if s.live.range.views[0u64].total.tick(mut s.h.tree, dt) { moves = true }
+    for i in 0..RG_BARS {
+        let g = s.live.range.views[0u64].heights[i]
+        if g.rests() { continue }
+        if g.step(dt) { moves = true }
+        s.live.range.views[0u64].heights[i] = g
+        s.put_bar(i)
+    }
+    moves
+}

@@ -18,7 +18,7 @@ fn demo(slug: str, title: str, group: str, blurb: str) -> Demo {
 
 /// Every component page, in the order of the index.
 pub fn demos() -> Vec<Demo> {
-    [
+    let all: Vec<Demo> = [
         demo("button", "Button", "Input", "A labelled press target. Enter and Space press it too."),
         demo("icon-button", "Icon button", "Input", "A square button with one icon; it can stay pressed like a toggle."),
         demo("checkbox", "Checkbox", "Input", "A box that is on or off, with its label."),
@@ -137,6 +137,8 @@ pub fn demos() -> Vec<Demo> {
         demo("app-window", "App window", "Data", "A toolbar, two panes and a status bar around a few notes, in one scene."),
         demo("trip", "On the way", "Data", "A map, a journey, a sound, the people and the time that is left, in one scene."),
     ]
+    for d in live_demos() { all.push(d.clone()) }
+    all
 }
 
 /// The scene of the page `slug` in the site's own colors. Unknown names get
@@ -151,6 +153,7 @@ pub fn make_in(slug: str, look: ovel.visual.Theme) -> Scene {
 }
 
 fn build(slug: str, look: ovel.visual.Theme) -> Scene {
+    if live_scene(slug, look) is .Some(s) { return move s }
     if slug == "button" { return d_button(look) }
     if slug == "icon-button" { return d_icon_button(look) }
     if slug == "checkbox" { return d_checkbox(look) }

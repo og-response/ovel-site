@@ -11,6 +11,7 @@
 ///   key NAME             presses a key, "shift+Down" with Shift, or "ctrl+shift+k"
 ///   wheel UNITS          turns the wheel where the pointer is
 ///   wait SECONDS, away
+///   down, up             the button alone, for a drag with more than one leg
 namespace ovel_app
 
 enum Op {
@@ -117,6 +118,8 @@ pub fn player(name: str, w: f32, h: f32) -> Vec<Player> {
         }
         else if verb == "wheel" { ops.push(Op.Wheel(number(rest))) }
         else if verb == "away" { ops.push(Op.Away) }
+        else if verb == "down" { ops.push(Op.Press) }
+        else if verb == "up" { ops.push(Op.Release) }
         else { ops.push(Op.Wait(number(rest))) }
     }
     ops.push(Op.Wait(0.9))
@@ -156,6 +159,10 @@ fn Player.move_to(mut p: Player, mut s: Scene, x: f32, y: f32) {
     let (dx, dy) = (x - p.x, y - p.y)
     p.x = x
     p.y = y
+    if s.is_live() {
+        let _ = s.live_move(x, y)
+        return
+    }
     if p.held != NONE {
         if dx == 0.0 && dy == 0.0 { return }
         p.moved = true
@@ -183,6 +190,10 @@ fn Player.press(mut p: Player, mut s: Scene) {
     p.since = 0.0
     p.moved = false
     s.quiet = true
+    if s.is_live() {
+        s.live_down(p.x, p.y, 0u8, (s.live.ms * 1000.0).to_u32())
+        return
+    }
     let targets = s.targets()
     let .Some(i) = under(targets, p.x, p.y) else { return }
     let t = targets[i]
@@ -195,6 +206,10 @@ fn Player.press(mut p: Player, mut s: Scene) {
 }
 
 fn Player.release(mut p: Player, mut s: Scene) {
+    if s.is_live() {
+        s.live_up(p.x, p.y)
+        return
+    }
     let n = p.held
     p.held = NONE
     if n == NONE { return }
@@ -205,6 +220,11 @@ fn Player.release(mut p: Player, mut s: Scene) {
 
 /// The visitor takes over: nothing stays held.
 pub fn Player.leave(mut p: Player, mut s: Scene) {
+    if s.is_live() {
+        s.live_lost()
+        s.live_enter(false)
+        return
+    }
     if p.held != NONE && p.kind != T_BUTTON { s.let_go(p.held) }
     p.held = NONE
     s.quiet = false
@@ -224,6 +244,7 @@ const PER_KEY: f32 = 0.075
 /// Go on for `dt` seconds. False once the script is at its end.
 pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
     p.since = p.since + dt
+    s.live.ms = s.live.ms + dt
     if p.at >= p.ops.len() { return false }
     let first = p.t < 0.0
     if first {
@@ -236,7 +257,15 @@ pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
     let ended = true
     match p.ops[p.at] {
         .Name(name) => {
-            if first {
+            if first && s.is_live() {
+                match s.live_find(name) {
+                    .Some((x, y, wide, high)) => p.set_out(x + std.f32.min(wide * 0.5, 40.0), y + high * 0.62, w),
+                    .None => {
+                        p.lost = name.clone()
+                        p.set_out(p.x, p.y, w)
+                    },
+                }
+            } else if first {
                 let targets = s.targets()
                 match find_part(targets, name) {
                     .Some(i) => {
@@ -279,7 +308,7 @@ pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
             if from < b.len() && p.t >= PER_KEY {
                 let n = char_len(b, from)
                 let f = s.h.input.focused
-                let _ = s.text(f, "${s.content_of(f)}${text[from..from + n]}")
+                let _ = if s.is_live() { s.live_text(text[from..from + n].clone()) } else { s.text(f, "${s.content_of(f)}${text[from..from + n]}") }
                 p.done_part = (from + n).to_f32()
                 p.t = 0.0
             }
@@ -288,8 +317,10 @@ pub fn Player.tick(mut p: Player, mut s: Scene, dt: f32) -> bool {
         .Wheel(all) => {
             let long = 0.4 + std.f32.abs(all) / 300.0
             let k = ease(std.f32.min(p.t / long, 1.0))
-            let targets = s.targets()
-            if under(targets, p.x, p.y) is .Some(i) { let _ = s.wheel(targets[i].node, 0.0, all * k - p.done_part) }
+            if s.is_live() { let _ = s.live_wheel(p.x, p.y, 0.0, all * k - p.done_part, 0u8) } else {
+                let targets = s.targets()
+                if under(targets, p.x, p.y) is .Some(i) { let _ = s.wheel(targets[i].node, 0.0, all * k - p.done_part) }
+            }
             p.done_part = all * k
             ended = p.t >= long
         },

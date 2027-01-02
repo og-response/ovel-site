@@ -1,0 +1,130 @@
+/// Live scenes: rich-editor. live.blood has the bridge from the page.
+namespace ovel_app
+
+pub struct RichScenes {
+    pub notes: Vec<ovel.rich.RichEditor>
+    /// What was selected of late, as text and as Markdown. The page copies by
+    /// itself and does not tell, so this is how a paste finds its formats.
+    kept: Vec<(str, str)>
+}
+
+pub fn no_rich() -> RichScenes { RichScenes { notes: [], kept: [] } }
+
+pub fn rich_demos() -> Vec<Demo> {
+    [demo("rich-editor", "Rich text editor", "Input", "Notes with headings, lists, quotes, code and links. Type # or - at the start of a line to begin one, or select words and choose from the bar that comes up.")]
+}
+
+/// What the hand does in the scene called `slug`.
+pub fn rich_script(slug: str) -> str {
+    match slug {
+        "rich-editor" => "tap 236 50|type # Field notes|key Enter|type - Socks|key Enter|type Lamp|at 169 99|down|up|wait 0.1|down|up|wait 0.4|click Selection: bold|at 236 128",
+        _ => "",
+    }
+}
+
+pub fn rich_scene(slug: str, look: ovel.visual.Theme) -> Option<Scene> {
+    match slug {
+        "rich-editor" => .Some(d_rich_editor(look)),
+        _ => .None,
+    }
+}
+
+fn d_rich_editor(look: ovel.visual.Theme) -> Scene {
+    let s = blank("rich-editor", SCENE_W, SCENE_H, look)
+    s.go_live(LIVE_RICH, "Notes with formats")
+    s.live.types = true
+    let theme = s.theme
+    s.with_code_font()
+    headings(mut s.h.tree, ZOOM)
+    // sample: rich-editor
+    let text = "The ferry leaves at seven from `gate 4`. Bring less than you think you need: the path to the cabin is long. Times are on the [harbour page](https://example.com/times).\n\n- [x] Book the cabin\n- [ ] Print the map"
+    let notes = ovel.rich.rich_editor(mut s.h.tree, NONE, 0u16, theme, "Write something", text, 8.0, 8.0, 304.0, 150.0)
+    // For each typed text: notes.on_text(mut tree, focused, typed).
+    // notes.take_changed() says when to save notes.markdown().
+    // end
+    // An empty line on top, for the first words, which Undo does not know of.
+    notes.doc.new_line()
+    notes.doc.go(ovel.rich.Spot { block: 0u64, at: 0u64 }, false)
+    notes.doc.steps.clear()
+    notes.doc.done = 0u64
+    notes.doc.held = 0u64
+    notes.refresh(mut s.h.tree, true)
+    for k in notes.tools {
+        let name = ["", "Bold", "Italic", "Underline", "Strike through", "Code", "Link", "Large heading", "Small heading", "Bullet list", "Numbered list", "Check list", "Quote", "Code block", "Divider", "Undo", "Redo", "Use this address", "Remove the link"][k.act.to_u64()]
+        s.title(k.node, if k.above { "Selection: ${name.lower()}" } else { name })
+    }
+    s.title(notes.view, "Text")
+    s.title(notes.field.box_id, "Address of the link")
+    s.live.rich.notes.push(notes)
+    s.echo = s.muted("Begin a line with #, - or >, or select words. Ctrl and a press open a link.", 8.0, 163.0)
+    s
+}
+
+/// An event of the page for the parts here. True when one of them took it.
+fn Scene.rich_ev(mut s: Scene, e: LiveEv) -> bool {
+    let took = false
+    let focused = s.h.input.focused
+    for i in 0..s.live.rich.notes.len() {
+        match e {
+            .Press { hit: _, x, y, mods: _ } => { took = s.live.rich.notes[i].on_press(mut s.h.tree, mut s.h.input, x, y) },
+            .Hover { from: _, to } => s.live.rich.notes[i].on_hover(s.h.tree, to),
+            .Drag(d) => s.live.rich.notes[i].on_drag(mut s.h.tree, d.x, d.y),
+            .Cancel | .Up => s.live.rich.notes[i].on_drop(mut s.h.tree),
+            .Leave => s.live.rich.notes[i].on_hover(s.h.tree, NONE),
+            .Click(n) => { took = s.live.rich.notes[i].on_click(mut s.h.tree, mut s.h.input, n) },
+            .Key(key, mods) => { took = s.live.rich.notes[i].on_key(mut s.h.tree, mut s.h.input, key, mods).took() },
+            .Text(text) => { took = s.live.rich.notes[i].on_text(mut s.h.tree, focused, text) },
+            .Paste(text) => { took = s.paste_rich(i, text) },
+            .Wheel { x, y, dx, dy, mods: _ } => { if ovel.input.wheel(s.h.tree, x, y, dx, dy) is .Some(w) { took = s.live.rich.notes[i].on_wheel(mut s.h.tree, w) } },
+            _ => {},
+        }
+        if s.live.rich.notes[i].take_opened() is .Some(to) { s.say("Your app opens ${to} now") }
+        s.keep_rich(i)
+    }
+    took
+}
+
+/// Remember what a copy would take now, the last eight of these.
+fn Scene.keep_rich(mut s: Scene, i: u64) {
+    let text = s.live.rich.notes[i].doc.selected_text()
+    if text.is_empty() { return }
+    let n = s.live.rich.kept.len()
+    if n > 0u64 && s.live.rich.kept[n - 1u64].0 == text { s.live.rich.kept.truncate(n - 1u64) }
+    s.live.rich.kept.push((text, s.live.rich.notes[i].doc.selected_markdown()))
+    if s.live.rich.kept.len() > 8u64 { s.live.rich.kept.drop_front(1u64) }
+}
+
+/// Text that was copied here comes back with its formats.
+fn Scene.paste_rich(mut s: Scene, i: u64, text: str) -> bool {
+    let f = s.h.input.focused
+    let from = ""
+    if f == s.live.rich.notes[i].view { for k in s.live.rich.kept { if k.0 == text { from = k.1.clone() } } }
+    if from.is_empty() { return s.live.rich.notes[i].on_paste(mut s.h.tree, f, text) }
+    s.live.rich.notes[i].insert_markdown(mut s.h.tree, from)
+    true
+}
+
+/// The focus is on node `f` now.
+fn Scene.rich_focus(mut s: Scene, f: u32) {
+    s.live.typing = false
+    for i in 0..s.live.rich.notes.len() {
+        s.live.rich.notes[i].show_focus(mut s.h.tree, f)
+        let (view, field) = (s.live.rich.notes[i].view, s.live.rich.notes[i].field.box_id)
+        s.live.typing = f == view || f == field
+        // In the text the caret shows where the focus is.
+        if f == view { for k in 0..s.ring.len() { s.ring[k].follow(mut s.h.tree, NONE) } }
+    }
+}
+
+/// What a copy takes now.
+fn Scene.rich_copy(s: Scene) -> str {
+    for n in s.live.rich.notes { return if n.linking { n.field.ed.selected() } else { n.doc.selected_text() } }
+    ""
+}
+
+/// True while something still moves.
+fn Scene.rich_tick(mut s: Scene, dt: f32) -> bool {
+    let moves = false
+    for i in 0..s.live.rich.notes.len() { if s.live.rich.notes[i].tick(mut s.h.tree, dt) { moves = true } }
+    moves
+}

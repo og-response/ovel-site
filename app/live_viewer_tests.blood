@@ -1,0 +1,97 @@
+/// The scenes of live_viewer.blood, through the events of the page. Places are
+/// in ten-thousandths of the canvas, as builder/hands.js tells them.
+namespace ovel_app
+
+/// Say `verb` at (`x`, `y`) in units, with `rest` behind it.
+fn tell_at(mut s: Scene, verb: str, x: f32, y: f32, rest: str) -> bool { s.told("${verb} ${(x * 31.25).to_u32()} ${(y * 10000.0 / 180.0).to_u32()}${rest}") }
+
+fn view_tap(mut s: Scene, x: f32, y: f32, ms: u32) {
+    let _ = tell_at(mut s, "down", x, y, " 0 ${ms}")
+    let _ = tell_at(mut s, "up", x, y, "")
+}
+
+/// Let `n` ticks of a fiftieth of a second pass.
+fn view_pass(mut s: Scene, n: u64) { for _ in 0..n { let _ = s.tick(0.02) } }
+
+/// Tab from where the focus is until it leaves the scene, or 60 times.
+fn tabs_out(mut s: Scene) -> bool {
+    for _ in 0..60u64 { if !s.told("press 0 Tab") { return true } }
+    false
+}
+
+test "live: a picture opens, turns, zooms under the pointer and goes back" {
+    let s = make("image-viewer")
+    assert !tell_at(mut s, "wheel", 200.0, 90.0, " 0 300 0")
+    view_tap(mut s, 60.0, 60.0, 1000u32)
+    view_pass(mut s, 40u64)
+    assert s.live.viewer.viewers[0].open && s.live.viewer.viewers[0].now == 0u64
+    // A swipe to the left brings the next one.
+    let _ = tell_at(mut s, "down", 200.0, 80.0, " 0 2000")
+    let _ = tell_at(mut s, "at", 180.0, 80.0, "")
+    let _ = tell_at(mut s, "at", 110.0, 80.0, "")
+    let _ = tell_at(mut s, "up", 110.0, 80.0, "")
+    view_pass(mut s, 40u64)
+    assert s.live.viewer.viewers[0].now == 1u64
+    assert tell_at(mut s, "wheel", 200.0, 80.0, " 0 -2000 0") && s.live.viewer.viewers[0].zoom() > 1.3
+    view_pass(mut s, 40u64)
+    // What the browser does with its own keys stays with the browser.
+    assert !s.told("press 2 0") && s.told("press 0 0") && s.live.viewer.viewers[0].zoom() == 1.0
+    // Tab stays in the open viewer.
+    for _ in 0..12u64 { assert s.told("press 0 Tab") }
+    assert s.told("press 0 Escape") && !s.live.viewer.viewers[0].open
+    view_pass(mut s, 40u64)
+    assert s.h.input.focused == s.live.viewer.shots[1] && !s.told("press 0 Escape")
+    assert s.told("press 0 Enter") && s.live.viewer.viewers[0].open && s.told("press 0 Escape")
+    view_pass(mut s, 40u64)
+    assert tabs_out(mut s)
+}
+
+test "live: a part is framed, turned and cut out" {
+    let s = make("crop-tool")
+    // By the corner, and back with Escape while it is held.
+    let _ = tell_at(mut s, "down", 18.0, 24.0, " 0 1000")
+    let _ = tell_at(mut s, "at", 60.0, 60.0, "")
+    let was = s.live.viewer.crops[0].rect()
+    assert was.w < 700u32 && s.told("press 0 Escape")
+    let _ = tell_at(mut s, "up", 60.0, 60.0, "")
+    view_pass(mut s, 30u64)
+    assert s.live.viewer.crops[0].rect().w == 800u32
+    let (x, y, w, h) = s.live_find("4:5") ?? (0.0, 0.0, 0.0, 0.0)
+    view_tap(mut s, x + 0.5 * w, y + 0.5 * h, 3000u32)
+    s.h.input.focus(s.live.viewer.crops[0].right.0)
+    assert s.told("press 0 Enter") && s.live.viewer.crops[0].rect().turns == 1u32
+    view_pass(mut s, 40u64)
+    let r = s.live.viewer.crops[0].rect()
+    let whole = s.h.tree.image_of(s.live.viewer.part)
+    view_tap(mut s, 270.0, 163.0, 5000u32)
+    let image = s.h.tree.image_of(s.live.viewer.part)
+    let slot = s.h.draw_list.images.find(image) ?? 0u64
+    // It is shown turned: as wide as the part was high.
+    assert image != whole && s.h.draw_list.images.list[slot].w == r.h && s.h.draw_list.images.list[slot].h == r.w
+    assert !tell_at(mut s, "wheel", 100.0, 80.0, " 0 300 0") && tabs_out(mut s)
+}
+
+test "live: the film does what its controls ask for" {
+    let s = make("video-controls")
+    let first = s.live.viewer.films[0].time
+    view_tap(mut s, 160.0, 50.0, 1000u32)
+    view_pass(mut s, 50u64)
+    let gone = s.live.viewer.films[0].time - first
+    assert s.live.viewer.films[0].video.is_playing() && gone > 0.9 && gone < 1.1
+    // Half of the time line, and the words of that time.
+    let _ = tell_at(mut s, "down", 160.0, 123.0, " 0 3000")
+    let _ = tell_at(mut s, "up", 160.0, 123.0, "")
+    let at = s.live.viewer.films[0].time
+    assert at > 29.5 && at < 30.5 && s.live.viewer.films[0].video.drags == 0u8
+    assert s.told("press 0 c") && s.h.tree.shown(s.live.viewer.films[0].words) && !s.told("press 2 f")
+    assert s.told("press 0 f") && s.h.tree.w[s.live.viewer.films[0].video.node.to_u64()] == 320.0 && s.told("press 0 f")
+    // The pointer leaves and the bar hides; at its end the film stops.
+    let _ = s.told("lost")
+    view_pass(mut s, 200u64)
+    assert !s.live.viewer.films[0].video.is_awake()
+    assert s.told("press 0 End")
+    view_pass(mut s, 20u64)
+    assert !s.live.viewer.films[0].video.is_playing() && s.live.viewer.films[0].video.is_awake()
+    view_pass(mut s, 20u64)
+    assert !s.tick(0.02) && tabs_out(mut s)
+}
